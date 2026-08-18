@@ -11,7 +11,6 @@ A focused browser dialer for up to 20 approved volunteers. Volunteers paste or t
 - Manual **Leave voicemail** handoff that keeps playing after the volunteer disconnects.
 - A 90-day audit of volunteer, destination, timing, duration, result, and voicemail state.
 - One active call per volunteer and 20 active calls globally.
-- An incoming announcement that the shared number is not monitored.
 
 Qomon remains the source of truth for contacts, notes, outcomes, and do-not-call decisions.
 
@@ -129,6 +128,8 @@ TWILIO_PHONE_NUMBER=+14165550198
 
 This one number is the caller ID for every volunteer. It can support simultaneous calls; it is not assigned to one volunteer.
 
+The application does not accept or route incoming calls. Do not configure the number's **A call comes in** setting to point at this application.
+
 ### 5. Create the browser TwiML App
 
 The application must already have a stable public HTTPS address. In **Voice → Manage → TwiML Apps**:
@@ -146,21 +147,11 @@ The application must already have a stable public HTTPS address. In **Voice → 
 
 Leave the TwiML App's fallback and status callback fields blank. Recipient status callback URLs are attached automatically by the application when each call begins.
 
-### 6. Configure incoming calls to the shared number
-
-Open the shared number under **Phone Numbers → Manage → Active numbers**. In its Voice configuration, set **A call comes in** to **Webhook**:
-
-```text
-https://dial.example.ca/api/twilio/incoming
-```
-
-Choose **HTTP POST** and save. Do not select the browser TwiML App for this number: incoming callers should reach the separate unmonitored-number announcement and then disconnect.
-
-### 7. Lock outbound calling to Canada
+### 6. Lock outbound calling to Canada
 
 Open **Voice → Settings → Geo permissions**, enable Canada, and disable countries the campaign does not call. The application separately rejects non-Canadian numbers, so this provides an account-level backstop.
 
-### 8. Match the public URL exactly
+### 7. Match the public URL exactly
 
 Set `APP_BASE_URL` to the same public origin used in every Twilio URL, with HTTPS and no trailing slash:
 
@@ -178,10 +169,9 @@ Create a Vercel project rooted at this `volunteer-dialer` directory. Copy every 
 
 `APP_BASE_URL` must exactly match the public origin Twilio calls, including `https` and without a trailing slash. Twilio signature verification intentionally fails if the origin differs.
 
-Deploy, then confirm these public endpoints are configured in Twilio:
+Deploy, then confirm this public endpoint is configured in the TwiML App:
 
 - `/api/twilio/browser` — TwiML App browser calls
-- `/api/twilio/incoming` — shared-number incoming calls
 
 Recipient status and voicemail completion callback URLs are attached automatically when a call begins.
 
@@ -195,10 +185,9 @@ Before inviting all volunteers:
 4. Test busy, rejected, unanswered, and normal hang-up outcomes.
 5. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
 6. Reload or close the tab during a live call and confirm the browser warning appears and the recipient disconnects.
-7. Call the shared number and confirm the unmonitored-number announcement.
-8. Run a controlled 20-session test and confirm a twenty-first request receives the capacity message.
-9. Confirm `call_audit` has the correct volunteer, E.164 destination, final status, duration, and voicemail state.
-10. Confirm no Twilio recording was created.
+7. Run a controlled 20-session test and confirm a twenty-first request receives the capacity message.
+8. Confirm `call_audit` has the correct volunteer, E.164 destination, final status, duration, and voicemail state.
+9. Confirm no Twilio recording was created.
 
 Real carrier calls, email delivery, and 20-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
 

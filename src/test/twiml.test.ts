@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   browserConferenceTwiml,
-  incomingTwiml,
   recipientConferenceTwiml,
   voicemailTwiml,
 } from "@/lib/twilio/twiml";
@@ -44,14 +43,6 @@ describe("Twilio voice instructions", () => {
     );
     expect(document.querySelector("Redirect")?.getAttribute("method")).toBe("POST");
     expect(document.querySelector("Redirect")?.textContent).toContain("voicemail-complete");
-    expect(document.querySelector("Record")).toBeNull();
-  });
-
-  it("announces that incoming calls are not monitored and hangs up", () => {
-    const document = xmlDocument(incomingTwiml());
-
-    expect(document.querySelector("Say")?.textContent).toContain("not monitored");
-    expect(document.querySelector("Hangup")).not.toBeNull();
     expect(document.querySelector("Record")).toBeNull();
   });
 });

@@ -41,16 +41,6 @@ export function voicemailTwiml(mediaUrl: string, completionUrl: string): string 
   return response.toString();
 }
 
-export function incomingTwiml(): string {
-  const response = new VoiceResponse();
-  response.say(
-    { language: "en-CA", voice: "Polly.Joanna" },
-    "This number is not monitored. Please use the campaign's published contact information to reach us.",
-  );
-  response.hangup();
-  return response.toString();
-}
-
 export function hangupTwiml(): string {
   const response = new VoiceResponse();
   response.hangup();
