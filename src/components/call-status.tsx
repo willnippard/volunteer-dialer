@@ -1,0 +1,50 @@
+import type { CallStatus } from "@/lib/calls/domain";
+
+const labels: Record<CallStatus | "idle" | "ended", string> = {
+  idle: "Ready",
+  preparing: "Preparing",
+  connecting: "Connecting",
+  ringing: "Ringing",
+  active: "Call active",
+  voicemail_requested: "Starting voicemail",
+  voicemail_playing: "Voicemail is playing",
+  completed: "Call ended",
+  busy: "Line busy",
+  no_answer: "No answer",
+  failed: "Call failed",
+  canceled: "Call canceled",
+  ended: "Call ended",
+};
+
+function clock(seconds: number) {
+  const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
+  const remainder = (seconds % 60).toString().padStart(2, "0");
+  return `${minutes}:${remainder}`;
+}
+
+export function CallStatusRail({
+  status,
+  elapsedSeconds,
+}: {
+  status: CallStatus | "idle" | "ended";
+  elapsedSeconds: number;
+}) {
+  const moving = ["connecting", "ringing", "active", "voicemail_requested"].includes(status);
+  return (
+    <aside className="signal-rail" aria-label="Call status">
+      <div className="signal-line" aria-hidden="true">
+        <span className={moving ? "signal-node signal-node--moving" : "signal-node"} />
+      </div>
+      <div>
+        <p className="eyebrow">Signal</p>
+        <p className="signal-state" role="status" aria-live="polite">
+          {labels[status]}
+        </p>
+      </div>
+      <p className="signal-note">One call at a time. Listen for the voicemail beep before handing it off.</p>
+      <time className="call-timer" dateTime={`PT${elapsedSeconds}S`}>
+        {clock(elapsedSeconds)}
+      </time>
+    </aside>
+  );
+}

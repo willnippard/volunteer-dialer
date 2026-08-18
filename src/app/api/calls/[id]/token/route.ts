@@ -1,0 +1,26 @@
+import { requireApprovedUser } from "@/lib/auth/approved-user";
+import { isCallActive } from "@/lib/calls/domain";
+import { getOwnedCall } from "@/lib/calls/service";
+import { SupabaseCallRepository } from "@/lib/calls/supabase-repository";
+import { safeErrorResponse } from "@/lib/http-error";
+import { createVoiceToken } from "@/lib/twilio/token";
+
+export async function POST(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const user = await requireApprovedUser();
+    const { id } = await params;
+    const call = await getOwnedCall(id, user.id, new SupabaseCallRepository());
+    if (!isCallActive(call.status)) {
+      return Response.json({ error: "This call has already ended." }, { status: 409 });
+    }
+    return Response.json(
+      { token: createVoiceToken(user.id) },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    return safeErrorResponse(error);
+  }
+}

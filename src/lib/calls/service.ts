@@ -1,0 +1,161 @@
+import type { ApprovedUser } from "@/lib/auth/approved-user";
+import {
+  canTransition,
+  type CallPatch,
+  type CallSession,
+  type CallStatus,
+} from "@/lib/calls/domain";
+import { normalizeCanadianNumber } from "@/lib/phone";
+
+export interface ReserveCallInput {
+  userId: string;
+  volunteerEmail: string;
+  destinationE164: string;
+  idempotencyKey: string;
+}
+
+export interface CreateCallInput {
+  destination: string;
+  idempotencyKey: string;
+  user: ApprovedUser;
+}
+
+export interface RecipientCallInput {
+  sessionId: string;
+  destinationE164: string;
+  conferenceName: string;
+}
+
+export interface CallRepository {
+  reserve(input: ReserveCallInput): Promise<CallSession>;
+  findOwned(id: string, userId: string): Promise<CallSession | null>;
+  attachBrowserSid(id: string, sid: string): Promise<void>;
+  attachRecipientSid(id: string, sid: string): Promise<void>;
+  claimVoicemail(id: string, userId: string): Promise<CallSession | null>;
+  transition(id: string, status: CallStatus, patch?: CallPatch): Promise<void>;
+}
+
+export interface VoiceProvider {
+  createRecipientCall(input: RecipientCallInput): Promise<{ sid: string }>;
+  endCall(sid: string): Promise<void>;
+  redirectCall(sid: string, twiml: string): Promise<void>;
+}
+
+export type CallServiceErrorCode =
+  | "INVALID_DESTINATION"
+  | "INVALID_IDEMPOTENCY_KEY"
+  | "CALL_NOT_FOUND"
+  | "CALL_NOT_READY";
+
+export class CallServiceError extends Error {
+  constructor(
+    public readonly code: CallServiceErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CallServiceError";
+  }
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function createCallSession(
+  input: CreateCallInput,
+  repository: CallRepository,
+): Promise<CallSession> {
+  const phone = normalizeCanadianNumber(input.destination);
+  if (!phone.ok) {
+    throw new CallServiceError("INVALID_DESTINATION", phone.reason);
+  }
+  if (!UUID_PATTERN.test(input.idempotencyKey)) {
+    throw new CallServiceError("INVALID_IDEMPOTENCY_KEY", "Refresh the page and try again.");
+  }
+
+  return repository.reserve({
+    userId: input.user.id,
+    volunteerEmail: input.user.email,
+    destinationE164: phone.e164,
+    idempotencyKey: input.idempotencyKey,
+  });
+}
+
+export async function getOwnedCall(
+  id: string,
+  userId: string,
+  repository: CallRepository,
+): Promise<CallSession> {
+  const session = await repository.findOwned(id, userId);
+  if (!session) {
+    throw new CallServiceError("CALL_NOT_FOUND", "This call is no longer available.");
+  }
+  return session;
+}
+
+export async function startRecipientLeg(
+  input: { id: string; userId: string },
+  repository: CallRepository,
+  voice: VoiceProvider,
+): Promise<CallSession> {
+  const session = await getOwnedCall(input.id, input.userId, repository);
+  if (session.recipientCallSid) return session;
+  if (!canTransition(session.status, "ringing")) {
+    throw new CallServiceError("CALL_NOT_READY", "The call is not ready to dial.");
+  }
+
+  const recipient = await voice.createRecipientCall({
+    sessionId: session.id,
+    destinationE164: session.destinationE164,
+    conferenceName: session.conferenceName,
+  });
+
+  await repository.attachRecipientSid(session.id, recipient.sid);
+  await repository.transition(session.id, "ringing");
+  return getOwnedCall(session.id, input.userId, repository);
+}
+
+export async function hangUpOwnedCall(
+  input: { id: string; userId: string },
+  repository: CallRepository,
+  voice: VoiceProvider,
+): Promise<CallSession> {
+  const session = await getOwnedCall(input.id, input.userId, repository);
+  if (session.recipientCallSid) await voice.endCall(session.recipientCallSid);
+
+  const finalStatus: CallStatus = ["active", "voicemail_requested", "voicemail_playing"].includes(
+    session.status,
+  )
+    ? "completed"
+    : "canceled";
+  if (canTransition(session.status, finalStatus)) {
+    await repository.transition(session.id, finalStatus, { endedAt: new Date().toISOString() });
+  }
+  return getOwnedCall(session.id, input.userId, repository);
+}
+
+export async function leaveVoicemailOwnedCall(
+  input: { id: string; userId: string; twiml: string },
+  repository: CallRepository,
+  voice: VoiceProvider,
+): Promise<CallSession> {
+  const session = await repository.claimVoicemail(input.id, input.userId);
+  if (!session) {
+    throw new CallServiceError("CALL_NOT_READY", "Voicemail is not available for this call.");
+  }
+
+  if (!session.recipientCallSid) {
+    await repository.transition(session.id, "active", { voicemailState: "failed" });
+    throw new CallServiceError("CALL_NOT_READY", "The recipient is no longer connected.");
+  }
+
+  try {
+    await voice.redirectCall(session.recipientCallSid, input.twiml);
+    await repository.transition(session.id, "voicemail_playing", {
+      voicemailState: "playing",
+    });
+  } catch (error) {
+    await repository.transition(session.id, "active", { voicemailState: "failed" });
+    throw error;
+  }
+
+  return getOwnedCall(session.id, input.userId, repository);
+}
