@@ -23,9 +23,17 @@ class FakeTagCache implements TagCache {
 }
 
 class FakeLog implements QomonSyncLogWriter {
-  attempts: Array<{ target: string; success: boolean }> = [];
-  async recordAttempt(input: { target: string; success: boolean }): Promise<void> {
-    this.attempts.push({ target: input.target, success: input.success });
+  attempts: Array<{ target: string; success: boolean; errorMessage: string | null }> = [];
+  async recordAttempt(input: {
+    target: string;
+    success: boolean;
+    errorMessage: string | null;
+  }): Promise<void> {
+    this.attempts.push({
+      target: input.target,
+      success: input.success,
+      errorMessage: input.errorMessage,
+    });
   }
 }
 
@@ -69,8 +77,8 @@ describe("syncInteractionToQomon", () => {
     expect(client.interactionLogged).toBe(true);
     expect(client.supportLevelUpdated).toBe(true);
     expect(log.attempts).toEqual([
-      { target: "interaction", success: true },
-      { target: "support_level", success: true },
+      { target: "interaction", success: true, errorMessage: null },
+      { target: "support_level", success: true, errorMessage: null },
     ]);
   });
 
@@ -89,7 +97,7 @@ describe("syncInteractionToQomon", () => {
     );
 
     expect(client.supportLevelUpdated).toBe(false);
-    expect(log.attempts).toEqual([{ target: "interaction", success: true }]);
+    expect(log.attempts).toEqual([{ target: "interaction", success: true, errorMessage: null }]);
   });
 
   it("records a failed attempt without throwing when Qomon rejects the interaction", async () => {
@@ -107,7 +115,7 @@ describe("syncInteractionToQomon", () => {
       log,
     );
 
-    expect(log.attempts).toEqual([{ target: "interaction", success: false }]);
+    expect(log.attempts).toEqual([{ target: "interaction", success: false, errorMessage: "boom" }]);
   });
 
   it("never calls updateSupportLevel when no option id is resolved, even if requested", async () => {
@@ -125,6 +133,50 @@ describe("syncInteractionToQomon", () => {
     );
 
     expect(client.supportLevelUpdated).toBe(false);
+  });
+
+  it("records a failed support_level attempt (not silence) when no option id is resolved for a requested support-level sync", async () => {
+    // Regression test for Task 12 review Finding 1: an unresolved
+    // support-level label used to produce no Qomon API call AND no log
+    // row at all, so the failure was invisible in qomon_sync_log and the
+    // interaction stayed "unsynced" forever with zero explanation.
+    const client = new FakeQomonClient();
+    const log = new FakeLog();
+
+    await syncInteractionToQomon(
+      baseInteraction,
+      999,
+      { interaction: false, supportLevel: true },
+      client,
+      new FakeTagCache(),
+      null,
+      log,
+    );
+
+    expect(client.supportLevelUpdated).toBe(false);
+    expect(log.attempts).toEqual([
+      {
+        target: "support_level",
+        success: false,
+        errorMessage: 'No matching qomon_support_levels row for label "Strong supporter"',
+      },
+    ]);
+  });
+
+  it("does not record a support_level attempt when the target is not requested, even without an option id", async () => {
+    const client = new FakeQomonClient();
+    const log = new FakeLog();
+
+    await syncInteractionToQomon(
+      baseInteraction,
+      999,
+      { interaction: false, supportLevel: false },
+      client,
+      new FakeTagCache(),
+      null,
+      log,
+    );
+
     expect(log.attempts).toEqual([]);
   });
 });
