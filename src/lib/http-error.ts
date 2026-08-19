@@ -1,5 +1,6 @@
 import { AuthorizationError } from "@/lib/auth/session";
 import { CallServiceError } from "@/lib/calls/service";
+import { ContactServiceError } from "@/lib/contacts/service";
 
 export function safeErrorResponse(error: unknown): Response {
   if (error instanceof AuthorizationError) {
@@ -8,6 +9,9 @@ export function safeErrorResponse(error: unknown): Response {
   if (error instanceof CallServiceError) {
     const status = error.code === "CALL_NOT_FOUND" ? 404 : error.code === "CALL_NOT_READY" ? 409 : 400;
     return Response.json({ error: error.message }, { status });
+  }
+  if (error instanceof ContactServiceError) {
+    return Response.json({ error: error.message }, { status: 400 });
   }
   if (error && typeof error === "object" && "message" in error) {
     const message = String(error.message);
