@@ -12,10 +12,13 @@ import {
 } from "@/lib/calls/service";
 import type { CallPatch, CallSession, CallStatus } from "@/lib/calls/domain";
 
+const contactId = "44444444-4444-4444-8444-444444444444";
+
 const baseSession: CallSession = {
   id: "11111111-1111-4111-8111-111111111111",
   userId: "22222222-2222-4222-8222-222222222222",
-  volunteerEmail: "volunteer@example.ca",
+  volunteerName: "Jamie Rivera",
+  contactId,
   destinationE164: "+14165550198",
   conferenceName: "call_11111111111141118111111111111111",
   status: "preparing",
@@ -42,8 +45,8 @@ class MemoryRepository implements CallRepository {
     const session = {
       ...baseSession,
       userId: input.userId,
-      volunteerEmail: input.volunteerEmail,
-      destinationE164: input.destinationE164,
+      volunteerName: input.volunteerName,
+      contactId: input.contactId,
     };
     this.sessions.set(session.id, session);
     this.idempotency.set(key, session.id);
@@ -105,28 +108,28 @@ class MemoryVoiceProvider implements VoiceProvider {
 }
 
 describe("call orchestration", () => {
-  it("rejects a non-Canadian destination before reserving an audit row", async () => {
+  it("rejects a malformed contact id before reserving an audit row", async () => {
     const repository = new MemoryRepository();
 
     await expect(
       createCallSession(
         {
-          destination: "+1 202 555 0123",
+          contactId: "not-a-uuid",
           idempotencyKey: "33333333-3333-4333-8333-333333333333",
-          user: { id: baseSession.userId },
+          user: { id: baseSession.userId, name: "Jamie Rivera" },
         },
         repository,
       ),
-    ).rejects.toMatchObject({ code: "INVALID_DESTINATION" });
+    ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
     expect(repository.reserveCount).toBe(0);
   });
 
   it("returns the existing reservation for a repeated idempotency key", async () => {
     const repository = new MemoryRepository();
     const input = {
-      destination: "416-555-0198",
+      contactId,
       idempotencyKey: "33333333-3333-4333-8333-333333333333",
-      user: { id: baseSession.userId },
+      user: { id: baseSession.userId, name: "Jamie Rivera" },
     };
 
     const first = await createCallSession(input, repository);

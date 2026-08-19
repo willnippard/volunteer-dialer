@@ -5,17 +5,16 @@ import {
   type CallSession,
   type CallStatus,
 } from "@/lib/calls/domain";
-import { normalizeCanadianNumber } from "@/lib/phone";
 
 export interface ReserveCallInput {
   userId: string;
-  volunteerEmail: string;
-  destinationE164: string;
+  volunteerName: string;
+  contactId: string;
   idempotencyKey: string;
 }
 
 export interface CreateCallInput {
-  destination: string;
+  contactId: string;
   idempotencyKey: string;
   user: Session;
 }
@@ -42,7 +41,7 @@ export interface VoiceProvider {
 }
 
 export type CallServiceErrorCode =
-  | "INVALID_DESTINATION"
+  | "INVALID_CONTACT_ID"
   | "INVALID_IDEMPOTENCY_KEY"
   | "CALL_NOT_FOUND"
   | "CALL_NOT_READY";
@@ -59,15 +58,12 @@ export class CallServiceError extends Error {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const VOLUNTEER_LABEL = "volunteer";
-
 export async function createCallSession(
   input: CreateCallInput,
   repository: CallRepository,
 ): Promise<CallSession> {
-  const phone = normalizeCanadianNumber(input.destination);
-  if (!phone.ok) {
-    throw new CallServiceError("INVALID_DESTINATION", phone.reason);
+  if (!UUID_PATTERN.test(input.contactId)) {
+    throw new CallServiceError("INVALID_CONTACT_ID", "Choose a contact before calling.");
   }
   if (!UUID_PATTERN.test(input.idempotencyKey)) {
     throw new CallServiceError("INVALID_IDEMPOTENCY_KEY", "Refresh the page and try again.");
@@ -75,8 +71,8 @@ export async function createCallSession(
 
   return repository.reserve({
     userId: input.user.id,
-    volunteerEmail: VOLUNTEER_LABEL,
-    destinationE164: phone.e164,
+    volunteerName: input.user.name,
+    contactId: input.contactId,
     idempotencyKey: input.idempotencyKey,
   });
 }

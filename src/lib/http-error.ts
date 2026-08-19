@@ -17,6 +17,9 @@ export function safeErrorResponse(error: unknown): Response {
     if (message.includes("GLOBAL_CALL_LIMIT")) {
       return Response.json({ error: "All call lines are currently in use. Try again shortly." }, { status: 409 });
     }
+    if (message.includes("CONTACT_NOT_FOUND")) {
+      return Response.json({ error: "That contact is no longer available." }, { status: 404 });
+    }
   }
   return Response.json({ error: "The call desk could not complete that request." }, { status: 500 });
 }

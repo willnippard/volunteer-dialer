@@ -51,7 +51,8 @@ export type VoicemailState = "not_requested" | "requested" | "playing" | "comple
 export interface CallSession {
   id: string;
   userId: string;
-  volunteerEmail: string;
+  volunteerName: string;
+  contactId: string;
   destinationE164: string;
   conferenceName: string;
   status: CallStatus;

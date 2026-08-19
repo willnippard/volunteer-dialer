@@ -5,7 +5,8 @@ import type { CallRepository, ReserveCallInput } from "@/lib/calls/service";
 interface AuditRow {
   id: string;
   user_id: string;
-  volunteer_email: string;
+  volunteer_name: string;
+  contact_id: string;
   destination_e164: string;
   conference_name: string;
   status: CallStatus;
@@ -22,7 +23,8 @@ function toSession(row: AuditRow): CallSession {
   return {
     id: row.id,
     userId: row.user_id,
-    volunteerEmail: row.volunteer_email,
+    volunteerName: row.volunteer_name,
+    contactId: row.contact_id,
     destinationE164: row.destination_e164,
     conferenceName: row.conference_name,
     status: row.status,
@@ -47,8 +49,8 @@ export class SupabaseCallRepository implements CallRepository {
   async reserve(input: ReserveCallInput): Promise<CallSession> {
     const { data, error } = await this.admin.rpc("reserve_call_session", {
       p_user_id: input.userId,
-      p_volunteer_email: input.volunteerEmail,
-      p_destination_e164: input.destinationE164,
+      p_volunteer_name: input.volunteerName,
+      p_contact_id: input.contactId,
       p_idempotency_key: input.idempotencyKey,
     });
     const row = firstRow(data);

@@ -8,12 +8,12 @@ export async function POST(request: Request) {
   try {
     const user = await requireSession();
     const body = (await request.json().catch(() => null)) as
-      | { destination?: unknown; idempotencyKey?: unknown }
+      | { contactId?: unknown; idempotencyKey?: unknown }
       | null;
-    const destination = typeof body?.destination === "string" ? body.destination : "";
+    const contactId = typeof body?.contactId === "string" ? body.contactId : "";
     const idempotencyKey = typeof body?.idempotencyKey === "string" ? body.idempotencyKey : "";
     const repository = new SupabaseCallRepository();
-    const session = await createCallSession({ destination, idempotencyKey, user }, repository);
+    const session = await createCallSession({ contactId, idempotencyKey, user }, repository);
 
     return Response.json(
       { call: publicCall(session), token: createVoiceToken(user.id) },
