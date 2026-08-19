@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Contact } from "@/lib/contacts/domain";
 
 const rpc = vi.fn();
 
@@ -8,7 +9,9 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 // SupabaseContactRepository must be imported after the mock above is registered so its
 // module-level `createAdminSupabaseClient()` call picks up the mocked client.
-const { SupabaseContactRepository } = await import("@/lib/contacts/supabase-repository");
+const { SupabaseContactRepository, publicContact } = await import(
+  "@/lib/contacts/supabase-repository"
+);
 
 const contactRow = {
   id: "44444444-4444-4444-8444-444444444444",
@@ -94,5 +97,54 @@ describe("SupabaseContactRepository.claimNext", () => {
     const repository = new SupabaseContactRepository();
 
     await expect(repository.claimNext("Jamie Rivera")).rejects.toBe(rpcError);
+  });
+});
+
+describe("publicContact", () => {
+  // publicContact() enforces this feature's core privacy guarantee — the
+  // phone number and Qomon ID must never reach the browser. Build a
+  // realistic full Contact (including phoneE164 and qomonId) and assert the
+  // exact key allowlist, matching the exhaustive-key-list pattern already
+  // used for `connectInput` in dialer.test.tsx, so a future refactor that
+  // spreads the full object instead of allowlisting fields fails this test.
+  const fullContact: Contact = {
+    id: "44444444-4444-4444-8444-444444444444",
+    qomonId: 555,
+    firstName: "Alex",
+    lastName: "Chen",
+    phoneE164: "+14165550198",
+    totalDonations: 120,
+    memberStatus: "Member",
+    contacted: true,
+    contactedAt: "2026-08-18T12:00:00.000Z",
+    claimedBy: "Jamie Rivera",
+    claimedAt: "2026-08-18T12:00:00.000Z",
+  };
+
+  it("exposes only the browser-safe allowlist of fields", () => {
+    const result = publicContact(fullContact);
+
+    expect(Object.keys(result).sort()).toEqual([
+      "firstName",
+      "id",
+      "lastName",
+      "memberStatus",
+      "totalDonations",
+    ]);
+    expect(result).toEqual({
+      id: fullContact.id,
+      firstName: fullContact.firstName,
+      lastName: fullContact.lastName,
+      totalDonations: fullContact.totalDonations,
+      memberStatus: fullContact.memberStatus,
+    });
+  });
+
+  it("never leaks the phone number or Qomon ID", () => {
+    const result = publicContact(fullContact) as Record<string, unknown>;
+
+    expect(result).not.toHaveProperty("phoneE164");
+    expect(result).not.toHaveProperty("qomonId");
+    expect(JSON.stringify(result)).not.toContain(fullContact.phoneE164);
   });
 });
