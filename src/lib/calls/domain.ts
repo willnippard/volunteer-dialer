@@ -43,7 +43,7 @@ export function canTransition(from: CallStatus, to: CallStatus): boolean {
 }
 
 export function isCallActive(status: CallStatus): boolean {
-  return !terminal.has(status);
+  return !terminal.has(status) && status !== "voicemail_playing";
 }
 
 export type VoicemailState = "not_requested" | "requested" | "playing" | "completed" | "failed";

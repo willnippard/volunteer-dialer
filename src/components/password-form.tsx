@@ -1,0 +1,71 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+
+export function PasswordForm() {
+  const router = useRouter();
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+
+    if (!password) {
+      setError("Enter the call desk password.");
+      return;
+    }
+
+    setPending(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "Incorrect password.");
+      }
+
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Sign-in failed. Try again.");
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="sign-in-form" noValidate onSubmit={handleSubmit}>
+      <div className="field-group">
+        <label htmlFor="password">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          aria-describedby={error ? "password-error" : undefined}
+          aria-invalid={Boolean(error)}
+          onChange={(event) => {
+            setPassword(event.target.value);
+            setError(null);
+          }}
+        />
+        {error ? (
+          <p id="password-error" className="field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <button className="button button--primary" type="submit" disabled={pending}>
+        {pending ? "Signing in" : "Sign in"}
+      </button>
+    </form>
+  );
+}

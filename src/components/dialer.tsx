@@ -21,6 +21,10 @@ interface PublicCall {
   endedAt: string | null;
 }
 
+interface OutputSelectingMediaDevices extends MediaDevices {
+  selectAudioOutput?: () => Promise<MediaDeviceInfo>;
+}
+
 const guardedStatuses = new Set<CallStatus>([
   "preparing",
   "connecting",
@@ -45,23 +49,21 @@ async function readJson(response: Response) {
   };
 }
 
-export function Dialer({ email, device }: { email: string; device?: VoiceDeviceAdapter }) {
+export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
   const [voiceDevice] = useState<VoiceDeviceAdapter>(() => device || createVoiceDeviceAdapter());
 
   const [number, setNumber] = useState("");
   const [call, setCall] = useState<PublicCall | null>(null);
+  const [starting, setStarting] = useState(false);
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const statusRef = useRef<CallStatus | "idle">("idle");
+  const handedOffSessionIds = useRef(new Set<string>());
+  const outputDeviceId = useRef<string | undefined>(undefined);
   const phone = useMemo(() => normalizeCanadianNumber(number), [number]);
-  const busy = call ? guardedStatuses.has(call.status) : false;
+  const busy = starting || (call ? guardedStatuses.has(call.status) : false);
   const callId = call?.id;
   const callStatus = call?.status;
-
-  useEffect(() => {
-    statusRef.current = call?.status || "idle";
-  }, [call?.status]);
 
   useEffect(() => {
     if (!busy) return;
@@ -104,12 +106,25 @@ export function Dialer({ email, device }: { email: string; device?: VoiceDeviceA
     setError(null);
   }
 
+  async function cancelServerCall(sessionId: string) {
+    await fetch(`/api/calls/${sessionId}/hangup`, { method: "POST" }).catch(() => undefined);
+  }
+
   async function startCall() {
     if (!phone.ok || busy) return;
+    setStarting(true);
     setError(null);
+    let reservedSessionId: string | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaDevices = navigator.mediaDevices as OutputSelectingMediaDevices;
+      const stream = await mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach((track) => track.stop());
+
+      if (!outputDeviceId.current && typeof mediaDevices.selectAudioOutput === "function") {
+        const output = await mediaDevices.selectAudioOutput();
+        outputDeviceId.current = output.deviceId;
+      }
+
       const response = await fetch("/api/calls", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -122,19 +137,21 @@ export function Dialer({ email, device }: { email: string; device?: VoiceDeviceA
 
       setCall(result.call);
       const sessionId = result.call.id;
+      reservedSessionId = sessionId;
       await voiceDevice.connect({
         token: result.token,
         callSessionId: sessionId,
+        outputDeviceId: outputDeviceId.current,
         handlers: {
           onAccepted: () => void dialRecipient(sessionId),
           onDisconnected: () => {
-            if (statusRef.current !== "voicemail_playing") {
-              setCall((current) =>
-                current && !terminalStatuses.has(current.status)
-                  ? { ...current, status: "completed", endedAt: new Date().toISOString() }
-                  : current,
-              );
-            }
+            if (handedOffSessionIds.current.delete(sessionId)) return;
+            void cancelServerCall(sessionId);
+            setCall((current) =>
+              current?.id === sessionId && !terminalStatuses.has(current.status)
+                ? { ...current, status: "completed", endedAt: new Date().toISOString() }
+                : current,
+            );
           },
           onError: (message) => setError(message || "The browser call was interrupted."),
           onReconnecting: () => setError("Connection interrupted. Reconnecting…"),
@@ -143,8 +160,17 @@ export function Dialer({ email, device }: { email: string; device?: VoiceDeviceA
         },
       });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The call could not start.");
+      if (reservedSessionId) await cancelServerCall(reservedSessionId);
+      setError(
+        caught instanceof DOMException && caught.name === "NotAllowedError"
+          ? "Microphone and speaker access are required to make calls."
+          : caught instanceof Error
+            ? caught.message
+            : "The call could not start.",
+      );
       setCall(null);
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -153,6 +179,7 @@ export function Dialer({ email, device }: { email: string; device?: VoiceDeviceA
     const result = await readJson(response);
     if (!response.ok || !result.call) {
       setError(result.error || "The number could not be dialed.");
+      void cancelServerCall(sessionId);
       voiceDevice.disconnect();
       return;
     }
@@ -182,9 +209,12 @@ export function Dialer({ email, device }: { email: string; device?: VoiceDeviceA
       setError(result.error || "Voicemail could not start. Stay on the line or hang up.");
       return;
     }
-    setCall(result.call);
-    statusRef.current = "voicemail_playing";
+    handedOffSessionIds.current.add(call.id);
     voiceDevice.disconnect();
+    setCall(null);
+    setNumber("");
+    setMuted(false);
+    setElapsedSeconds(0);
   }
 
   async function hangUp() {
@@ -216,7 +246,6 @@ export function Dialer({ email, device }: { email: string; device?: VoiceDeviceA
           <p className="desk-title">Make the next call count.</p>
         </div>
         <div className="user-cluster">
-          <span>{email}</span>
           <form action="/api/auth/sign-out" method="post">
             <button className="text-button" type="submit" disabled={busy}>
               Sign out
@@ -250,10 +279,10 @@ export function Dialer({ email, device }: { email: string; device?: VoiceDeviceA
                 <button
                   className="button button--primary button--call"
                   type="button"
-                  disabled={!phone.ok}
+                  disabled={!phone.ok || starting}
                   onClick={startCall}
                 >
-                  Start call
+                  {starting ? "Starting call" : "Start call"}
                 </button>
               )}
             </div>

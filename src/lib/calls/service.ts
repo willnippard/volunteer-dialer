@@ -1,4 +1,4 @@
-import type { ApprovedUser } from "@/lib/auth/approved-user";
+import type { Session } from "@/lib/auth/session";
 import {
   canTransition,
   type CallPatch,
@@ -17,7 +17,7 @@ export interface ReserveCallInput {
 export interface CreateCallInput {
   destination: string;
   idempotencyKey: string;
-  user: ApprovedUser;
+  user: Session;
 }
 
 export interface RecipientCallInput {
@@ -59,6 +59,8 @@ export class CallServiceError extends Error {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const VOLUNTEER_LABEL = "volunteer";
+
 export async function createCallSession(
   input: CreateCallInput,
   repository: CallRepository,
@@ -73,7 +75,7 @@ export async function createCallSession(
 
   return repository.reserve({
     userId: input.user.id,
-    volunteerEmail: input.user.email,
+    volunteerEmail: VOLUNTEER_LABEL,
     destinationE164: phone.e164,
     idempotencyKey: input.idempotencyKey,
   });
@@ -149,7 +151,7 @@ export async function leaveVoicemailOwnedCall(
 
   try {
     await voice.redirectCall(session.recipientCallSid, input.twiml);
-    await repository.transition(session.id, "voicemail_playing", {
+    await repository.transition(session.id, "completed", {
       voicemailState: "playing",
     });
   } catch (error) {

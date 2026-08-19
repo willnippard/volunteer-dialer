@@ -1,4 +1,4 @@
-import { requireApprovedUser } from "@/lib/auth/approved-user";
+import { requireSession } from "@/lib/auth/session";
 import { createCallSession } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -6,7 +6,7 @@ import { createVoiceToken } from "@/lib/twilio/token";
 
 export async function POST(request: Request) {
   try {
-    const user = await requireApprovedUser();
+    const user = await requireSession();
     const body = (await request.json().catch(() => null)) as
       | { destination?: unknown; idempotencyKey?: unknown }
       | null;

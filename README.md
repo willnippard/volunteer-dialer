@@ -4,7 +4,7 @@ A focused browser dialer for up to 20 approved volunteers. Volunteers paste or t
 
 ## What is included
 
-- Supabase email-link authentication with an editable approved-user list.
+- A single shared password gates the call desk; no per-volunteer accounts or email delivery.
 - Canadian-only server validation.
 - One shared Twilio outbound number with simultaneous calls.
 - Separate browser and recipient call legs joined by a private conference.
@@ -17,9 +17,8 @@ Qomon remains the source of truth for contacts, notes, outcomes, and do-not-call
 ## 1. Local requirements
 
 - Node.js 22 or later.
-- A Supabase project.
+- A Supabase project (used for the call audit log and voicemail storage, not for authentication).
 - A Twilio project with Programmable Voice, a Canadian voice number, and a Standard API key.
-- A production email provider connected to Supabase SMTP, such as Resend, Postmark, or SendGrid.
 
 Install and run:
 
@@ -31,47 +30,29 @@ npm run dev
 
 Microphone access requires `localhost` or HTTPS. Fill in `.env.local` before testing authentication or calls.
 
-## 2. Supabase setup
+## 2. Auth and Supabase setup
 
-### Apply the database migration
+### Set the shared password
 
-Apply `supabase/migrations/20260818000000_initial.sql` with the Supabase CLI or paste it into the project's SQL editor. It creates:
+Sign-in is a single shared password, not per-volunteer accounts. Set these two variables in `.env.local` and in every deployment environment:
 
-- `approved_users`
+```env
+DIALER_PASSWORD=choose-a-password
+AUTH_SESSION_SECRET=run-openssl-rand-hex-32-and-paste-the-output
+```
+
+`AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs every volunteer out; rotating `DIALER_PASSWORD` only blocks new sign-ins, since existing sessions stay valid until they expire.
+
+### Apply the database migrations
+
+Apply the migrations in `supabase/migrations/` in order, with the Supabase CLI or by pasting each into the project's SQL editor. Together they create:
+
 - `call_audit`
 - Atomic call reservation and callback-update functions
 - Private `voicemail` storage
 - A daily 90-day audit cleanup job
 
-The volunteer role has no direct access to either table. Application server routes use the service-role key after independently validating the signed-in user.
-
-### Add approved volunteers
-
-Use the Supabase Table Editor, or run:
-
-```sql
-insert into public.approved_users (email)
-values ('volunteer@example.ca');
-```
-
-Set `active` to false to stop someone from beginning any new call immediately. The check is repeated on every call-control request, not only at sign-in.
-
-### Configure magic-link email
-
-In Authentication settings:
-
-1. Set the Site URL to the deployed `APP_BASE_URL`.
-2. Add `${APP_BASE_URL}/auth/confirm` to Redirect URLs. For local testing, also add `http://localhost:3000/auth/confirm`.
-3. Configure custom SMTP. Supabase's built-in sender is limited to project-team addresses and two messages per hour, so it cannot serve the volunteer rollout.
-4. Change the Magic Link email template link to:
-
-```html
-<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email&next=/">
-  Sign in to the campaign call desk
-</a>
-```
-
-The application checks the allowlist before asking Supabase to send an email and always shows the same confirmation message, so the approved list is not revealed.
+The volunteer role has no direct access to `call_audit`. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers, `call_audit.volunteer_email` is populated with a fixed placeholder rather than a real address.
 
 ### Upload the voicemail
 
@@ -179,17 +160,17 @@ Recipient status and voicemail completion callback URLs are attached automatical
 
 Before inviting all volunteers:
 
-1. Sign in through the real email provider from an approved address.
-2. Confirm an unapproved address receives the same visible response but no email.
+1. Sign in with the shared password and confirm a wrong password is rejected.
+2. Confirm the session survives a page reload and clears after **Sign out**.
 3. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari.
 4. Test busy, rejected, unanswered, and normal hang-up outcomes.
 5. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
 6. Reload or close the tab during a live call and confirm the browser warning appears and the recipient disconnects.
 7. Run a controlled 20-session test and confirm a twenty-first request receives the capacity message.
-8. Confirm `call_audit` has the correct volunteer, E.164 destination, final status, duration, and voicemail state.
+8. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state.
 9. Confirm no Twilio recording was created.
 
-Real carrier calls, email delivery, and 20-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
+Real carrier calls and 20-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
 
 ## 6. Operations
 
@@ -215,7 +196,7 @@ limit 100;
 
 ### Emergency shutdown
 
-Disable all rows in `approved_users`, revoke the Twilio API key, or disable outbound Voice geographic permissions. Disabling users blocks new application calls; revoking the API key stops the server from creating or modifying Twilio calls.
+Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate `DIALER_PASSWORD` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
 
 ## 7. Verification commands
 

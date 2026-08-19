@@ -3,6 +3,11 @@ export interface PublicConfig {
   supabasePublishableKey: string;
 }
 
+export interface AuthConfig {
+  dialerPassword: string;
+  authSessionSecret: string;
+}
+
 export interface ServerConfig extends PublicConfig {
   appBaseUrl: string;
   supabaseServiceRoleKey: string;
@@ -33,6 +38,13 @@ export function getPublicConfig(): PublicConfig {
   return {
     supabaseUrl: requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
     supabasePublishableKey: requireEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+  };
+}
+
+export function getAuthConfig(): AuthConfig {
+  return {
+    dialerPassword: requireEnv("DIALER_PASSWORD"),
+    authSessionSecret: requireEnv("AUTH_SESSION_SECRET"),
   };
 }
 

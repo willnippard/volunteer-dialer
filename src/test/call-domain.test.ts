@@ -34,8 +34,11 @@ describe("call state transitions", () => {
     "ringing",
     "active",
     "voicemail_requested",
-    "voicemail_playing",
   ])("treats %s as occupying a call slot", (status) => {
     expect(isCallActive(status)).toBe(true);
+  });
+
+  it("releases the volunteer's call slot after voicemail handoff", () => {
+    expect(isCallActive("voicemail_playing")).toBe(false);
   });
 });

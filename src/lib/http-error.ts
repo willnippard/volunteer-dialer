@@ -1,4 +1,4 @@
-import { AuthorizationError } from "@/lib/auth/approved-user";
+import { AuthorizationError } from "@/lib/auth/session";
 import { CallServiceError } from "@/lib/calls/service";
 
 export function safeErrorResponse(error: unknown): Response {

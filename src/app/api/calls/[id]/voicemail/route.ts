@@ -1,4 +1,4 @@
-import { requireApprovedUser } from "@/lib/auth/approved-user";
+import { requireSession } from "@/lib/auth/session";
 import { leaveVoicemailOwnedCall } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { getServerConfig } from "@/lib/config";
@@ -12,7 +12,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireApprovedUser();
+    const user = await requireSession();
     const { id } = await params;
     const config = getServerConfig();
     const admin = createAdminSupabaseClient();

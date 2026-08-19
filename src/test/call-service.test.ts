@@ -113,7 +113,7 @@ describe("call orchestration", () => {
         {
           destination: "+1 202 555 0123",
           idempotencyKey: "33333333-3333-4333-8333-333333333333",
-          user: { id: baseSession.userId, email: baseSession.volunteerEmail },
+          user: { id: baseSession.userId },
         },
         repository,
       ),
@@ -126,7 +126,7 @@ describe("call orchestration", () => {
     const input = {
       destination: "416-555-0198",
       idempotencyKey: "33333333-3333-4333-8333-333333333333",
-      user: { id: baseSession.userId, email: baseSession.volunteerEmail },
+      user: { id: baseSession.userId },
     };
 
     const first = await createCallSession(input, repository);
@@ -204,7 +204,7 @@ describe("call orchestration", () => {
     expect(repository.sessions.get(baseSession.id)?.status).toBe("completed");
   });
 
-  it("redirects an active recipient before marking voicemail as playing", async () => {
+  it("redirects an active recipient and releases the volunteer's call slot", async () => {
     const repository = new MemoryRepository();
     const voice = new MemoryVoiceProvider();
     repository.sessions.set(baseSession.id, {
@@ -229,7 +229,7 @@ describe("call orchestration", () => {
         twiml: "<Response><Play>signed.mp3</Play></Response>",
       },
     ]);
-    expect(result.status).toBe("voicemail_playing");
+    expect(result.status).toBe("completed");
     expect(result.voicemailState).toBe("playing");
   });
 

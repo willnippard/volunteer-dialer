@@ -14,6 +14,7 @@ export interface BrowserCallHandlers {
 export interface VoiceDeviceConnectInput {
   token: string;
   callSessionId: string;
+  outputDeviceId?: string;
   handlers: BrowserCallHandlers;
 }
 
@@ -38,6 +39,11 @@ export class TwilioVoiceDeviceAdapter implements VoiceDeviceAdapter {
     this.device = device;
     device.on("error", (error) => input.handlers.onError(error.message));
     device.on("tokenWillExpire", input.handlers.onTokenWillExpire);
+
+    const audio = device.audio;
+    if (input.outputDeviceId && audio?.isOutputSelectionSupported) {
+      await audio.speakerDevices.set(input.outputDeviceId);
+    }
 
     const call = await device.connect({
       params: { CallSessionId: input.callSessionId },

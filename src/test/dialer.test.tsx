@@ -62,11 +62,15 @@ function reservedCall(status = "preparing") {
 
 function installMicrophone() {
   const stop = vi.fn();
+  const selectAudioOutput = vi.fn().mockResolvedValue({ deviceId: "speaker-1" });
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] }) },
+    value: {
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] }),
+      selectAudioOutput,
+    },
   });
-  return stop;
+  return { stop, selectAudioOutput };
 }
 
 describe("Dialer", () => {
@@ -80,7 +84,7 @@ describe("Dialer", () => {
 
   it("formats a pasted Canadian number and blocks an invalid destination", async () => {
     const user = userEvent.setup();
-    render(<Dialer email="volunteer@example.ca" device={new FakeVoiceDevice()} />);
+    render(<Dialer device={new FakeVoiceDevice()} />);
     const input = screen.getByLabelText("Canadian phone number");
     const callButton = screen.getByRole("button", { name: "Start call" });
 
@@ -102,21 +106,31 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer email="volunteer@example.ca" device={device} />);
+    render(<Dialer device={device} />);
 
     await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
     await user.click(screen.getByRole("button", { name: "Start call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
 
-    expect(device.connectInput).toMatchObject({ token: "voice-token", callSessionId: callId });
+    expect(device.connectInput).toMatchObject({
+      token: "voice-token",
+      callSessionId: callId,
+      outputDeviceId: "speaker-1",
+    });
     expect(Object.keys(device.connectInput || {}).sort()).toEqual([
       "callSessionId",
       "handlers",
+      "outputDeviceId",
       "token",
     ]);
+    expect(
+      (navigator.mediaDevices as MediaDevices & { selectAudioOutput: ReturnType<typeof vi.fn> })
+        .selectAudioOutput,
+    ).toHaveBeenCalledOnce();
 
     act(() => device.accept());
     expect(await screen.findByRole("button", { name: "Leave voicemail" })).toBeEnabled();
+    expect(screen.getByLabelText("Canadian phone number")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Mute" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Hang up" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
@@ -124,6 +138,25 @@ describe("Dialer", () => {
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("cancels the reserved session when browser voice setup fails", async () => {
+    const device = new FakeVoiceDevice();
+    device.connect = vi.fn().mockRejectedValue(new Error("Twilio connection failed"));
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/calls") return json({ call: reservedCall(), token: "voice-token" });
+      if (url.endsWith("/hangup")) return json({ call: reservedCall("canceled") });
+      return json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={device} />);
+
+    await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+
+    expect(await screen.findByText("Twilio connection failed")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(`/api/calls/${callId}/hangup`, { method: "POST" });
   });
 
   it("disconnects only after the server accepts voicemail handoff", async () => {
@@ -140,7 +173,7 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer email="volunteer@example.ca" device={device} />);
+    render(<Dialer device={device} />);
     await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
     await user.click(screen.getByRole("button", { name: "Start call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
@@ -154,14 +187,13 @@ describe("Dialer", () => {
     resolveVoicemail(
       json({
         call: {
-          ...reservedCall("voicemail_playing"),
+          ...reservedCall("completed"),
           voicemailState: "playing",
         },
       }),
     );
-    expect(
-      await screen.findByText("Voicemail is playing", { selector: ".handoff-complete p" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start call" })).toBeDisabled();
+    expect(screen.getByLabelText("Canadian phone number")).toHaveValue("");
     expect(device.disconnected).toBe(true);
   });
 
@@ -175,7 +207,7 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer email="volunteer@example.ca" device={device} />);
+    render(<Dialer device={device} />);
     await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
     await user.click(screen.getByRole("button", { name: "Start call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
