@@ -52,10 +52,28 @@ export async function POST(
             supportLevelOptionId,
             syncRepository,
           );
+        } else {
+          // No Qomon contact resolved for this contact yet. Not an error by
+          // itself (the contact may simply not be synced from Qomon), but
+          // logged so a contact that should have a qomon_id doesn't silently
+          // never sync. The cron retry route will keep retrying this on its
+          // own schedule.
+          console.error(
+            `[qomon-sync] no qomon contact id for contact ${interaction.contactId} (interaction ${interaction.id}); skipping sync`,
+          );
         }
-      } catch {
-        // Swallow: the cron retry route will pick this interaction back up
-        // via SupabaseQomonSyncRepository.listUnsyncedInteractions.
+      } catch (error) {
+        // The cron retry route will pick this interaction back up via
+        // SupabaseQomonSyncRepository.listUnsyncedInteractions, but log here
+        // too: this can catch failures outside syncInteractionToQomon's own
+        // per-target error handling (e.g. createQomonClient() throwing
+        // because QOMON_API_KEY isn't configured, or a DB error inside
+        // getQomonContactId/getSupportLevelOptionId), which would otherwise
+        // leave no trace anywhere.
+        console.error(
+          `[qomon-sync] background sync failed for interaction ${interaction.id} (contact ${interaction.contactId})`,
+          error,
+        );
       }
     });
 

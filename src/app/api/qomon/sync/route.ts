@@ -3,7 +3,7 @@ import { createQomonClient } from "@/lib/qomon/client";
 import { syncInteractionToQomon } from "@/lib/qomon/sync";
 import { SupabaseQomonSyncRepository } from "@/lib/qomon/supabase-sync-repository";
 
-export async function POST(request: Request) {
+async function retryUnsyncedInteractions(request: Request) {
   const { cronSecret } = getCronConfig();
   if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -34,4 +34,15 @@ export async function POST(request: Request) {
   await syncRepository.refreshSupportLevels(levels);
 
   return Response.json({ retried: pending.length }, { headers: { "Cache-Control": "no-store" } });
+}
+
+// Vercel Cron invokes scheduled routes with GET. POST is also exported so the
+// route can still be triggered manually (e.g. via curl) the same way as the
+// scheduler.
+export async function GET(request: Request) {
+  return retryUnsyncedInteractions(request);
+}
+
+export async function POST(request: Request) {
+  return retryUnsyncedInteractions(request);
 }
