@@ -11,14 +11,22 @@ const contact = {
   memberStatus: "Member",
 };
 
+// Fixture with qomonId to test that it never leaks through PublicContact interface
+const contactWithQomon = {
+  ...contact,
+  qomonId: 8888888,
+} as unknown as typeof contact;
+
 describe("ContactCard", () => {
-  it("shows the contact's name, donations, and status without any phone number", () => {
-    render(<ContactCard contact={contact} disabled={false} onCall={vi.fn()} />);
+  it("shows the contact's name, donations, and status without any phone number or Qomon ID", () => {
+    render(<ContactCard contact={contactWithQomon} disabled={false} onCall={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
     expect(screen.getByText("$125.50")).toBeInTheDocument();
     expect(screen.getByText("Member")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\+1\d{10}/);
+    // Explicit assertion: Qomon ID must never appear in rendered output
+    expect(document.body.textContent).not.toContain("8888888");
   });
 
   it("shows a fallback when member status is unknown", () => {
