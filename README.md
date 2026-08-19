@@ -1,24 +1,28 @@
 # Campaign Call Desk
 
-A focused browser dialer for up to 20 approved volunteers. Volunteers paste or type a Canadian number from Qomon, speak through their computer, and can manually hand a voicemail call to one centrally managed MP3. The live conversation is never recorded.
+A focused browser dialer for up to 20 approved volunteers. Volunteers sign in with their name and the shared password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
 
 ## What is included
 
-- A single shared password gates the call desk; no per-volunteer accounts or email delivery.
-- Canadian-only server validation.
+- A single shared password plus a required name gates the call desk; no per-volunteer accounts or email delivery.
+- **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
+- The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
+- A collapsible call-script reminder shown from the contact-review step through the end of the call.
+- A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
+- Canadian-only server validation for the numbers dialed from stored contacts.
 - One shared Twilio outbound number with simultaneous calls.
 - Separate browser and recipient call legs joined by a private conference.
 - Manual **Leave voicemail** handoff that keeps playing after the volunteer disconnects.
 - A 90-day audit of volunteer, destination, timing, duration, result, and voicemail state.
 - One active call per volunteer and 20 active calls globally.
-
-Qomon remains the source of truth for contacts, notes, outcomes, and do-not-call decisions.
+- Feedback outcomes and support-level changes sync to Qomon's public API in the background, tagged and logged per attempt, so Qomon stays up to date without the volunteer waiting on it.
 
 ## 1. Local requirements
 
 - Node.js 22 or later.
-- A Supabase project (used for the call audit log and voicemail storage, not for authentication).
+- A Supabase project (used for contacts, call audit, feedback, and voicemail storage, not for authentication).
 - A Twilio project with Programmable Voice, a Canadian voice number, and a Standard API key.
+- A Qomon account with API access, used to sync call outcomes and support-level updates.
 
 Install and run:
 
@@ -34,7 +38,7 @@ Microphone access requires `localhost` or HTTPS. Fill in `.env.local` before tes
 
 ### Set the shared password
 
-Sign-in is a single shared password, not per-volunteer accounts. Set these two variables in `.env.local` and in every deployment environment:
+Sign-in is a single shared password plus a required volunteer name — not per-volunteer accounts. Set these two variables in `.env.local` and in every deployment environment:
 
 ```env
 DIALER_PASSWORD=choose-a-password
@@ -43,16 +47,29 @@ AUTH_SESSION_SECRET=run-openssl-rand-hex-32-and-paste-the-output
 
 `AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs every volunteer out; rotating `DIALER_PASSWORD` only blocks new sign-ins, since existing sessions stay valid until they expire.
 
+The sign-in form itself also collects the volunteer's name. It is not a credential — it is trimmed and stored in the signed session cookie so calls, feedback, and Qomon interaction comments can be attributed to a volunteer by name.
+
 ### Apply the database migrations
 
 Apply the migrations in `supabase/migrations/` in order, with the Supabase CLI or by pasting each into the project's SQL editor. Together they create:
 
-- `call_audit`
-- Atomic call reservation and callback-update functions
+- `call_audit`, atomic call reservation and callback-update functions, and a daily 90-day audit cleanup job
+- `contacts` and the atomic `claim_next_contact` function backing **Next Contact**
+- `contact_interactions`, the required-feedback record for every call outcome (never purged)
+- `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync
 - Private `voicemail` storage
-- A daily 90-day audit cleanup job
 
-The volunteer role has no direct access to `call_audit`. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers, `call_audit.volunteer_email` is populated with a fixed placeholder rather than a real address.
+The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers by email, `call_audit.volunteer_name` and `contact_interactions.volunteer_name` are populated from the name entered at sign-in rather than an email address.
+
+### Seed contacts
+
+Contacts are seeded from a CSV export, not synced live from Qomon (a future spec can add live sync). With `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set in the environment, run:
+
+```bash
+npm run import-contacts -- path/to/file.csv
+```
+
+The CSV needs a header row with columns `qomon_id,first_name,last_name,phone,total_donations,member_status` (column order doesn't matter). Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a raw comma count that doesn't match the header) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
 
 ### Upload the voicemail
 
@@ -144,7 +161,25 @@ Twilio signs the exact webhook URL. A mismatch in the scheme, hostname, port, pa
 
 Before the pilot, configure Twilio usage triggers or spending alerts. The application caps active sessions, but Twilio alerts protect against account-level misuse outside the application.
 
-## 4. Vercel deployment
+## 4. Qomon setup
+
+Qomon is no longer a read-only reference — completed calls write outcomes and support-level updates back to it. Set:
+
+```env
+QOMON_API_KEY=replace_me
+QOMON_API_BASE_URL=https://incoming.qomon.app
+CRON_SECRET=replace_me
+```
+
+- `QOMON_API_KEY` — a bearer token for Qomon's public API (`Authorization: Bearer <key>`), used server-side only.
+- `QOMON_API_BASE_URL` — defaults to `https://incoming.qomon.app`; Qomon also documents a US alternative, `https://incoming-us.qomon.app`.
+- `CRON_SECRET` — a shared secret the retry endpoint expects as `Authorization: Bearer <value>`. Generate it the same way as `AUTH_SESSION_SECRET` (`openssl rand -hex 32`).
+
+When a volunteer submits feedback, the outcome is tagged and logged to the contact's Qomon record and, if a support level was chosen, the contact's support-level field is updated — both in the background, after the volunteer's own submission has already succeeded against our database. Every attempt (success or failure) is recorded in `qomon_sync_log`.
+
+`POST /api/qomon/sync` re-attempts any interaction that doesn't yet have a successful sync log row, and refreshes the cached `qomon_support_levels` list. It's protected by `CRON_SECRET` the same way other cron-triggered routes in this app are. This repo does not currently ship a Vercel Cron schedule wired to it — set one up (or hit the endpoint on your own schedule) before relying on background retries in production.
+
+## 5. Vercel deployment
 
 Create a Vercel project rooted at this `volunteer-dialer` directory. Copy every value from `.env.example` into the Production and Preview environment settings, using separate Supabase/Twilio projects or numbers for staging where practical.
 
@@ -156,23 +191,25 @@ Deploy, then confirm this public endpoint is configured in the TwiML App:
 
 Recipient status and voicemail completion callback URLs are attached automatically when a call begins.
 
-## 5. Pilot checklist
+## 6. Pilot checklist
 
 Before inviting all volunteers:
 
-1. Sign in with the shared password and confirm a wrong password is rejected.
+1. Sign in with a name and the shared password and confirm a missing name or a wrong password is rejected.
 2. Confirm the session survives a page reload and clears after **Sign out**.
-3. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari.
-4. Test busy, rejected, unanswered, and normal hang-up outcomes.
-5. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
-6. Reload or close the tab during a live call and confirm the browser warning appears and the recipient disconnects.
-7. Run a controlled 20-session test and confirm a twenty-first request receives the capacity message.
-8. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state.
-9. Confirm no Twilio recording was created.
+3. Click **Next Contact**, confirm the contact card shows name, donations, and member status, and confirm the phone number never appears anywhere in the page.
+4. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari.
+5. Test busy, rejected, unanswered, and normal hang-up outcomes, and confirm each lands on the required feedback form before **Next Contact** is available again.
+6. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
+7. Reload or close the tab while reviewing a contact, on a call, or awaiting feedback, and confirm the browser warning appears (the contact is already permanently claimed at that point, with no reclaim path).
+8. Run a controlled 20-session test and confirm a twenty-first request receives the capacity message.
+9. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state, and that `contact_interactions` recorded the submitted outcome, notes, and support level.
+10. Confirm no Twilio recording was created.
+11. Confirm a submitted outcome and support-level change both appear on the contact in Qomon (check `qomon_sync_log` for the attempt if not).
 
 Real carrier calls and 20-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
 
-## 6. Operations
+## 7. Operations
 
 ### Replace the voicemail
 
@@ -183,7 +220,7 @@ Replace `central.mp3` in the private bucket, then make a staging voicemail call.
 Use the Supabase Table Editor or:
 
 ```sql
-select volunteer_email,
+select volunteer_name,
        destination_e164,
        created_at,
        connected_duration_seconds,
@@ -194,11 +231,22 @@ order by created_at desc
 limit 100;
 ```
 
+### Review recent feedback and Qomon sync failures
+
+```sql
+select ci.volunteer_name, ci.outcome, ci.support_level, ci.created_at
+from public.contact_interactions ci
+order by ci.created_at desc
+limit 100;
+
+select * from public.qomon_sync_log where success = false order by attempted_at desc limit 50;
+```
+
 ### Emergency shutdown
 
 Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate `DIALER_PASSWORD` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
 
-## 7. Verification commands
+## 8. Verification commands
 
 ```bash
 npm test
@@ -207,4 +255,4 @@ npm run typecheck
 npm run build
 ```
 
-The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction, leave-page protection, and the browser call controls.
+The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.
