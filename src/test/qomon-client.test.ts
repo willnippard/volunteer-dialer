@@ -23,7 +23,7 @@ describe("QomonHttpClient", () => {
       notes: "Great chat",
       volunteerName: "Jamie",
       occurredAt: new Date("2026-08-18T12:00:00.000Z"),
-      tagId: 42,
+      tagIds: [42],
     });
 
     expect(fetch).toHaveBeenCalledWith(
@@ -43,6 +43,26 @@ describe("QomonHttpClient", () => {
     );
   });
 
+  it("sends multiple tags when more than one applies (e.g. outcome + update needed)", async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ id: 1 }, 201));
+    const client = new QomonHttpClient({ apiKey: "key-123", baseUrl: "https://incoming.qomon.app" });
+
+    await client.logInteraction(555, {
+      outcome: "reached",
+      notes: null,
+      volunteerName: "Jamie",
+      occurredAt: new Date("2026-08-18T12:00:00.000Z"),
+      tagIds: [42, 99],
+    });
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://incoming.qomon.app/v1/contacts/555/interactions",
+      expect.objectContaining({
+        body: expect.stringContaining('"tags":[{"id":42},{"id":99}]'),
+      }),
+    );
+  });
+
   it("throws a QomonApiError with the response status on failure", async () => {
     vi.mocked(fetch).mockResolvedValue(json({ error: "nope" }, 500));
     const client = new QomonHttpClient({ apiKey: "key-123", baseUrl: "https://incoming.qomon.app" });
@@ -53,7 +73,7 @@ describe("QomonHttpClient", () => {
         notes: null,
         volunteerName: "Jamie",
         occurredAt: new Date(),
-        tagId: 42,
+        tagIds: [42],
       }),
     ).rejects.toMatchObject({ status: 500 });
   });
@@ -81,6 +101,46 @@ describe("QomonHttpClient", () => {
 
     expect(tag).toEqual({ id: 7 });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("flattens the level-of-support form's refvalues into options", async () => {
+    // Real response shape from a live Qomon space -- the options aren't a
+    // flat array, they're nested under data.forms[].refvalues.
+    vi.mocked(fetch).mockResolvedValue(
+      json({
+        status: "success",
+        data: {
+          forms: [
+            {
+              id: 120157,
+              label: "Level of support",
+              type: "radio",
+              refvalues: [
+                { id: 286176, label: "Convinced", value: "convinced" },
+                { id: 286177, label: "Undecided", value: "undecided" },
+                { id: 286178, label: "Not convinced", value: "not_convinced" },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const client = new QomonHttpClient({ apiKey: "key-123", baseUrl: "https://incoming.qomon.app" });
+
+    const levels = await client.listSupportLevels();
+
+    expect(levels).toEqual([
+      { id: 286176, label: "Convinced" },
+      { id: 286177, label: "Undecided" },
+      { id: 286178, label: "Not convinced" },
+    ]);
+  });
+
+  it("returns an empty list when no level-of-support form exists", async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ status: "success", data: { forms: [] } }));
+    const client = new QomonHttpClient({ apiKey: "key-123", baseUrl: "https://incoming.qomon.app" });
+
+    expect(await client.listSupportLevels()).toEqual([]);
   });
 
   it("creates a tag when no existing tag matches the label", async () => {

@@ -13,6 +13,9 @@ export interface SubmitInteractionInput {
   notes?: string;
   supportLevel?: string;
   callId?: string;
+  updateNeeded?: boolean;
+  updateNeededNotes?: string;
+  dataTeamNotes?: string;
 }
 
 export interface ContactRepository {
@@ -24,8 +27,12 @@ export interface ContactRepository {
     notes: string | null;
     supportLevel: string | null;
     callId: string | null;
+    updateNeeded: boolean;
+    updateNeededNotes: string | null;
+    dataTeamNotes: string | null;
   }): Promise<ContactInteraction>;
   listActiveSupportLevels(): Promise<SupportLevelOption[]>;
+  releaseContact(contactId: string, volunteerName: string): Promise<void>;
 }
 
 export type ContactServiceErrorCode = "INVALID_OUTCOME" | "INVALID_SUPPORT_LEVEL" | "INVALID_CONTACT_ID";
@@ -73,6 +80,8 @@ export async function submitInteraction(
     supportLevel = match.label;
   }
 
+  const updateNeeded = Boolean(input.updateNeeded);
+
   return repository.insertInteraction({
     contactId: input.contactId,
     volunteerName: input.volunteerName,
@@ -80,9 +89,25 @@ export async function submitInteraction(
     notes: input.notes?.trim() || null,
     supportLevel,
     callId: input.callId || null,
+    updateNeeded,
+    // Only keep the detail if the flag is actually set, so a stray value
+    // left over from an unchecked box never gets persisted or synced.
+    updateNeededNotes: updateNeeded ? input.updateNeededNotes?.trim() || null : null,
+    dataTeamNotes: input.dataTeamNotes?.trim() || null,
   });
 }
 
 export async function listSupportLevels(repository: ContactRepository): Promise<SupportLevelOption[]> {
   return repository.listActiveSupportLevels();
+}
+
+export async function skipContact(
+  contactId: string,
+  volunteerName: string,
+  repository: ContactRepository,
+): Promise<void> {
+  if (!UUID_PATTERN.test(contactId)) {
+    throw new ContactServiceError("INVALID_CONTACT_ID", "That contact could not be found.");
+  }
+  await repository.releaseContact(contactId, volunteerName);
 }

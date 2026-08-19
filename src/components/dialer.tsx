@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CallControls } from "@/components/call-controls";
 import { CallScript } from "@/components/call-script";
 import { CallStatusRail } from "@/components/call-status";
-import { ContactCard, type PublicContact } from "@/components/contact-card";
+import { ContactCard, ContactSummary, type PublicContact } from "@/components/contact-card";
 import { FeedbackForm } from "@/components/feedback-form";
 import type { CallStatus, VoicemailState } from "@/lib/calls/domain";
 import {
@@ -62,11 +62,22 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
   const [call, setCall] = useState<PublicCall | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [skipping, setSkipping] = useState(false);
+  // The browser leg connects to Twilio (readyToDial) well before the
+  // recipient's phone is actually dialed (recipientDialed) -- these used to
+  // be the same instant (dialRecipient fired automatically from
+  // onAccepted), which meant the recipient's phone started ringing the
+  // moment the volunteer's mic connected, with no chance to get ready.
+  const [readyToDial, setReadyToDial] = useState(false);
+  const [recipientDialed, setRecipientDialed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const handedOffSessionIds = useRef(new Set<string>());
   const outputDeviceId = useRef<string | undefined>(undefined);
+  // Mirrors claimInFlight below: guards the "Start call" button against a
+  // fast double-click dialing the recipient's real phone twice.
+  const dialInFlight = useRef(false);
   // claim_next_contact marks a contact permanently claimed with no reclaim
   // path, so a double-claim burns a real contact. `busy`/`claiming` are only
   // read from the render closure, which isn't enough to stop a second rapid
@@ -76,7 +87,8 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
   // call while one is already in flight is a no-op regardless of render
   // timing.
   const claimInFlight = useRef(false);
-  const busy = starting || claiming || (call ? guardedStatuses.has(call.status) : false);
+  const busy =
+    starting || claiming || skipping || (call ? guardedStatuses.has(call.status) : false);
   const callId = call?.id;
   const callStatus = call?.status;
 
@@ -134,7 +146,9 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
       const result = await readJson(response);
       if (!response.ok) throw new Error(result.error || "The next contact could not be loaded.");
       if (!result.contact) {
-        setError("No contacts are available right now.");
+        setError(
+          "No contacts are available right now. Thanks so much for all your help and please return to the volunteer Zoom call when you're ready.",
+        );
         return;
       }
       setContact(result.contact);
@@ -144,6 +158,24 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     } finally {
       claimInFlight.current = false;
       setClaiming(false);
+    }
+  }
+
+  async function skipCurrentContact() {
+    if (!contact || skipping || busy) return;
+    setSkipping(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/contacts/${contact.id}/skip`, { method: "POST" });
+      if (!response.ok) {
+        const result = await readJson(response);
+        throw new Error(result.error || "This contact could not be skipped.");
+      }
+      reset();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "This contact could not be skipped.");
+    } finally {
+      setSkipping(false);
     }
   }
 
@@ -185,7 +217,7 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
         callSessionId: sessionId,
         outputDeviceId: outputDeviceId.current,
         handlers: {
-          onAccepted: () => void dialRecipient(sessionId),
+          onAccepted: () => setReadyToDial(true),
           onDisconnected: () => {
             if (handedOffSessionIds.current.delete(sessionId)) return;
             void cancelServerCall(sessionId);
@@ -216,6 +248,14 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     } finally {
       setStarting(false);
     }
+  }
+
+  async function beginCall() {
+    if (!call || recipientDialed || dialInFlight.current) return;
+    dialInFlight.current = true;
+    setRecipientDialed(true);
+    await dialRecipient(call.id);
+    dialInFlight.current = false;
   }
 
   async function dialRecipient(sessionId: string) {
@@ -275,7 +315,14 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     setPhase("feedback");
   }
 
-  async function submitFeedback(input: { outcome: string; notes: string; supportLevel: string }) {
+  async function submitFeedback(input: {
+    outcome: string;
+    notes: string;
+    supportLevel: string;
+    updateNeeded: boolean;
+    updateNeededNotes: string;
+    dataTeamNotes: string;
+  }) {
     if (!contact) return;
     const response = await fetch(`/api/contacts/${contact.id}/interactions`, {
       method: "POST",
@@ -285,6 +332,9 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
         notes: input.notes || undefined,
         supportLevel: input.supportLevel || undefined,
         callId: call?.id,
+        updateNeeded: input.updateNeeded,
+        updateNeededNotes: input.updateNeededNotes || undefined,
+        dataTeamNotes: input.dataTeamNotes || undefined,
       }),
     });
     const result = await readJson(response);
@@ -301,6 +351,8 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     setMuted(false);
     setElapsedSeconds(0);
     setError(null);
+    setReadyToDial(false);
+    setRecipientDialed(false);
   }
 
   const displayStatus = call?.status || "idle";
@@ -343,31 +395,66 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
           ) : null}
 
           {phase === "reviewing" && contact ? (
-            <ContactCard contact={contact} disabled={starting} onCall={startCall} />
+            <ContactCard
+              contact={contact}
+              disabled={starting || skipping}
+              skipping={skipping}
+              onCall={startCall}
+              onSkip={skipCurrentContact}
+            />
           ) : null}
 
-          {phase === "call" && call ? (
-            <>
-              <CallScript />
-              {call.status === "voicemail_playing" ? (
-                <div className="handoff-complete">
-                  <p>Voicemail is playing</p>
-                  <span>You are free to move to the next person. Twilio will finish the message.</span>
-                </div>
-              ) : (
-                <CallControls
-                  muted={muted}
-                  voicemailPending={call.status === "voicemail_requested"}
-                  voicemailEnabled={call.status === "active"}
-                  onMute={toggleMute}
-                  onVoicemail={leaveVoicemail}
-                  onHangUp={hangUp}
-                />
-              )}
-            </>
+          {(phase === "call" || phase === "feedback") && call && contact ? (
+            <div className="call-panel">
+              <ContactSummary
+                contact={contact}
+                eyebrow={phase === "call" ? "On the line with" : "Call ended — wrap up"}
+              />
+              {phase === "call" ? (
+                <>
+                  <CallScript />
+                  {!readyToDial ? (
+                    <div className="dial-gate">
+                      <p className="dial-gate-status">Connecting your line…</p>
+                      <button className="button button--quiet" type="button" onClick={hangUp}>
+                        Cancel
+                      </button>
+                    </div>
+                  ) : !recipientDialed ? (
+                    <div className="dial-gate">
+                      <button
+                        className="button button--primary button--call"
+                        type="button"
+                        onClick={beginCall}
+                      >
+                        Start call
+                      </button>
+                      <button className="button button--quiet" type="button" onClick={hangUp}>
+                        Cancel
+                      </button>
+                    </div>
+                  ) : call.status === "voicemail_playing" ? (
+                    <div className="handoff-complete">
+                      <p>Voicemail is playing</p>
+                      <span>
+                        You are free to move to the next person. Twilio will finish the message.
+                      </span>
+                    </div>
+                  ) : (
+                    <CallControls
+                      muted={muted}
+                      voicemailPending={call.status === "voicemail_requested"}
+                      voicemailEnabled={call.status === "active"}
+                      onMute={toggleMute}
+                      onVoicemail={leaveVoicemail}
+                      onHangUp={hangUp}
+                    />
+                  )}
+                </>
+              ) : null}
+              <FeedbackForm onSubmit={submitFeedback} canSubmit={phase === "feedback"} />
+            </div>
           ) : null}
-
-          {phase === "feedback" ? <FeedbackForm onSubmit={submitFeedback} /> : null}
         </div>
       </section>
     </main>

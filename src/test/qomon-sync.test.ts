@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { syncInteractionToQomon, type QomonSyncLogWriter, type TagCache } from "@/lib/qomon/sync";
-import type { QomonClient } from "@/lib/qomon/client";
+import type { QomonClient, QomonLogInteractionInput } from "@/lib/qomon/client";
 import type { ContactInteraction } from "@/lib/contacts/domain";
 
 const baseInteraction: ContactInteraction = {
@@ -11,6 +11,9 @@ const baseInteraction: ContactInteraction = {
   outcome: "reached",
   notes: "Great chat",
   supportLevel: "Strong supporter",
+  updateNeeded: false,
+  updateNeededNotes: null,
+  dataTeamNotes: null,
   createdAt: "2026-08-18T12:00:00.000Z",
 };
 
@@ -41,10 +44,12 @@ class FakeQomonClient implements QomonClient {
   interactionLogged = false;
   supportLevelUpdated = false;
   failInteraction = false;
+  loggedInput: QomonLogInteractionInput | null = null;
 
-  async logInteraction(): Promise<void> {
+  async logInteraction(_qomonContactId: number, input: QomonLogInteractionInput): Promise<void> {
     if (this.failInteraction) throw new Error("boom");
     this.interactionLogged = true;
+    this.loggedInput = input;
   }
   async updateSupportLevel(): Promise<void> {
     this.supportLevelUpdated = true;
@@ -80,6 +85,93 @@ describe("syncInteractionToQomon", () => {
       { target: "interaction", success: true, errorMessage: null },
       { target: "support_level", success: true, errorMessage: null },
     ]);
+  });
+
+  it("adds a second tag and note when the contact is flagged for an update", async () => {
+    const client = new FakeQomonClient();
+    const tagCache = new FakeTagCache();
+
+    await syncInteractionToQomon(
+      { ...baseInteraction, updateNeeded: true, updateNeededNotes: "Wrong number" },
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      tagCache,
+      null,
+      new FakeLog(),
+    );
+
+    expect(tagCache.calls).toEqual(["contacted", "update needed"]);
+    expect(client.loggedInput?.tagIds).toEqual([42, 42]);
+    expect(client.loggedInput?.notes).toBe(
+      "Great chat\n\nSupport level: Strong supporter\n\nUpdate needed: Wrong number",
+    );
+  });
+
+  it("does not add the update-needed tag or note when the flag isn't set", async () => {
+    const client = new FakeQomonClient();
+    const tagCache = new FakeTagCache();
+
+    await syncInteractionToQomon(
+      baseInteraction,
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      tagCache,
+      null,
+      new FakeLog(),
+    );
+
+    expect(tagCache.calls).toEqual(["contacted"]);
+    expect(client.loggedInput?.tagIds).toEqual([42]);
+  });
+
+  it("appends the assessed support level to the interaction notes sent to Qomon", async () => {
+    const client = new FakeQomonClient();
+
+    await syncInteractionToQomon(
+      baseInteraction,
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      new FakeTagCache(),
+      null,
+      new FakeLog(),
+    );
+
+    expect(client.loggedInput?.notes).toBe("Great chat\n\nSupport level: Strong supporter");
+  });
+
+  it("omits the support level line when none was assessed", async () => {
+    const client = new FakeQomonClient();
+
+    await syncInteractionToQomon(
+      { ...baseInteraction, supportLevel: null },
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      new FakeTagCache(),
+      null,
+      new FakeLog(),
+    );
+
+    expect(client.loggedInput?.notes).toBe("Great chat");
+  });
+
+  it("still notes the support level even with no free-text notes", async () => {
+    const client = new FakeQomonClient();
+
+    await syncInteractionToQomon(
+      { ...baseInteraction, notes: null },
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      new FakeTagCache(),
+      null,
+      new FakeLog(),
+    );
+
+    expect(client.loggedInput?.notes).toBe("Support level: Strong supporter");
   });
 
   it("skips the support level call when its target is not requested", async () => {

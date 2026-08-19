@@ -30,14 +30,27 @@ export function CallStatusRail({
   elapsedSeconds: number;
 }) {
   const moving = ["connecting", "ringing", "active", "voicemail_requested"].includes(status);
+  const ringing = status === "ringing";
   return (
     <aside className="signal-rail" aria-label="Call status">
       <div className="signal-line" aria-hidden="true">
-        <span className={moving ? "signal-node signal-node--moving" : "signal-node"} />
+        <span
+          className={
+            ringing
+              ? "signal-node signal-node--moving signal-node--ringing"
+              : moving
+                ? "signal-node signal-node--moving"
+                : "signal-node"
+          }
+        />
       </div>
       <div>
         <p className="eyebrow">Signal</p>
-        <p className="signal-state" role="status" aria-live="polite">
+        <p
+          className={ringing ? "signal-state signal-state--ringing" : "signal-state"}
+          role="status"
+          aria-live="polite"
+        >
           {labels[status]}
         </p>
       </div>

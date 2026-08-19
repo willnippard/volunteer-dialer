@@ -24,7 +24,9 @@ export async function POST(request: Request) {
 
     await repository.attachBrowserSid(session.id, callSid);
     if (session.status === "preparing") await repository.transition(session.id, "connecting");
-    return xmlResponse(browserConferenceTwiml(session.conferenceName));
+    return xmlResponse(
+      browserConferenceTwiml(session.conferenceName, `${config.appBaseUrl}/api/twilio/ringback`),
+    );
   } catch {
     return xmlResponse(hangupTwiml(), 403);
   }

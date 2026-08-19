@@ -69,7 +69,25 @@ Contacts are seeded from a CSV export, not synced live from Qomon (a future spec
 npm run import-contacts -- path/to/file.csv
 ```
 
-The CSV needs a header row with columns `qomon_id,first_name,last_name,phone,total_donations,member_status` (column order doesn't matter). Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a raw comma count that doesn't match the header) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
+The CSV needs a header row (column order doesn't matter). Either Qomon's own export headers or the equivalent snake_case names work:
+
+| Qomon export header | snake_case equivalent |
+|---|---|
+| `Qomon ID` | `qomon_id` |
+| `First Name` | `first_name` |
+| `Last Name` | `last_name` |
+| `Mobile Phone` | `phone` |
+| `Donation Total` | `total_donations` |
+| `Membership status` | `member_status` |
+| `Preferred Language` | `preferred_language` |
+| `City` | `city` |
+| `Riding` | `riding` |
+| `state` | `province` |
+| `tags` | `tags` |
+
+`tags` is semicolon-separated (e.g. `Donor;Board Member`) — deliberately not comma-separated, since the importer's CSV parser does a naive comma split with no quote handling (see below). Unlike the other columns, this one's exact Qomon header name and delimiter haven't been confirmed against a real export yet.
+
+Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a raw comma count that doesn't match the header) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
 
 ### Upload the voicemail
 

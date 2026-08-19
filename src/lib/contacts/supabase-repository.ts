@@ -10,6 +10,11 @@ interface ContactRow {
   phone_e164: string;
   total_donations: number;
   member_status: string | null;
+  preferred_language: string | null;
+  city: string | null;
+  riding: string | null;
+  province: string | null;
+  tags: string[];
   contacted: boolean;
   contacted_at: string | null;
   claimed_by: string | null;
@@ -24,6 +29,9 @@ interface InteractionRow {
   outcome: ContactOutcome;
   notes: string | null;
   support_level: string | null;
+  update_needed: boolean;
+  update_needed_notes: string | null;
+  data_team_notes: string | null;
   created_at: string;
 }
 
@@ -41,6 +49,11 @@ function toContact(row: ContactRow): Contact {
     phoneE164: row.phone_e164,
     totalDonations: row.total_donations,
     memberStatus: row.member_status,
+    preferredLanguage: row.preferred_language,
+    city: row.city,
+    riding: row.riding,
+    province: row.province,
+    tags: row.tags,
     contacted: row.contacted,
     contactedAt: row.contacted_at,
     claimedBy: row.claimed_by,
@@ -57,6 +70,9 @@ function toInteraction(row: InteractionRow): ContactInteraction {
     outcome: row.outcome,
     notes: row.notes,
     supportLevel: row.support_level,
+    updateNeeded: row.update_needed,
+    updateNeededNotes: row.update_needed_notes,
+    dataTeamNotes: row.data_team_notes,
     createdAt: row.created_at,
   };
 }
@@ -92,6 +108,9 @@ export class SupabaseContactRepository implements ContactRepository {
     notes: string | null;
     supportLevel: string | null;
     callId: string | null;
+    updateNeeded: boolean;
+    updateNeededNotes: string | null;
+    dataTeamNotes: string | null;
   }): Promise<ContactInteraction> {
     const { data, error } = await this.admin
       .from("contact_interactions")
@@ -102,11 +121,32 @@ export class SupabaseContactRepository implements ContactRepository {
         outcome: input.outcome,
         notes: input.notes,
         support_level: input.supportLevel,
+        update_needed: input.updateNeeded,
+        update_needed_notes: input.updateNeededNotes,
+        data_team_notes: input.dataTeamNotes,
       })
       .select("*")
       .single();
     if (error || !data) throw error || new Error("Interaction insert returned no record");
     return toInteraction(data as InteractionRow);
+  }
+
+  async releaseContact(contactId: string, volunteerName: string): Promise<void> {
+    // Guard the release with the exact claim (id + claimed_by + still
+    // contacted) directly in the WHERE clause so this is one atomic,
+    // race-free statement -- not a read-then-write that could release a
+    // contact someone else has since claimed via a re-import/edge case.
+    const { data, error } = await this.admin
+      .from("contacts")
+      .update({ contacted: false, contacted_at: null, claimed_by: null, claimed_at: null })
+      .eq("id", contactId)
+      .eq("claimed_by", volunteerName)
+      .eq("contacted", true)
+      .select("id");
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error("This contact isn't currently claimed by you, so it can't be skipped.");
+    }
   }
 
   async listActiveSupportLevels(): Promise<SupportLevelOption[]> {
@@ -128,7 +168,11 @@ export function publicContact(contact: Contact) {
     id: contact.id,
     firstName: contact.firstName,
     lastName: contact.lastName,
-    totalDonations: contact.totalDonations,
     memberStatus: contact.memberStatus,
+    preferredLanguage: contact.preferredLanguage,
+    city: contact.city,
+    riding: contact.riding,
+    province: contact.province,
+    tags: contact.tags,
   };
 }

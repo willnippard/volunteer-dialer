@@ -31,19 +31,36 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 
 button,
 a,
-input {
+input,
+select {
   min-height: 44px;
+}
+
+select {
+  cursor: pointer;
+}
+
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--field-green);
+  cursor: pointer;
 }
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--connection-blue) 72%, white);
   outline-offset: 3px;
 }
@@ -208,6 +225,31 @@ input:focus-visible {
   font-weight: 700;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.field-hint {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.checkbox-field {
+  gap: 8px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .field-group input {
   width: 100%;
   min-height: 56px;
@@ -331,6 +373,25 @@ input:focus-visible {
   50% { box-shadow: 0 0 0 8px rgb(130 212 189 / 12%); }
 }
 
+.signal-node--ringing {
+  background: var(--attention-amber);
+  box-shadow: 0 0 0 1px var(--attention-amber);
+  animation-name: signal-pulse-ringing;
+}
+
+@keyframes signal-pulse-ringing {
+  50% { box-shadow: 0 0 0 10px rgb(232 139 42 / 22%); }
+}
+
+.signal-state--ringing {
+  color: var(--attention-amber);
+  animation: signal-text-ringing 1.8s ease-in-out infinite;
+}
+
+@keyframes signal-text-ringing {
+  50% { opacity: 0.55; }
+}
+
 .signal-rail .eyebrow {
   color: #82d4bd;
 }
@@ -447,12 +508,19 @@ input:focus-visible {
   margin-top: 18px;
 }
 
-.contact-card {
+.contact-card,
+.call-panel {
   display: grid;
   gap: 18px;
 }
 
-.contact-card h2 {
+.contact-summary {
+  display: grid;
+  gap: 18px;
+}
+
+.contact-card h2,
+.contact-summary h2 {
   margin: 4px 0 0;
   font-size: clamp(2rem, 4vw, 3rem);
   font-weight: 680;
@@ -483,12 +551,51 @@ input:focus-visible {
   font-weight: 700;
 }
 
-.contact-card .call-script {
+.contact-tags {
+  display: grid;
+  gap: 8px;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-pill {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--night-radio);
+  font: 600 0.85rem/1.4 "Archivo Variable", sans-serif;
+}
+
+.contact-card .call-script,
+.call-panel .call-script {
   margin: 0;
 }
 
-.contact-card .button--call {
-  justify-self: start;
+.contact-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.dial-gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.dial-gate-status {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 650;
 }
 
 .call-script {

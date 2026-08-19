@@ -48,13 +48,19 @@ export function PasswordForm() {
   return (
     <form className="sign-in-form" noValidate onSubmit={handleSubmit}>
       <div className="field-group">
-        <label htmlFor="name">Name</label>
+        <span className="field-label-row">
+          <label htmlFor="name">Name</label>
+          <span className="field-hint" id="name-hint">
+            (this is just used for notes)
+          </span>
+        </span>
         <input
           id="name"
           name="name"
           type="text"
           autoComplete="name"
           value={name}
+          aria-describedby="name-hint"
           onChange={(event) => {
             setName(event.target.value);
             setError(null);

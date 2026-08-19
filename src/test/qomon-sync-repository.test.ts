@@ -15,6 +15,9 @@ function makeRow(id: string, createdAt: string, overrides: Partial<InteractionRo
     outcome: "reached",
     notes: null,
     support_level: null,
+    update_needed: false,
+    update_needed_notes: null,
+    data_team_notes: null,
     created_at: createdAt,
     ...overrides,
   };

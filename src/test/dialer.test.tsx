@@ -54,8 +54,8 @@ function claimedContact() {
     id: contactId,
     firstName: "Alex",
     lastName: "Chen",
-    totalDonations: 125.5,
     memberStatus: "Member",
+    tags: [],
     // The real API never sends this — it's injected here so the privacy
     // regression assertions below actually exercise the "don't render a
     // phone number" guarantee instead of trivially passing against fixtures
@@ -117,7 +117,6 @@ describe("Dialer", () => {
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
 
     expect(await screen.findByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
-    expect(screen.getByText("$125.50")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Call" })).toBeEnabled();
     expect(document.body.textContent).not.toMatch(/\+1\d{10}/);
 
@@ -205,11 +204,30 @@ describe("Dialer", () => {
     );
 
     act(() => device.accept());
+
+    // The recipient's phone must not be dialed the instant the browser leg
+    // connects -- the volunteer has to explicitly press "Start call" first.
+    expect(await screen.findByRole("button", { name: "Start call" })).toBeEnabled();
+    expect(fetch).not.toHaveBeenCalledWith(`/api/calls/${callId}/dial`, expect.anything());
+    expect(screen.getByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(`/api/calls/${callId}/dial`, { method: "POST" }),
+    );
+
     expect(await screen.findByRole("button", { name: "Leave voicemail" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Mute" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Hang up" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
     expect(document.body.textContent).not.toMatch(/\+1\d{10}/);
+
+    // The contact's identity must stay visible once the call is under way,
+    // and the feedback form should already be there to fill in live -- just
+    // not submittable until the call actually ends.
+    expect(screen.getByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Outcome")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit and continue" })).toBeDisabled();
 
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
@@ -235,11 +253,16 @@ describe("Dialer", () => {
     await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
+    await user.click(await screen.findByRole("button", { name: "Start call" }));
 
     await user.click(await screen.findByRole("button", { name: "Hang up" }));
 
     expect(await screen.findByLabelText("Outcome")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Next Contact" })).not.toBeInTheDocument();
+    // Contact identity must survive the call -> feedback transition instead
+    // of disappearing once the call ends.
+    expect(screen.getByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit and continue" })).toBeEnabled();
 
     await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
     await user.click(screen.getByRole("button", { name: "Submit and continue" }));
@@ -248,10 +271,56 @@ describe("Dialer", () => {
       `/api/contacts/${contactId}/interactions`,
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ outcome: "reached", callId }),
+        body: JSON.stringify({ outcome: "reached", callId, updateNeeded: false }),
       }),
     );
     expect(await screen.findByRole("button", { name: "Next Contact" })).toBeEnabled();
+  });
+
+  it("does not dial the recipient until Start call is pressed, and Cancel backs out cleanly before then", async () => {
+    const device = new FakeVoiceDevice();
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
+      if (url === "/api/calls") return json({ call: reservedCall(), token: "voice-token" });
+      if (url.endsWith("/hangup")) return json({ call: reservedCall("canceled") });
+      return json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={device} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
+    await waitFor(() => expect(device.connectInput).not.toBeNull());
+    act(() => device.accept());
+
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    expect(fetch).toHaveBeenCalledWith(`/api/calls/${callId}/hangup`, { method: "POST" });
+    expect(fetch).not.toHaveBeenCalledWith(`/api/calls/${callId}/dial`, expect.anything());
+    expect(await screen.findByLabelText("Outcome")).toBeInTheDocument();
+  });
+
+  it("returns a claimed contact to the pool when skipped", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
+      if (url === `/api/contacts/${contactId}/skip`) return json({ ok: true });
+      return json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={new FakeVoiceDevice()} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await screen.findByRole("heading", { name: "Alex Chen" });
+
+    await user.click(screen.getByRole("button", { name: "Skip — return to pool" }));
+
+    expect(fetch).toHaveBeenCalledWith(`/api/contacts/${contactId}/skip`, { method: "POST" });
+    expect(await screen.findByRole("button", { name: "Next Contact" })).toBeEnabled();
+    expect(screen.queryByRole("heading", { name: "Alex Chen" })).not.toBeInTheDocument();
   });
 
   it("cancels the reserved call when browser voice setup fails and returns to the review card", async () => {
@@ -297,6 +366,7 @@ describe("Dialer", () => {
     await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
+    await user.click(await screen.findByRole("button", { name: "Start call" }));
 
     const voicemailButton = await screen.findByRole("button", { name: "Leave voicemail" });
     await user.click(voicemailButton);
@@ -333,6 +403,7 @@ describe("Dialer", () => {
     await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
+    await user.click(await screen.findByRole("button", { name: "Start call" }));
 
     await user.click(await screen.findByRole("button", { name: "Leave voicemail" }));
 

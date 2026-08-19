@@ -9,12 +9,43 @@ interface ImportRow {
   phone: string;
   total_donations: string;
   member_status: string;
+  preferred_language: string;
+  city: string;
+  riding: string;
+  province: string;
+  tags: string;
 }
+
+// Qomon's own contact export uses human-readable headers ("Qomon ID",
+// "Donation Total", "state" for province, etc.) rather than the
+// snake_case names this script and the contacts table use internally.
+// Map known header text (case-insensitive) to our canonical column
+// names; anything unrecognized passes through unchanged so the older
+// already-snake_case format documented in the README keeps working too.
+const HEADER_ALIASES: Record<string, string> = {
+  "qomon id": "qomon_id",
+  "first name": "first_name",
+  "last name": "last_name",
+  "membership status": "member_status",
+  "preferred language": "preferred_language",
+  "donation total": "total_donations",
+  "mobile phone": "phone",
+  city: "city",
+  riding: "riding",
+  state: "province",
+  // Column name and delimiter are our best guess -- unlike the other
+  // aliases above, this hasn't been confirmed against a real Qomon export
+  // yet (see README). Semicolon (not comma) deliberately avoids colliding
+  // with the naive comma-split CSV parser below.
+  tags: "tags",
+};
 
 function parseCsv(text: string): Record<string, string>[] {
   const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (lines.length === 0) return [];
-  const headers = lines[0].split(",").map((header) => header.trim());
+  const headers = lines[0]
+    .split(",")
+    .map((header) => HEADER_ALIASES[header.trim().toLowerCase()] || header.trim());
   return lines.slice(1).map((line) => {
     const cells = line.split(",");
     const row: Record<string, string> = {};
@@ -88,6 +119,12 @@ async function main() {
       skipped += 1;
       continue;
     }
+    const tags = row.tags
+      ? row.tags
+          .split(";")
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+      : [];
 
     const { data: existing, error: lookupError } = await admin
       .from("contacts")
@@ -108,6 +145,11 @@ async function main() {
         phone_e164: phone.e164,
         total_donations: totalDonations,
         member_status: row.member_status || null,
+        preferred_language: row.preferred_language || null,
+        city: row.city || null,
+        riding: row.riding || null,
+        province: row.province || null,
+        tags,
       },
       { onConflict: "qomon_id" },
     );

@@ -22,6 +22,15 @@ describe("PasswordForm", () => {
     refresh.mockReset();
   });
 
+  it("shows a hint that the name is only used for notes", () => {
+    render(<PasswordForm />);
+
+    expect(screen.getByText("(this is just used for notes)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveAccessibleDescription(
+      "(this is just used for notes)",
+    );
+  });
+
   it("submits the name and password and refreshes the page on success", async () => {
     vi.mocked(fetch).mockResolvedValue(json({ ok: true }));
     const user = userEvent.setup();

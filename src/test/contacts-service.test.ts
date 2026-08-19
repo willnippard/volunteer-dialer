@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   claimNextContact,
   listSupportLevels,
+  skipContact,
   submitInteraction,
   type ContactRepository,
   type SupportLevelOption,
@@ -18,6 +19,11 @@ const baseContact: Contact = {
   phoneE164: "+14165550198",
   totalDonations: 120,
   memberStatus: "Member",
+  preferredLanguage: "French",
+  city: "Kitchener",
+  riding: "Kitchener Centre",
+  province: "ON",
+  tags: [],
   contacted: true,
   contactedAt: "2026-08-18T12:00:00.000Z",
   claimedBy: "Jamie Rivera",
@@ -28,6 +34,8 @@ class FakeContactRepository implements ContactRepository {
   claimResult: Contact | null = baseContact;
   supportLevels: SupportLevelOption[] = [{ label: "Strong supporter", qomonOptionId: 9 }];
   inserted: Array<Parameters<ContactRepository["insertInteraction"]>[0]> = [];
+  released: Array<{ contactId: string; volunteerName: string }> = [];
+  releaseError: Error | null = null;
 
   async claimNext(): Promise<Contact | null> {
     return this.claimResult;
@@ -40,6 +48,9 @@ class FakeContactRepository implements ContactRepository {
     notes: string | null;
     supportLevel: string | null;
     callId: string | null;
+    updateNeeded: boolean;
+    updateNeededNotes: string | null;
+    dataTeamNotes: string | null;
   }): Promise<ContactInteraction> {
     this.inserted.push(input);
     return {
@@ -50,12 +61,20 @@ class FakeContactRepository implements ContactRepository {
       outcome: input.outcome,
       notes: input.notes,
       supportLevel: input.supportLevel,
+      updateNeeded: input.updateNeeded,
+      updateNeededNotes: input.updateNeededNotes,
+      dataTeamNotes: input.dataTeamNotes,
       createdAt: "2026-08-18T12:05:00.000Z",
     };
   }
 
   async listActiveSupportLevels(): Promise<SupportLevelOption[]> {
     return this.supportLevels;
+  }
+
+  async releaseContact(contactId: string, volunteerName: string): Promise<void> {
+    if (this.releaseError) throw this.releaseError;
+    this.released.push({ contactId, volunteerName });
   }
 }
 
@@ -132,6 +151,9 @@ describe("submitInteraction", () => {
         notes: "Great chat",
         supportLevel: "Strong supporter",
         callId: "77777777-7777-4777-8777-777777777777",
+        updateNeeded: false,
+        updateNeededNotes: null,
+        dataTeamNotes: null,
       },
     ]);
     expect(result.outcome).toBe("reached");
@@ -152,8 +174,77 @@ describe("submitInteraction", () => {
         notes: null,
         supportLevel: null,
         callId: null,
+        updateNeeded: false,
+        updateNeededNotes: null,
+        dataTeamNotes: null,
       },
     ]);
+  });
+
+  it("keeps the update-needed detail when the flag is set", async () => {
+    const repository = new FakeContactRepository();
+    await submitInteraction(
+      {
+        contactId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        updateNeeded: true,
+        updateNeededNotes: "  Wrong phone number, they gave a new one  ",
+        dataTeamNotes: "  Duplicate of another record  ",
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      updateNeeded: true,
+      updateNeededNotes: "Wrong phone number, they gave a new one",
+      dataTeamNotes: "Duplicate of another record",
+    });
+  });
+
+  it("drops the update-needed detail when the flag is not set, even if notes were sent", async () => {
+    const repository = new FakeContactRepository();
+    await submitInteraction(
+      {
+        contactId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        updateNeeded: false,
+        updateNeededNotes: "Leftover text from an unchecked box",
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      updateNeeded: false,
+      updateNeededNotes: null,
+    });
+  });
+});
+
+describe("skipContact", () => {
+  it("releases the contact back to the pool", async () => {
+    const repository = new FakeContactRepository();
+    await skipContact(contactId, "Jamie Rivera", repository);
+
+    expect(repository.released).toEqual([{ contactId, volunteerName: "Jamie Rivera" }]);
+  });
+
+  it("rejects a malformed contact id", async () => {
+    const repository = new FakeContactRepository();
+    await expect(skipContact("not-a-uuid", "Jamie Rivera", repository)).rejects.toMatchObject({
+      code: "INVALID_CONTACT_ID",
+    });
+    expect(repository.released).toEqual([]);
+  });
+
+  it("propagates a repository error (e.g. not claimed by this volunteer)", async () => {
+    const repository = new FakeContactRepository();
+    repository.releaseError = new Error("not claimed by you");
+
+    await expect(skipContact(contactId, "Jamie Rivera", repository)).rejects.toThrow(
+      "not claimed by you",
+    );
   });
 });
 

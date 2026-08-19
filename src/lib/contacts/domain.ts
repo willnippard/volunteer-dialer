@@ -20,6 +20,11 @@ export interface Contact {
   phoneE164: string;
   totalDonations: number;
   memberStatus: string | null;
+  preferredLanguage: string | null;
+  city: string | null;
+  riding: string | null;
+  province: string | null;
+  tags: string[];
   contacted: boolean;
   contactedAt: string | null;
   claimedBy: string | null;
@@ -34,5 +39,11 @@ export interface ContactInteraction {
   outcome: ContactOutcome;
   notes: string | null;
   supportLevel: string | null;
+  updateNeeded: boolean;
+  updateNeededNotes: string | null;
+  // Internal-only: this org's data team, never synced to Qomon (see
+  // src/lib/qomon/sync.ts's buildInteractionNotes, which deliberately does
+  // not reference this field).
+  dataTeamNotes: string | null;
   createdAt: string;
 }

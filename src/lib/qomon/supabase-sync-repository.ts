@@ -14,6 +14,9 @@ export interface InteractionRow {
   outcome: ContactOutcome;
   notes: string | null;
   support_level: string | null;
+  update_needed: boolean;
+  update_needed_notes: string | null;
+  data_team_notes: string | null;
   created_at: string;
 }
 
@@ -32,6 +35,9 @@ function toInteraction(row: InteractionRow): ContactInteraction {
     outcome: row.outcome,
     notes: row.notes,
     supportLevel: row.support_level,
+    updateNeeded: row.update_needed,
+    updateNeededNotes: row.update_needed_notes,
+    dataTeamNotes: row.data_team_notes,
     createdAt: row.created_at,
   };
 }

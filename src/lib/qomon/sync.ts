@@ -9,6 +9,8 @@ export const OUTCOME_TAG_LABELS: Record<ContactInteraction["outcome"], string> =
   do_not_call: "do not call",
 };
 
+export const UPDATE_NEEDED_TAG_LABEL = "update needed";
+
 export interface SyncTargets {
   interaction: boolean;
   supportLevel: boolean;
@@ -28,6 +30,26 @@ export interface TagCache {
   getTagId(label: string): Promise<number>;
 }
 
+// The interaction comment is the only place a Qomon reviewer sees this
+// call's context, so fold in what the volunteer assessed during it (right
+// now, just the support level) rather than leaving that as a silent field
+// change with no note explaining it. Phrased as "Support level: X" (not
+// "updated to X") because this only reports what the volunteer selected --
+// it says nothing about whether the separate updateSupportLevel sync below
+// actually succeeded, which can fail or retry independently.
+function buildInteractionNotes(interaction: ContactInteraction): string | null {
+  const parts = [
+    interaction.notes,
+    interaction.supportLevel ? `Support level: ${interaction.supportLevel}` : null,
+    interaction.updateNeeded
+      ? interaction.updateNeededNotes
+        ? `Update needed: ${interaction.updateNeededNotes}`
+        : "Update needed"
+      : null,
+  ].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join("\n\n") : null;
+}
+
 export async function syncInteractionToQomon(
   interaction: ContactInteraction,
   qomonContactId: number,
@@ -39,13 +61,16 @@ export async function syncInteractionToQomon(
 ): Promise<void> {
   if (targets.interaction) {
     try {
-      const tagId = await tagCache.getTagId(OUTCOME_TAG_LABELS[interaction.outcome]);
+      const tagIds = [await tagCache.getTagId(OUTCOME_TAG_LABELS[interaction.outcome])];
+      if (interaction.updateNeeded) {
+        tagIds.push(await tagCache.getTagId(UPDATE_NEEDED_TAG_LABEL));
+      }
       await client.logInteraction(qomonContactId, {
         outcome: interaction.outcome,
-        notes: interaction.notes,
+        notes: buildInteractionNotes(interaction),
         volunteerName: interaction.volunteerName,
         occurredAt: new Date(interaction.createdAt),
-        tagId,
+        tagIds,
       });
       await log.recordAttempt({
         contactInteractionId: interaction.id,

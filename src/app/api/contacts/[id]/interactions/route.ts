@@ -15,7 +15,15 @@ export async function POST(
     const user = await requireSession();
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as
-      | { outcome?: unknown; notes?: unknown; supportLevel?: unknown; callId?: unknown }
+      | {
+          outcome?: unknown;
+          notes?: unknown;
+          supportLevel?: unknown;
+          callId?: unknown;
+          updateNeeded?: unknown;
+          updateNeededNotes?: unknown;
+          dataTeamNotes?: unknown;
+        }
       | null;
 
     const interaction = await submitInteraction(
@@ -26,6 +34,10 @@ export async function POST(
         notes: typeof body?.notes === "string" ? body.notes : undefined,
         supportLevel: typeof body?.supportLevel === "string" ? body.supportLevel : undefined,
         callId: typeof body?.callId === "string" ? body.callId : undefined,
+        updateNeeded: body?.updateNeeded === true,
+        updateNeededNotes:
+          typeof body?.updateNeededNotes === "string" ? body.updateNeededNotes : undefined,
+        dataTeamNotes: typeof body?.dataTeamNotes === "string" ? body.dataTeamNotes : undefined,
       },
       new SupabaseContactRepository(),
     );

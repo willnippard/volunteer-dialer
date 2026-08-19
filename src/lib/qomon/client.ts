@@ -5,7 +5,7 @@ export interface QomonLogInteractionInput {
   notes: string | null;
   volunteerName: string;
   occurredAt: Date;
-  tagId: number;
+  tagIds: number[];
 }
 
 export interface QomonSupportLevelOption {
@@ -67,7 +67,7 @@ export class QomonHttpClient implements QomonClient {
         date_of_event: input.occurredAt.toISOString(),
         title: input.outcome,
         comments: `Volunteer: ${input.volunteerName}\n\n${input.notes || ""}`.trim(),
-        tags: [{ id: input.tagId }],
+        tags: input.tagIds.map((id) => ({ id })),
       }),
     });
   }
@@ -86,10 +86,19 @@ export class QomonHttpClient implements QomonClient {
   }
 
   async listSupportLevels(): Promise<QomonSupportLevelOption[]> {
-    const data = (await this.request("/v1/forms/type/level_of_support", { method: "GET" })) as
-      | { id: number; label: string }[]
-      | null;
-    return data || [];
+    // Confirmed against a live account (spec §13 follow-up): the endpoint
+    // returns the form definition(s) wrapped in a status/data envelope, not
+    // a flat list of options -- the actual selectable options are each
+    // form's `refvalues`.
+    const response = (await this.request("/v1/forms/type/level_of_support", {
+      method: "GET",
+    })) as {
+      data?: { forms?: { refvalues?: { id: number; label: string }[] }[] };
+    } | null;
+    const forms = response?.data?.forms || [];
+    return forms.flatMap((form) =>
+      (form.refvalues || []).map((option) => ({ id: option.id, label: option.label })),
+    );
   }
 
   async findOrCreateTag(label: string): Promise<{ id: number }> {

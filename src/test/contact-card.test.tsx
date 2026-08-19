@@ -7,8 +7,12 @@ const contact = {
   id: "44444444-4444-4444-8444-444444444444",
   firstName: "Alex",
   lastName: "Chen",
-  totalDonations: 125.5,
   memberStatus: "Member",
+  preferredLanguage: "French",
+  city: "Kitchener",
+  riding: "Kitchener Centre",
+  province: "ON",
+  tags: [] as string[],
 };
 
 // Fixture with qomonId to test that it never leaks through PublicContact interface
@@ -18,15 +22,84 @@ const contactWithQomon = {
 } as unknown as typeof contact;
 
 describe("ContactCard", () => {
-  it("shows the contact's name, donations, and status without any phone number or Qomon ID", () => {
-    render(<ContactCard contact={contactWithQomon} disabled={false} onCall={vi.fn()} />);
+  it("shows the contact's name and status without any phone number, donations, or Qomon ID", () => {
+    render(
+      <ContactCard
+        contact={contactWithQomon}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    );
 
     expect(screen.getByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
-    expect(screen.getByText("$125.50")).toBeInTheDocument();
     expect(screen.getByText("Member")).toBeInTheDocument();
+    // Total donations was deliberately pulled from the UI (still lives in
+    // the DB) -- assert it never renders, not just that some other field does.
+    expect(screen.queryByText("Total donations")).not.toBeInTheDocument();
+    expect(screen.getByText("Kitchener, ON")).toBeInTheDocument();
+    expect(screen.getByText("Kitchener Centre")).toBeInTheDocument();
+    expect(screen.getByText("French")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\+1\d{10}/);
     // Explicit assertion: Qomon ID must never appear in rendered output
     expect(document.body.textContent).not.toContain("8888888");
+  });
+
+  it("shows tags as pills", () => {
+    render(
+      <ContactCard
+        contact={{ ...contact, tags: ["Board Member", "Newsletter"] }}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Board Member")).toBeInTheDocument();
+    expect(screen.getByText("Newsletter")).toBeInTheDocument();
+  });
+
+  it("renders no tags section when there are no tags", () => {
+    render(
+      <ContactCard contact={contact} disabled={false} skipping={false} onCall={vi.fn()} onSkip={vi.fn()} />,
+    );
+
+    expect(screen.queryByText("Tags")).not.toBeInTheDocument();
+  });
+
+  it("hides donor-tier tags entirely for now, keeping any other tags visible", () => {
+    // Donor info is hidden org-wide for the time being (not just collapsed
+    // into a "Prior donor" pill) -- see SHOW_PRIOR_DONOR_TAG in
+    // contact-card.tsx.
+    render(
+      <ContactCard
+        contact={{ ...contact, tags: ["Donor - Small", "Board Member"] }}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Board Member")).toBeInTheDocument();
+    expect(screen.queryByText("Donor - Small")).not.toBeInTheDocument();
+    expect(screen.queryByText("Prior donor")).not.toBeInTheDocument();
+  });
+
+  it("shows no tags section when every tag is a hidden donor-tier tag", () => {
+    render(
+      <ContactCard
+        contact={{ ...contact, tags: ["Donor - Small", "Donor - Large"] }}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("Tags")).not.toBeInTheDocument();
   });
 
   it("shows a fallback when member status is unknown", () => {
@@ -34,17 +107,55 @@ describe("ContactCard", () => {
       <ContactCard
         contact={{ ...contact, memberStatus: null }}
         disabled={false}
+        skipping={false}
         onCall={vi.fn()}
+        onSkip={vi.fn()}
       />,
     );
 
     expect(screen.getByText("Unknown")).toBeInTheDocument();
   });
 
+  it("shows a fallback location when only one of city/province is known", () => {
+    render(
+      <ContactCard
+        contact={{ ...contact, city: "Kitchener", province: null }}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Kitchener")).toBeInTheDocument();
+  });
+
+  it("shows a fallback location when neither city nor province is known", () => {
+    render(
+      <ContactCard
+        contact={{ ...contact, city: null, province: null, riding: null, preferredLanguage: null }}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText("Unknown")).toHaveLength(3);
+  });
+
   it("calls onCall when the Call button is clicked", async () => {
     const onCall = vi.fn();
     const user = userEvent.setup();
-    render(<ContactCard contact={contact} disabled={false} onCall={onCall} />);
+    render(
+      <ContactCard
+        contact={contact}
+        disabled={false}
+        skipping={false}
+        onCall={onCall}
+        onSkip={vi.fn()}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Call" }));
 
@@ -52,8 +163,37 @@ describe("ContactCard", () => {
   });
 
   it("disables the Call button while starting", () => {
-    render(<ContactCard contact={contact} disabled onCall={vi.fn()} />);
+    render(
+      <ContactCard contact={contact} disabled skipping={false} onCall={vi.fn()} onSkip={vi.fn()} />,
+    );
 
+    expect(screen.getByRole("button", { name: "Call" })).toBeDisabled();
+  });
+
+  it("calls onSkip when the skip button is clicked", async () => {
+    const onSkip = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ContactCard
+        contact={contact}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={onSkip}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Skip — return to pool" }));
+
+    expect(onSkip).toHaveBeenCalledOnce();
+  });
+
+  it("shows a skipping label and disables both buttons while a skip is in flight", () => {
+    render(
+      <ContactCard contact={contact} disabled skipping onCall={vi.fn()} onSkip={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("button", { name: "Skipping" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Call" })).toBeDisabled();
   });
 });
