@@ -3,7 +3,10 @@ import type { ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
 import type { QomonClient, QomonSupportLevelOption } from "@/lib/qomon/client";
 import type { QomonSyncLogWriter, TagCache } from "@/lib/qomon/sync";
 
-interface InteractionRow {
+// Exported (rather than kept module-private) so selectUnsyncedInteractions
+// below can be unit tested with hand-built rows, without going through the
+// Supabase query builder.
+export interface InteractionRow {
   id: string;
   contact_id: string;
   call_id: string | null;
@@ -12,6 +15,12 @@ interface InteractionRow {
   notes: string | null;
   support_level: string | null;
   created_at: string;
+}
+
+export interface SyncLogRow {
+  contact_interaction_id: string;
+  target: string;
+  success: boolean;
 }
 
 function toInteraction(row: InteractionRow): ContactInteraction {
@@ -33,14 +42,34 @@ export interface UnsyncedInteraction {
   needsSupportLevelSync: boolean;
 }
 
-// Bounds how many candidate interactions listUnsyncedInteractions() considers
-// per invocation. Without a limit, an unbounded `select("*")` would rely on
-// PostgREST's default max-rows setting to cut the result off, which silently
-// truncates the result (typically at 1000 rows) rather than raising an error
-// or paginating — making any older unsynced rows past that cutoff
-// unreachable from the retry path. 500 comfortably covers a volunteer
+// Bounds how many interactions listUnsyncedInteractions() actually returns
+// (the retry batch handed to the caller — one Qomon sync attempt per
+// returned target) per invocation. This is applied to the *filtered*
+// still-needs-syncing list, AFTER the sync-status check below — not to the
+// raw contact_interactions query — so it can never cause already-resolved
+// rows to crowd out genuinely unsynced ones. See CANDIDATE_POOL_LIMIT for
+// the bound on the raw query. 500 comfortably covers a volunteer
 // call-center's realistic daily interaction volume for a single cron run.
-const UNSYNCED_INTERACTIONS_LIMIT = 500;
+export const UNSYNCED_INTERACTIONS_LIMIT = 500;
+
+// Bounds the pool of oldest contact_interactions rows fetched from the
+// database and considered by the still-needs-syncing filter, BEFORE
+// UNSYNCED_INTERACTIONS_LIMIT is applied to the filtered results. This pool
+// must be scanned in full so that once its oldest rows are resolved (synced
+// successfully or attempt-capped), still-unsynced newer rows within the pool
+// remain reachable — otherwise a permanently-occupied window of old
+// resolved rows starves out newer unsynced ones forever (the regression
+// this two-tier bound fixes; see the fix report for details).
+//
+// Kept at 1000 — PostgREST's conventional default max-rows setting —
+// rather than a larger figure: a `.limit()` above whatever the deployed
+// project's actual db.max_rows is configured to would be silently cut down
+// to that ceiling anyway (same truncation risk this file's original fix
+// already flagged), so asking for more than the assumed-safe default risks
+// quietly getting less than requested without any error. If a deployed
+// project has explicitly raised db.max_rows, this can safely be raised to
+// match.
+const CANDIDATE_POOL_LIMIT = 1000;
 
 // Caps how many times a single interaction+target is retried. Without this,
 // a permanently-failing sync (e.g. a bad Qomon contact id) would be
@@ -49,6 +78,58 @@ const UNSYNCED_INTERACTIONS_LIMIT = 500;
 // as not retryable — the failures remain visible in qomon_sync_log for
 // someone to investigate, but the cron stops hammering Qomon for it.
 const MAX_SYNC_ATTEMPTS_PER_TARGET = 5;
+
+// Pure, DB-free core of listUnsyncedInteractions(): given a pool of
+// candidate contact_interactions rows (oldest-first — see
+// CANDIDATE_POOL_LIMIT above for how that pool is fetched) and the
+// qomon_sync_log rows scoped to that pool, determines which interactions
+// still need syncing and returns at most UNSYNCED_INTERACTIONS_LIMIT of
+// them.
+//
+// Pulled out as its own exported function (rather than inlined in the
+// Supabase-calling method) specifically so the fix's key property — the
+// still-needs-syncing filter runs over the full candidate pool BEFORE the
+// UNSYNCED_INTERACTIONS_LIMIT slice, not the other way around — can be unit
+// tested directly, without mocking the Supabase query builder. See
+// src/test/qomon-sync-repository.test.ts.
+export function selectUnsyncedInteractions(
+  candidateRows: InteractionRow[],
+  logRows: SyncLogRow[],
+): UnsyncedInteraction[] {
+  const succeeded = new Set<string>();
+  const failedAttempts = new Map<string, number>();
+  for (const row of logRows) {
+    const key = `${row.contact_interaction_id}:${row.target}`;
+    if (row.success) {
+      succeeded.add(key);
+    } else {
+      failedAttempts.set(key, (failedAttempts.get(key) || 0) + 1);
+    }
+  }
+
+  const isRetryable = (key: string) =>
+    !succeeded.has(key) && (failedAttempts.get(key) || 0) < MAX_SYNC_ATTEMPTS_PER_TARGET;
+
+  // Filter for "still needs syncing" over every candidate row first, and
+  // only THEN slice to UNSYNCED_INTERACTIONS_LIMIT. contact_interactions is
+  // append-only, so filtering after limiting (the pre-fix behavior) would
+  // always select the same oldest rows regardless of sync status — once
+  // those rows outnumbered the limit, genuinely-unsynced newer rows could
+  // never be reached. Filtering first means a resolved row is simply
+  // dropped instead of occupying a slot, so newer unsynced rows within the
+  // pool surface as soon as older ones are resolved.
+  const unsynced = candidateRows
+    .map((row) => {
+      const interaction = toInteraction(row);
+      const needsInteractionSync = isRetryable(`${interaction.id}:interaction`);
+      const needsSupportLevelSync =
+        interaction.supportLevel !== null && isRetryable(`${interaction.id}:support_level`);
+      return { interaction, needsInteractionSync, needsSupportLevelSync };
+    })
+    .filter((entry) => entry.needsInteractionSync || entry.needsSupportLevelSync);
+
+  return unsynced.slice(0, UNSYNCED_INTERACTIONS_LIMIT);
+}
 
 export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter {
   private readonly admin = createAdminSupabaseClient();
@@ -110,52 +191,31 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
   }
 
   async listUnsyncedInteractions(): Promise<UnsyncedInteraction[]> {
-    // Oldest-first + limited: a truncated batch still makes forward
-    // progress on the longest-outstanding rows instead of an unbounded
-    // scan that PostgREST would truncate arbitrarily (see
-    // UNSYNCED_INTERACTIONS_LIMIT above).
+    // Oldest-first candidate pool, bounded by CANDIDATE_POOL_LIMIT (not
+    // UNSYNCED_INTERACTIONS_LIMIT — see that constant's comment for why the
+    // two are deliberately different sizes and applied at different
+    // stages).
     const { data, error } = await this.admin
       .from("contact_interactions")
       .select("*")
       .order("created_at", { ascending: true })
-      .limit(UNSYNCED_INTERACTIONS_LIMIT);
+      .limit(CANDIDATE_POOL_LIMIT);
     if (error) throw error;
 
-    const interactionIds = ((data || []) as InteractionRow[]).map((row) => row.id);
-    if (interactionIds.length === 0) return [];
+    const candidateRows = (data || []) as InteractionRow[];
+    const candidateIds = candidateRows.map((row) => row.id);
+    if (candidateIds.length === 0) return [];
 
-    // Scoped to just this batch's interaction ids (rather than a full,
+    // Scoped to just this pool's interaction ids (rather than a full,
     // ever-growing scan of qomon_sync_log) so this stays bounded too, and
     // includes failed rows so we can enforce MAX_SYNC_ATTEMPTS_PER_TARGET.
     const { data: logRows, error: logError } = await this.admin
       .from("qomon_sync_log")
       .select("contact_interaction_id, target, success")
-      .in("contact_interaction_id", interactionIds);
+      .in("contact_interaction_id", candidateIds);
     if (logError) throw logError;
 
-    const succeeded = new Set<string>();
-    const failedAttempts = new Map<string, number>();
-    for (const row of logRows || []) {
-      const key = `${row.contact_interaction_id}:${row.target}`;
-      if (row.success) {
-        succeeded.add(key);
-      } else {
-        failedAttempts.set(key, (failedAttempts.get(key) || 0) + 1);
-      }
-    }
-
-    const isRetryable = (key: string) =>
-      !succeeded.has(key) && (failedAttempts.get(key) || 0) < MAX_SYNC_ATTEMPTS_PER_TARGET;
-
-    return ((data || []) as InteractionRow[])
-      .map((row) => {
-        const interaction = toInteraction(row);
-        const needsInteractionSync = isRetryable(`${interaction.id}:interaction`);
-        const needsSupportLevelSync =
-          interaction.supportLevel !== null && isRetryable(`${interaction.id}:support_level`);
-        return { interaction, needsInteractionSync, needsSupportLevelSync };
-      })
-      .filter((entry) => entry.needsInteractionSync || entry.needsSupportLevelSync);
+    return selectUnsyncedInteractions(candidateRows, (logRows || []) as SyncLogRow[]);
   }
 
   async refreshSupportLevels(levels: QomonSupportLevelOption[]): Promise<void> {
