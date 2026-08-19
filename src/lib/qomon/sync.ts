@@ -65,23 +65,38 @@ export async function syncInteractionToQomon(
     }
   }
 
-  if (targets.supportLevel && supportLevelOptionId !== null) {
-    try {
-      await client.updateSupportLevel(qomonContactId, supportLevelOptionId);
-      await log.recordAttempt({
-        contactInteractionId: interaction.id,
-        target: "support_level",
-        success: true,
-        httpStatus: null,
-        errorMessage: null,
-      });
-    } catch (error) {
+  if (targets.supportLevel) {
+    if (supportLevelOptionId !== null) {
+      try {
+        await client.updateSupportLevel(qomonContactId, supportLevelOptionId);
+        await log.recordAttempt({
+          contactInteractionId: interaction.id,
+          target: "support_level",
+          success: true,
+          httpStatus: null,
+          errorMessage: null,
+        });
+      } catch (error) {
+        await log.recordAttempt({
+          contactInteractionId: interaction.id,
+          target: "support_level",
+          success: false,
+          httpStatus: error instanceof QomonApiError ? error.status : null,
+          errorMessage: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+    } else {
+      // The volunteer's submitted support-level label has no matching row
+      // in qomon_support_levels, so there's no Qomon option id to send.
+      // Record this as a failed attempt (rather than doing nothing) so it
+      // shows up in qomon_sync_log instead of being a silent, invisible
+      // gap — see Task 12 review Finding 1.
       await log.recordAttempt({
         contactInteractionId: interaction.id,
         target: "support_level",
         success: false,
-        httpStatus: error instanceof QomonApiError ? error.status : null,
-        errorMessage: error instanceof Error ? error.message : "Unknown error",
+        httpStatus: null,
+        errorMessage: `No matching qomon_support_levels row for label "${interaction.supportLevel}"`,
       });
     }
   }
