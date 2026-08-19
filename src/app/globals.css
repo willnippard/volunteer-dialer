@@ -447,6 +447,99 @@ input:focus-visible {
   margin-top: 18px;
 }
 
+.contact-card {
+  display: grid;
+  gap: 18px;
+}
+
+.contact-card h2 {
+  margin: 4px 0 0;
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 680;
+  letter-spacing: -0.035em;
+}
+
+.contact-card-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.contact-card-details dt {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font: 500 0.78rem/1.4 "IBM Plex Mono", monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.contact-card-details dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.contact-card .call-script {
+  margin: 0;
+}
+
+.contact-card .button--call {
+  justify-self: start;
+}
+
+.call-script {
+  margin: 34px 0 0;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+}
+
+.call-script summary {
+  cursor: pointer;
+  color: var(--field-green);
+  font-weight: 700;
+}
+
+.call-script p {
+  margin: 14px 0 0;
+  color: var(--night-radio);
+  line-height: 1.6;
+  /* CALL_SCRIPT is one multi-paragraph string with embedded newlines; HTML
+     collapses those by default, so without this the whole script renders as
+     one run-on block. */
+  white-space: pre-line;
+}
+
+.feedback-form {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 480px);
+}
+
+.feedback-form .field-group select,
+.feedback-form .field-group textarea {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #aebbb5;
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--night-radio);
+}
+
+.feedback-form .field-group select {
+  min-height: 56px;
+}
+
+.feedback-form .field-group textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
 @media (max-width: 780px) {
   .sign-in-page {
     grid-template-columns: 1fr;
