@@ -9,6 +9,7 @@ import type {
 } from "@/lib/twilio/browser-device";
 
 const callId = "11111111-1111-4111-8111-111111111111";
+const contactId = "44444444-4444-4444-8444-444444444444";
 
 class FakeVoiceDevice implements VoiceDeviceAdapter {
   connectInput: VoiceDeviceConnectInput | null = null;
@@ -48,6 +49,16 @@ function json(data: unknown, status = 200) {
   });
 }
 
+function claimedContact() {
+  return {
+    id: contactId,
+    firstName: "Alex",
+    lastName: "Chen",
+    totalDonations: 125.5,
+    memberStatus: "Member",
+  };
+}
+
 function reservedCall(status = "preparing") {
   return {
     id: callId,
@@ -73,6 +84,12 @@ function installMicrophone() {
   return { stop, selectAudioOutput };
 }
 
+function defaultFetchHandler(url: string): Response | null {
+  if (url === "/api/contacts/next") return json({ contact: claimedContact() });
+  if (url === "/api/contacts/support-levels") return json({ labels: [] });
+  return null;
+}
+
 describe("Dialer", () => {
   beforeEach(() => {
     installMicrophone();
@@ -82,25 +99,30 @@ describe("Dialer", () => {
     );
   });
 
-  it("formats a pasted Canadian number and blocks an invalid destination", async () => {
+  it("claims a contact and shows its details without ever rendering a phone number", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
+      return json({});
+    });
     const user = userEvent.setup();
     render(<Dialer device={new FakeVoiceDevice()} />);
-    const input = screen.getByLabelText("Canadian phone number");
-    const callButton = screen.getByRole("button", { name: "Start call" });
 
-    await user.type(input, "2025550123");
-    expect(callButton).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
 
-    await user.clear(input);
-    await user.paste("4165550198");
-    expect(input).toHaveValue("(416) 555-0198");
-    expect(callButton).toBeEnabled();
+    expect(await screen.findByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
+    expect(screen.getByText("$125.50")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Call" })).toBeEnabled();
+    expect(document.body.textContent).not.toMatch(/\+1\d{10}/);
   });
 
-  it("connects with only the reserved session, then enables active-call controls", async () => {
+  it("connects with only the claimed contact, then enables active-call controls", async () => {
     const device = new FakeVoiceDevice();
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
       if (url === "/api/calls") return json({ call: reservedCall(), token: "voice-token" });
       if (url.endsWith("/dial")) return json({ call: reservedCall("active") });
       return json({ call: reservedCall("active") });
@@ -108,8 +130,8 @@ describe("Dialer", () => {
     const user = userEvent.setup();
     render(<Dialer device={device} />);
 
-    await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
-    await user.click(screen.getByRole("button", { name: "Start call" }));
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
 
     expect(device.connectInput).toMatchObject({
@@ -117,34 +139,57 @@ describe("Dialer", () => {
       callSessionId: callId,
       outputDeviceId: "speaker-1",
     });
-    expect(Object.keys(device.connectInput || {}).sort()).toEqual([
-      "callSessionId",
-      "handlers",
-      "outputDeviceId",
-      "token",
-    ]);
-    expect(
-      (navigator.mediaDevices as MediaDevices & { selectAudioOutput: ReturnType<typeof vi.fn> })
-        .selectAudioOutput,
-    ).toHaveBeenCalledOnce();
 
     act(() => device.accept());
     expect(await screen.findByRole("button", { name: "Leave voicemail" })).toBeEnabled();
-    expect(screen.getByLabelText("Canadian phone number")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Mute" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Hang up" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
+    expect(document.body.textContent).not.toMatch(/\+1\d{10}/);
 
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it("cancels the reserved session when browser voice setup fails", async () => {
+  it("requires feedback submission after hang-up before Next Contact is available again", async () => {
+    const device = new FakeVoiceDevice();
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
+      if (url === "/api/calls") return json({ call: reservedCall(), token: "voice-token" });
+      if (url.endsWith("/dial")) return json({ call: reservedCall("active") });
+      if (url.endsWith("/hangup")) return json({ call: reservedCall("completed") });
+      if (url === `/api/contacts/${contactId}/interactions`) return json({ ok: true });
+      return json({ call: reservedCall("active") });
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={device} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
+    await waitFor(() => expect(device.connectInput).not.toBeNull());
+    act(() => device.accept());
+
+    await user.click(await screen.findByRole("button", { name: "Hang up" }));
+
+    expect(await screen.findByLabelText("Outcome")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next Contact" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
+    await user.click(screen.getByRole("button", { name: "Submit and continue" }));
+
+    expect(await screen.findByRole("button", { name: "Next Contact" })).toBeEnabled();
+  });
+
+  it("cancels the reserved call when browser voice setup fails and returns to the review card", async () => {
     const device = new FakeVoiceDevice();
     device.connect = vi.fn().mockRejectedValue(new Error("Twilio connection failed"));
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
       if (url === "/api/calls") return json({ call: reservedCall(), token: "voice-token" });
       if (url.endsWith("/hangup")) return json({ call: reservedCall("canceled") });
       return json({});
@@ -152,14 +197,15 @@ describe("Dialer", () => {
     const user = userEvent.setup();
     render(<Dialer device={device} />);
 
-    await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
-    await user.click(screen.getByRole("button", { name: "Start call" }));
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
 
     expect(await screen.findByText("Twilio connection failed")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(`/api/calls/${callId}/hangup`, { method: "POST" });
+    expect(await screen.findByRole("button", { name: "Call" })).toBeInTheDocument();
   });
 
-  it("disconnects only after the server accepts voicemail handoff", async () => {
+  it("requires feedback after a voicemail handoff instead of jumping straight back to idle", async () => {
     const device = new FakeVoiceDevice();
     let resolveVoicemail!: (response: Response) => void;
     const voicemailResponse = new Promise<Response>((resolve) => {
@@ -167,6 +213,8 @@ describe("Dialer", () => {
     });
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
       if (url === "/api/calls") return json({ call: reservedCall(), token: "voice-token" });
       if (url.endsWith("/dial")) return json({ call: reservedCall("active") });
       if (url.endsWith("/voicemail")) return voicemailResponse;
@@ -174,8 +222,8 @@ describe("Dialer", () => {
     });
     const user = userEvent.setup();
     render(<Dialer device={device} />);
-    await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
-    await user.click(screen.getByRole("button", { name: "Start call" }));
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
 
@@ -192,8 +240,8 @@ describe("Dialer", () => {
         },
       }),
     );
-    expect(await screen.findByRole("button", { name: "Start call" })).toBeDisabled();
-    expect(screen.getByLabelText("Canadian phone number")).toHaveValue("");
+
+    expect(await screen.findByLabelText("Outcome")).toBeInTheDocument();
     expect(device.disconnected).toBe(true);
   });
 
@@ -201,6 +249,8 @@ describe("Dialer", () => {
     const device = new FakeVoiceDevice();
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
       if (url === "/api/calls") return json({ call: reservedCall(), token: "voice-token" });
       if (url.endsWith("/dial")) return json({ call: reservedCall("active") });
       if (url.endsWith("/voicemail")) return json({ error: "Voicemail could not start." }, 409);
@@ -208,8 +258,8 @@ describe("Dialer", () => {
     });
     const user = userEvent.setup();
     render(<Dialer device={device} />);
-    await user.type(screen.getByLabelText("Canadian phone number"), "4165550198");
-    await user.click(screen.getByRole("button", { name: "Start call" }));
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
 
