@@ -21,6 +21,15 @@ export interface ServerConfig extends PublicConfig {
   voicemailObject: string;
 }
 
+export interface QomonConfig {
+  qomonApiKey: string;
+  qomonApiBaseUrl: string;
+}
+
+export interface CronConfig {
+  cronSecret: string;
+}
+
 function requireEnv(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
@@ -62,5 +71,18 @@ export function getServerConfig(): ServerConfig {
     twilioPhoneNumber: requireEnv("TWILIO_PHONE_NUMBER"),
     voicemailBucket: process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail",
     voicemailObject: process.env.SUPABASE_VOICEMAIL_OBJECT?.trim() || "central.mp3",
+  };
+}
+
+export function getQomonConfig(): QomonConfig {
+  return {
+    qomonApiKey: requireEnv("QOMON_API_KEY"),
+    qomonApiBaseUrl: process.env.QOMON_API_BASE_URL?.trim() || "https://incoming.qomon.app",
+  };
+}
+
+export function getCronConfig(): CronConfig {
+  return {
+    cronSecret: requireEnv("CRON_SECRET"),
   };
 }
