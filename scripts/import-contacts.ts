@@ -43,7 +43,10 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const rows = parseCsv(readFileSync(filePath, "utf-8")) as unknown as ImportRow[];
+  const text = readFileSync(filePath, "utf-8");
+  const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  const headerColumnCount = lines.length > 0 ? lines[0].split(",").length : 0;
+  const rows = parseCsv(text) as unknown as ImportRow[];
 
   let added = 0;
   let updated = 0;
@@ -51,6 +54,17 @@ async function main() {
 
   for (const [index, row] of rows.entries()) {
     const rowNumber = index + 2;
+    // parseCsv does a naive comma split with no RFC-4180 quote handling, so a
+    // comma inside a quoted field (e.g. a member_status of "Member, Lifetime")
+    // silently shifts every subsequent column. qomon_id is the sole link to a
+    // Qomon contact record with no undo if wrong data gets pushed there, so
+    // skip any row whose cell count doesn't match the header rather than
+    // process shifted data.
+    if (lines[index + 1].split(",").length !== headerColumnCount) {
+      console.warn(`Row ${rowNumber}: skipped — column count does not match the header (possible quoted comma).`);
+      skipped += 1;
+      continue;
+    }
     const qomonId = Number(row.qomon_id);
     if (!row.qomon_id || !Number.isFinite(qomonId)) {
       console.warn(`Row ${rowNumber}: skipped — invalid or missing qomon_id.`);
