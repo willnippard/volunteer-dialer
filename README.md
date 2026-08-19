@@ -1,6 +1,6 @@
 # Campaign Call Desk
 
-A focused browser dialer for up to 20 approved volunteers. Volunteers sign in with their name and the shared password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
+A focused browser dialer for a configurable number of approved volunteers (30 by default). Volunteers sign in with their name and the shared password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
 
 ## What is included
 
@@ -14,7 +14,7 @@ A focused browser dialer for up to 20 approved volunteers. Volunteers sign in wi
 - Separate browser and recipient call legs joined by a private conference.
 - Manual **Leave voicemail** handoff that keeps playing after the volunteer disconnects.
 - A 90-day audit of volunteer, destination, timing, duration, result, and voicemail state.
-- One active call per volunteer and 20 active calls globally.
+- One active call per volunteer and a configurable global concurrency cap (`MAX_CONCURRENT_CALLS`, 30 by default).
 - Feedback outcomes and support-level changes sync to Qomon's public API in the background, tagged and logged per attempt, so Qomon stays up to date without the volunteer waiting on it.
 
 ## 1. Local requirements
@@ -128,6 +128,10 @@ This one number is the caller ID for every volunteer. It can support simultaneou
 
 The application does not accept or route incoming calls. Do not configure the number's **A call comes in** setting to point at this application.
 
+### 4a. Set the global concurrency cap
+
+`MAX_CONCURRENT_CALLS` (optional, defaults to 30) bounds how many calls — browser and recipient legs combined — can be active across all volunteers at once; it's enforced atomically in `reserve_call_session`. Before raising it, confirm with Twilio (Console → Voice → Settings, or a support ticket) that the account's concurrent outbound call limit can absorb roughly double the new value, since each active volunteer call is two simultaneous legs. A single shared caller-ID number placing many concurrent outbound calls can also draw carrier spam-flagging regardless of what Twilio's account limit allows — watch answer rates if you raise this meaningfully.
+
 ### 5. Create the browser TwiML App
 
 The application must already have a stable public HTTPS address. In **Voice → Manage → TwiML Apps**:
@@ -202,12 +206,12 @@ Before inviting all volunteers:
 5. Test busy, rejected, unanswered, and normal hang-up outcomes, and confirm each lands on the required feedback form before **Next Contact** is available again.
 6. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
 7. Reload or close the tab while reviewing a contact, on a call, or awaiting feedback, and confirm the browser warning appears (the contact is already permanently claimed at that point, with no reclaim path).
-8. Run a controlled 20-session test and confirm a twenty-first request receives the capacity message.
+8. Run a controlled 30-session test and confirm a thirty-first request receives the capacity message.
 9. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state, and that `contact_interactions` recorded the submitted outcome, notes, and support level.
 10. Confirm no Twilio recording was created.
 11. Confirm a submitted outcome and support-level change both appear on the contact in Qomon (check `qomon_sync_log` for the attempt if not).
 
-Real carrier calls and 20-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
+Real carrier calls and 30-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
 
 ## 7. Operations
 

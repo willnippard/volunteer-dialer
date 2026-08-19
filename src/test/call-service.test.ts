@@ -117,6 +117,7 @@ describe("call orchestration", () => {
           contactId: "not-a-uuid",
           idempotencyKey: "33333333-3333-4333-8333-333333333333",
           user: { id: baseSession.userId, name: "Jamie Rivera" },
+          globalCallLimit: 20,
         },
         repository,
       ),
@@ -130,6 +131,7 @@ describe("call orchestration", () => {
       contactId,
       idempotencyKey: "33333333-3333-4333-8333-333333333333",
       user: { id: baseSession.userId, name: "Jamie Rivera" },
+      globalCallLimit: 20,
     };
 
     const first = await createCallSession(input, repository);

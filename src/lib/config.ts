@@ -19,6 +19,19 @@ export interface ServerConfig extends PublicConfig {
   twilioPhoneNumber: string;
   voicemailBucket: string;
   voicemailObject: string;
+  maxConcurrentCalls: number;
+}
+
+const DEFAULT_MAX_CONCURRENT_CALLS = 30;
+
+function getMaxConcurrentCalls(): number {
+  const raw = process.env.MAX_CONCURRENT_CALLS?.trim();
+  if (!raw) return DEFAULT_MAX_CONCURRENT_CALLS;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error("MAX_CONCURRENT_CALLS must be a positive integer");
+  }
+  return parsed;
 }
 
 export interface QomonConfig {
@@ -71,6 +84,7 @@ export function getServerConfig(): ServerConfig {
     twilioPhoneNumber: requireEnv("TWILIO_PHONE_NUMBER"),
     voicemailBucket: process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail",
     voicemailObject: process.env.SUPABASE_VOICEMAIL_OBJECT?.trim() || "central.mp3",
+    maxConcurrentCalls: getMaxConcurrentCalls(),
   };
 }
 

@@ -52,6 +52,7 @@ export class SupabaseCallRepository implements CallRepository {
       p_volunteer_name: input.volunteerName,
       p_contact_id: input.contactId,
       p_idempotency_key: input.idempotencyKey,
+      p_global_call_limit: input.globalCallLimit,
     });
     const row = firstRow(data);
     if (error || !row) throw error || new Error("Call reservation returned no record");

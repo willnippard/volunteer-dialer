@@ -11,12 +11,14 @@ export interface ReserveCallInput {
   volunteerName: string;
   contactId: string;
   idempotencyKey: string;
+  globalCallLimit: number;
 }
 
 export interface CreateCallInput {
   contactId: string;
   idempotencyKey: string;
   user: Session;
+  globalCallLimit: number;
 }
 
 export interface RecipientCallInput {
@@ -74,6 +76,7 @@ export async function createCallSession(
     volunteerName: input.user.name,
     contactId: input.contactId,
     idempotencyKey: input.idempotencyKey,
+    globalCallLimit: input.globalCallLimit,
   });
 }
 

@@ -10,7 +10,8 @@ create or replace function public.reserve_call_session(
   p_user_id uuid,
   p_volunteer_name text,
   p_contact_id uuid,
-  p_idempotency_key uuid
+  p_idempotency_key uuid,
+  p_global_call_limit integer default 30
 )
 returns public.call_audit
 language plpgsql
@@ -54,7 +55,11 @@ begin
   from public.call_audit
   where status not in ('completed', 'busy', 'no_answer', 'failed', 'canceled');
 
-  if active_count >= 20 then
+  if p_global_call_limit < 1 then
+    raise exception using errcode = 'P0001', message = 'INVALID_GLOBAL_CALL_LIMIT';
+  end if;
+
+  if active_count >= p_global_call_limit then
     raise exception using errcode = 'P0001', message = 'GLOBAL_CALL_LIMIT';
   end if;
 
@@ -88,5 +93,5 @@ begin
 end;
 $$;
 
-revoke all on function public.reserve_call_session(uuid, text, uuid, uuid) from public;
-grant execute on function public.reserve_call_session(uuid, text, uuid, uuid) to service_role;
+revoke all on function public.reserve_call_session(uuid, text, uuid, uuid, integer) from public;
+grant execute on function public.reserve_call_session(uuid, text, uuid, uuid, integer) to service_role;
