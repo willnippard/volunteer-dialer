@@ -59,16 +59,16 @@ service-role-only writes where appropriate, consistent with
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid, pk | `gen_random_uuid()` |
-| `qomon_id` | bigint, unique, not null | Qomon's own contact `id` (used directly as the `{contactId}` path param for the Interactions API) |
+| `qomon_id` | bigint, unique, not null | Qomon's own contact `id` — **this is the sole linking key between our `contacts` table and Qomon's**, required and unique on every row |
 | `first_name` | text, not null | |
 | `last_name` | text, not null | |
 | `phone_e164` | text, not null | Same E.164 constraint pattern as `call_audit.destination_e164` |
 | `total_donations` | numeric, not null default 0 | Imported value; not live-synced from Qomon transactions for v1 |
 | `member_status` | text | Free-text import value (distinct from the Qomon-native "level of support" concept used in §8 — see note below) |
-| `contacted` | boolean, not null default false | |
-| `contacted_at` | timestamptz | |
-| `claimed_by` | text | Volunteer name (session) currently holding this contact; null when available |
-| `claimed_at` | timestamptz | Used for stale-claim expiry |
+| `contacted` | boolean, not null default false | Set `true` at assignment time, not call-outcome time — see §4 |
+| `contacted_at` | timestamptz | Assignment timestamp, not call timestamp — see §4 |
+| `claimed_by` | text | Volunteer name that was assigned this contact; audit-only, not used for pool selection — see §4 |
+| `claimed_at` | timestamptz | Assignment timestamp; audit-only — see §4 |
 | `created_at` / `updated_at` | timestamptz | |
 
 Note: `member_status` (a plain imported string, e.g. from a CSV column)
@@ -83,6 +83,18 @@ because they serve different purposes (imported context vs.
 call-outcome input).
 
 Indexes: unique on `qomon_id`; partial index on `(contacted, claimed_by, claimed_at)` to make the claim RPC's selection fast.
+
+**`qomon_id` vs. Qomon's `external_id`:** Qomon's own Contact schema
+has two different id-like fields — `id` (their internal integer,
+returned on every contact and required as the path param for the
+Interactions API) and `external_id` (a free-text slot Qomon reserves
+for *other* systems to store *their own* identifier on a Qomon
+contact). Our `qomon_id` column maps to Qomon's `id`, **not**
+`external_id` — this app doesn't use `external_id` at all. Every write
+path that touches a contact (CSV import matching in §11, the
+Interactions API call and the support-level `PATCH` in §8) keys off
+`qomon_id`, so an incorrect or missing value here breaks that
+contact's entire Qomon linkage, not just one feature.
 
 ### 3.2 `call_audit` (existing, altered)
 
@@ -167,29 +179,58 @@ first sync of each outcome type, every subsequent sync is a cache hit.
 
 ## 4. Contact claim & lifecycle
 
+**`contacted` is set at claim time, not at outcome time.** A contact
+is marked `contacted = true` — permanently removed from the pool — the
+moment it's handed out via "Next Contact," before the volunteer has
+clicked "Call" or the call has happened at all. This is a deliberate,
+asymmetric choice: it's cheap to under-call (a volunteer closes the
+tab after seeing a contact but before dialing, and that contact just
+never gets called this round) but expensive to accidentally re-call
+or double-process someone. And recovery cost is asymmetric too — if
+our local pool state ends up wrong, we can always regenerate a fresh
+call list by re-filtering from Qomon; there is no equivalent undo if
+a mistake gets pushed *to* Qomon. So the two are kept strictly
+separate: this local, immediate, one-way `contacted` flag exists only
+to drive pool selection and is never itself synced to Qomon. Only real,
+volunteer-confirmed call outcomes ever reach Qomon, via the
+`contact_interactions` → sync path in §8, which is unaffected by this
+section and still only fires on actual feedback submission.
+
+One consequence: `contacted = true` does **not** mean "this person was
+successfully reached" — it means "this contact has been assigned and
+removed from rotation." Whether a call ever actually happened, and
+what the outcome was, is recorded separately in `contact_interactions`
+(§3.3), which may not exist at all for a contact that's `contacted`
+(e.g. the volunteer never dialed). `contacted_at` reflects assignment
+time, not call time — call time lives on `contact_interactions.created_at`.
+
 A new `claim_next_contact(volunteer_name text)` RPC, `SECURITY DEFINER`
-like `reserve_call_session`, using `SELECT ... FOR UPDATE SKIP LOCKED`:
+like `reserve_call_session`, using `SELECT ... FOR UPDATE SKIP LOCKED`
+(still needed to prevent two volunteers racing on the same row in the
+brief window between selection and update — the lock isn't about
+timeouts, just concurrency):
 
 ```sql
 select id from contacts
 where contacted = false
-  and (claimed_by is null or claimed_at < now() - interval '15 minutes')
 order by random()
 limit 1
 for update skip locked;
 ```
 
-On match: set `claimed_by = volunteer_name`, `claimed_at = now()`,
-return the row. On no match: return null (client shows "no contacts
-available" state). Stale claims (>15 min) are treated as available at
-selection time — no separate expiry cron needed, mirroring the
-lazy-expiry style already used for call sessions in this repo.
+On match: set `contacted = true`, `contacted_at = now()`,
+`claimed_by = volunteer_name`, `claimed_at = now()`, return the row.
+On no match: return null (client shows "no contacts available" state).
 
-Releasing a claim (on interaction submit, or if the volunteer
-explicitly abandons via a "skip this contact" action if we add one
-later) clears `claimed_by`/`claimed_at`. Marking `contacted = true`
-happens atomically with the release, inside the same transaction as
-the `contact_interactions` insert.
+There is no stale-claim timeout and no path back into the pool — once
+`contacted = true`, a row never becomes selectable again in this app.
+`claimed_by`/`claimed_at` are kept purely as an audit trail (which
+volunteer was assigned this contact and when — useful for spotting
+which assignments never produced a `contact_interactions` row), not as
+part of the selection logic. No "skip this contact" or reset action
+exists in this spec (matches §2's no-admin-UI non-goal); if the pool
+ever needs to be reopened, that's a re-import from Qomon, not an
+in-app action.
 
 ## 5. Call flow changes
 
@@ -228,11 +269,12 @@ feedback required → (submit) → idle
 - `POST /api/contacts/:id/interactions` (new) — body
   `{ outcome, notes?, supportLevel?, callId? }`. Validates `outcome`
   against the fixed enum and `supportLevel` (if present) against
-  active `qomon_support_levels` labels. In a single transaction:
-  insert `contact_interactions`, set `contacts.contacted = true`,
-  clear the claim. Kicks off an inline best-effort Qomon sync attempt
-  (§8) but responds success to the client regardless of that
-  outcome — the client only waits on our own DB write.
+  active `qomon_support_levels` labels, then inserts
+  `contact_interactions`. Does **not** touch `contacts.contacted` or
+  the claim fields — per §4, those are already set at "Next Contact"
+  time, well before this call. Kicks off an inline best-effort Qomon
+  sync attempt (§8) but responds success to the client regardless of
+  that outcome — the client only waits on our own DB write.
 - `GET /api/contacts/support-levels` (new) — returns active
   `qomon_support_levels` rows for the feedback form dropdown.
 
