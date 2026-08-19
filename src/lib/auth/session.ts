@@ -7,6 +7,7 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 export interface Session {
   id: string;
+  name: string;
 }
 
 export class AuthorizationError extends Error {
@@ -22,21 +23,31 @@ export function timingSafeStringEqual(a: string, b: string): boolean {
   return timingSafeEqual(aHash, bHash);
 }
 
-export function signSessionToken(secret: string, sessionId: string, expiresAtMs: number): string {
-  const payload = `${sessionId}.${expiresAtMs}`;
+export function signSessionToken(
+  secret: string,
+  sessionId: string,
+  name: string,
+  expiresAtMs: number,
+): string {
+  const encodedName = encodeURIComponent(name).replace(/\./g, '%2E');
+  const payload = `${sessionId}.${encodedName}.${expiresAtMs}`;
   const signature = createHmac("sha256", secret).update(payload).digest("hex");
   return `${payload}.${signature}`;
 }
 
-export function verifySessionToken(secret: string, token: string, now = Date.now()): string | null {
+export function verifySessionToken(
+  secret: string,
+  token: string,
+  now = Date.now(),
+): { sessionId: string; name: string } | null {
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const [sessionId, expiresAtRaw, signature] = parts;
+  if (parts.length !== 4) return null;
+  const [sessionId, encodedName, expiresAtRaw, signature] = parts;
   const expiresAtMs = Number(expiresAtRaw);
-  if (!sessionId || !signature || !Number.isFinite(expiresAtMs)) return null;
+  if (!sessionId || !encodedName || !signature || !Number.isFinite(expiresAtMs)) return null;
 
   const expectedSignature = createHmac("sha256", secret)
-    .update(`${sessionId}.${expiresAtRaw}`)
+    .update(`${sessionId}.${encodedName}.${expiresAtRaw}`)
     .digest("hex");
   const expectedBuffer = Buffer.from(expectedSignature, "hex");
   const actualBuffer = Buffer.from(signature, "hex");
@@ -44,15 +55,22 @@ export function verifySessionToken(secret: string, token: string, now = Date.now
   if (!timingSafeEqual(expectedBuffer, actualBuffer)) return null;
   if (expiresAtMs <= now) return null;
 
-  return sessionId;
+  let name: string;
+  try {
+    name = decodeURIComponent(encodedName);
+  } catch {
+    return null;
+  }
+
+  return { sessionId, name };
 }
 
-export function createSessionToken(): { token: string; maxAgeSeconds: number } {
+export function createSessionToken(name: string): { token: string; maxAgeSeconds: number } {
   const { authSessionSecret } = getAuthConfig();
   const sessionId = randomUUID();
   const expiresAtMs = Date.now() + SESSION_MAX_AGE_SECONDS * 1000;
   return {
-    token: signSessionToken(authSessionSecret, sessionId, expiresAtMs),
+    token: signSessionToken(authSessionSecret, sessionId, name, expiresAtMs),
     maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
   };
 }
@@ -63,8 +81,8 @@ export async function getSession(): Promise<Session | null> {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
 
-  const sessionId = verifySessionToken(authSessionSecret, token);
-  return sessionId ? { id: sessionId } : null;
+  const verified = verifySessionToken(authSessionSecret, token);
+  return verified ? { id: verified.sessionId, name: verified.name } : null;
 }
 
 export async function requireSession(): Promise<Session> {
