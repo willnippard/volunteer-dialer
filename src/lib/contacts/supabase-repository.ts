@@ -75,7 +75,14 @@ export class SupabaseContactRepository implements ContactRepository {
     });
     if (error) throw error;
     const row = firstRow<ContactRow>(data);
-    return row ? toContact(row) : null;
+    // claim_next_contact is declared `returns public.contacts` (a composite type). When the
+    // contact pool is exhausted, plpgsql returns a NULL composite; PostgREST executes
+    // composite-returning RPCs as `SELECT * FROM fn(...)`, which for a NULL composite can
+    // materialize as one row of all-NULL columns rather than zero rows. That row is truthy, so
+    // firstRow()'s `|| null` check alone would not catch it and toContact() would build a
+    // Contact with every field null. Guard explicitly on a real id so the empty-queue case
+    // always returns null here, regardless of which shape PostgREST chose to send.
+    return row && row.id ? toContact(row) : null;
   }
 
   async insertInteraction(input: {
