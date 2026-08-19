@@ -56,6 +56,11 @@ function claimedContact() {
     lastName: "Chen",
     totalDonations: 125.5,
     memberStatus: "Member",
+    // The real API never sends this — it's injected here so the privacy
+    // regression assertions below actually exercise the "don't render a
+    // phone number" guarantee instead of trivially passing against fixtures
+    // that never contained a phone-shaped value in the first place.
+    phoneE164: "+14165550198",
   };
 }
 
@@ -115,6 +120,13 @@ describe("Dialer", () => {
     expect(screen.getByText("$125.50")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Call" })).toBeEnabled();
     expect(document.body.textContent).not.toMatch(/\+1\d{10}/);
+
+    // A claimed contact is permanently marked `contacted` server-side with no
+    // reclaim path, so the unload guard must already be armed while merely
+    // reviewing the card — before any call has started.
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it("connects with only the claimed contact, then enables active-call controls", async () => {
@@ -139,6 +151,26 @@ describe("Dialer", () => {
       callSessionId: callId,
       outputDeviceId: "speaker-1",
     });
+    expect(Object.keys(device.connectInput || {}).sort()).toEqual([
+      "callSessionId",
+      "handlers",
+      "outputDeviceId",
+      "token",
+    ]);
+    expect(
+      (navigator.mediaDevices as MediaDevices & { selectAudioOutput: ReturnType<typeof vi.fn> })
+        .selectAudioOutput,
+    ).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/calls",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          contactId,
+          idempotencyKey: "33333333-3333-4333-8333-333333333333",
+        }),
+      }),
+    );
 
     act(() => device.accept());
     expect(await screen.findByRole("button", { name: "Leave voicemail" })).toBeEnabled();
@@ -180,6 +212,13 @@ describe("Dialer", () => {
     await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
     await user.click(screen.getByRole("button", { name: "Submit and continue" }));
 
+    expect(fetch).toHaveBeenCalledWith(
+      `/api/contacts/${contactId}/interactions`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ outcome: "reached", callId }),
+      }),
+    );
     expect(await screen.findByRole("button", { name: "Next Contact" })).toBeEnabled();
   });
 

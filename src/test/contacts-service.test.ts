@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   claimNextContact,
-  ContactServiceError,
   listSupportLevels,
   submitInteraction,
   type ContactRepository,

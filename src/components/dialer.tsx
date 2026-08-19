@@ -72,14 +72,20 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
   const callStatus = call?.status;
 
   useEffect(() => {
-    if (!busy) return;
+    // Arm whenever there is a claimed contact in flight (reviewing, on a
+    // call, or awaiting feedback), not just while `busy`. claim_next_contact
+    // marks the contact `contacted = true` the moment it's claimed, with no
+    // reclaim path, so an accidental refresh/close during review or while
+    // feedback is pending would otherwise silently burn the contact with no
+    // interaction record and no warning to the volunteer.
+    if (!busy && phase === "idle") return;
     const protect = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
-  }, [busy]);
+  }, [busy, phase]);
 
   useEffect(() => {
     if (!call?.answeredAt || terminalStatuses.has(call.status)) return;
