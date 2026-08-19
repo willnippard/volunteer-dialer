@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialer } from "@/components/dialer";
@@ -127,6 +127,38 @@ describe("Dialer", () => {
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("only claims once when Next Contact is clicked twice before the first claim resolves", async () => {
+    // claim_next_contact marks a contact permanently claimed with no reclaim
+    // path, so a fast double-click that fires before React re-renders and
+    // disables the button must not burn two contacts. Resolve the request
+    // late and fire both clicks synchronously (fireEvent, not userEvent) so
+    // both happen before any state update lands.
+    let resolveNext!: (response: Response) => void;
+    const nextResponse = new Promise<Response>((resolve) => {
+      resolveNext = resolve;
+    });
+    let nextCallCount = 0;
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/contacts/next") {
+        nextCallCount += 1;
+        return nextResponse;
+      }
+      if (url === "/api/contacts/support-levels") return json({ labels: [] });
+      return json({});
+    });
+    render(<Dialer device={new FakeVoiceDevice()} />);
+
+    const button = screen.getByRole("button", { name: "Next Contact" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    resolveNext(json({ contact: claimedContact() }));
+
+    expect(await screen.findByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
+    expect(nextCallCount).toBe(1);
   });
 
   it("connects with only the claimed contact, then enables active-call controls", async () => {

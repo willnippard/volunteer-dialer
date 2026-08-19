@@ -67,6 +67,15 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const handedOffSessionIds = useRef(new Set<string>());
   const outputDeviceId = useRef<string | undefined>(undefined);
+  // claim_next_contact marks a contact permanently claimed with no reclaim
+  // path, so a double-claim burns a real contact. `busy`/`claiming` are only
+  // read from the render closure, which isn't enough to stop a second rapid
+  // click (or a second tab) from firing before the first claim's state
+  // update re-renders and disables the button. This ref is set synchronously
+  // before the async claim starts and cleared when it settles, so a second
+  // call while one is already in flight is a no-op regardless of render
+  // timing.
+  const claimInFlight = useRef(false);
   const busy = starting || claiming || (call ? guardedStatuses.has(call.status) : false);
   const callId = call?.id;
   const callStatus = call?.status;
@@ -116,7 +125,8 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
   useEffect(() => () => voiceDevice.destroy(), [voiceDevice]);
 
   async function nextContact() {
-    if (busy) return;
+    if (busy || claimInFlight.current) return;
+    claimInFlight.current = true;
     setClaiming(true);
     setError(null);
     try {
@@ -132,6 +142,7 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The next contact could not be loaded.");
     } finally {
+      claimInFlight.current = false;
       setClaiming(false);
     }
   }
