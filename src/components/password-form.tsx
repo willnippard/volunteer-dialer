@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 export function PasswordForm() {
   const router = useRouter();
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -13,6 +14,10 @@ export function PasswordForm() {
     event.preventDefault();
     if (pending) return;
 
+    if (!name.trim()) {
+      setError("Enter your name.");
+      return;
+    }
     if (!password) {
       setError("Enter the call desk password.");
       return;
@@ -25,7 +30,7 @@ export function PasswordForm() {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, name: name.trim() }),
       });
 
       if (!response.ok) {
@@ -42,6 +47,20 @@ export function PasswordForm() {
 
   return (
     <form className="sign-in-form" noValidate onSubmit={handleSubmit}>
+      <div className="field-group">
+        <label htmlFor="name">Name</label>
+        <input
+          id="name"
+          name="name"
+          type="text"
+          autoComplete="name"
+          value={name}
+          onChange={(event) => {
+            setName(event.target.value);
+            setError(null);
+          }}
+        />
+      </div>
       <div className="field-group">
         <label htmlFor="password">Password</label>
         <input

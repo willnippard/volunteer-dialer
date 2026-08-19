@@ -19,21 +19,39 @@ describe("POST /api/auth/login", () => {
     vi.unstubAllEnvs();
   });
 
-  it("sets a signed session cookie for the correct password", async () => {
+  it("sets a signed session cookie carrying the volunteer's name", async () => {
     const { POST } = await import("@/app/api/auth/login/route");
 
-    const response = await POST(loginRequest({ password: "correct-horse-battery-staple" }));
+    const response = await POST(
+      loginRequest({ password: "correct-horse-battery-staple", name: "Jamie Rivera" }),
+    );
 
     expect(response.status).toBe(200);
     const cookie = response.cookies.get("dialer_session");
     expect(cookie).toBeDefined();
-    expect(verifySessionToken("test-session-secret", cookie!.value)).not.toBeNull();
+    expect(verifySessionToken("test-session-secret", cookie!.value)).toEqual({
+      sessionId: expect.any(String),
+      name: "Jamie Rivera",
+    });
+  });
+
+  it("trims whitespace from the submitted name", async () => {
+    const { POST } = await import("@/app/api/auth/login/route");
+
+    const response = await POST(
+      loginRequest({ password: "correct-horse-battery-staple", name: "  Jamie Rivera  " }),
+    );
+
+    const cookie = response.cookies.get("dialer_session");
+    expect(verifySessionToken("test-session-secret", cookie!.value)?.name).toBe("Jamie Rivera");
   });
 
   it("rejects an incorrect password without setting a cookie", async () => {
     const { POST } = await import("@/app/api/auth/login/route");
 
-    const response = await POST(loginRequest({ password: "wrong-password" }));
+    const response = await POST(
+      loginRequest({ password: "wrong-password", name: "Jamie Rivera" }),
+    );
 
     expect(response.status).toBe(401);
     expect(response.cookies.get("dialer_session")).toBeUndefined();
@@ -42,7 +60,26 @@ describe("POST /api/auth/login", () => {
   it("rejects a missing password", async () => {
     const { POST } = await import("@/app/api/auth/login/route");
 
-    const response = await POST(loginRequest({}));
+    const response = await POST(loginRequest({ name: "Jamie Rivera" }));
+
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects a missing name", async () => {
+    const { POST } = await import("@/app/api/auth/login/route");
+
+    const response = await POST(loginRequest({ password: "correct-horse-battery-staple" }));
+
+    expect(response.status).toBe(401);
+    expect(response.cookies.get("dialer_session")).toBeUndefined();
+  });
+
+  it("rejects a blank name", async () => {
+    const { POST } = await import("@/app/api/auth/login/route");
+
+    const response = await POST(
+      loginRequest({ password: "correct-horse-battery-staple", name: "   " }),
+    );
 
     expect(response.status).toBe(401);
   });

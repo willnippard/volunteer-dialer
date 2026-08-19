@@ -22,11 +22,12 @@ describe("PasswordForm", () => {
     refresh.mockReset();
   });
 
-  it("submits the password and refreshes the page on success", async () => {
+  it("submits the name and password and refreshes the page on success", async () => {
     vi.mocked(fetch).mockResolvedValue(json({ ok: true }));
     const user = userEvent.setup();
     render(<PasswordForm />);
 
+    await user.type(screen.getByLabelText("Name"), "Jamie Rivera");
     await user.type(screen.getByLabelText("Password"), "letmein");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -35,7 +36,7 @@ describe("PasswordForm", () => {
       "/api/auth/login",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ password: "letmein" }),
+        body: JSON.stringify({ password: "letmein", name: "Jamie Rivera" }),
       }),
     );
   });
@@ -45,6 +46,7 @@ describe("PasswordForm", () => {
     const user = userEvent.setup();
     render(<PasswordForm />);
 
+    await user.type(screen.getByLabelText("Name"), "Jamie Rivera");
     await user.type(screen.getByLabelText("Password"), "wrong");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -53,10 +55,22 @@ describe("PasswordForm", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("blocks submission of an empty name without calling fetch", async () => {
+    const user = userEvent.setup();
+    render(<PasswordForm />);
+
+    await user.type(screen.getByLabelText("Password"), "letmein");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(screen.getByText("Enter your name.")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("blocks submission of an empty password without calling fetch", async () => {
     const user = userEvent.setup();
     render(<PasswordForm />);
 
+    await user.type(screen.getByLabelText("Name"), "Jamie Rivera");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(screen.getByText("Enter the call desk password.")).toBeInTheDocument();
@@ -68,6 +82,7 @@ describe("PasswordForm", () => {
     const user = userEvent.setup();
     render(<PasswordForm />);
 
+    await user.type(screen.getByLabelText("Name"), "Jamie Rivera");
     await user.type(screen.getByLabelText("Password"), "letmein");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
