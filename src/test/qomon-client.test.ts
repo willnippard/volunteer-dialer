@@ -65,7 +65,7 @@ describe("QomonHttpClient", () => {
     await client.updateSupportLevel(555, 9);
 
     expect(fetch).toHaveBeenCalledWith(
-      "https://incoming.qomon.app/contacts/555",
+      "https://incoming.qomon.app/v1/contacts/555",
       expect.objectContaining({
         method: "PATCH",
         body: JSON.stringify({ status: [{ id: 9 }] }),

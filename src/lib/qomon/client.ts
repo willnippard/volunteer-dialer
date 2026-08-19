@@ -77,7 +77,7 @@ export class QomonHttpClient implements QomonClient {
     // upsert endpoint; the by-ID PATCH endpoint's own schema page wasn't
     // fetched in detail during design — verify against a live account
     // before first production use (spec §13).
-    await this.request(`/contacts/${qomonContactId}`, {
+    await this.request(`/v1/contacts/${qomonContactId}`, {
       method: "PATCH",
       body: JSON.stringify({
         status: [{ id: qomonOptionId }],
