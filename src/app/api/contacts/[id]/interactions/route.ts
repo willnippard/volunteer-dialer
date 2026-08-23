@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { requireSession } from "@/lib/auth/session";
+import { requireVolunteerSession } from "@/lib/auth/session";
 import { submitInteraction } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -12,7 +12,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireSession();
+    const user = await requireVolunteerSession();
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as
       | {
