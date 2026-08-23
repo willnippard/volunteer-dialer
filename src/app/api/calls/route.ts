@@ -1,4 +1,4 @@
-import { requireSession } from "@/lib/auth/session";
+import { requireVolunteerSession } from "@/lib/auth/session";
 import { createCallSession } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { getServerConfig } from "@/lib/config";
@@ -7,7 +7,7 @@ import { createVoiceToken } from "@/lib/twilio/token";
 
 export async function POST(request: Request) {
   try {
-    const user = await requireSession();
+    const user = await requireVolunteerSession();
     const body = (await request.json().catch(() => null)) as
       | { contactId?: unknown; idempotencyKey?: unknown }
       | null;

@@ -1,4 +1,4 @@
-import { requireSession } from "@/lib/auth/session";
+import { requireVolunteerSession } from "@/lib/auth/session";
 import { isCallActive } from "@/lib/calls/domain";
 import { getOwnedCall } from "@/lib/calls/service";
 import { SupabaseCallRepository } from "@/lib/calls/supabase-repository";
@@ -10,7 +10,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireSession();
+    const user = await requireVolunteerSession();
     const { id } = await params;
     const call = await getOwnedCall(id, user.id, new SupabaseCallRepository());
     if (!isCallActive(call.status)) {

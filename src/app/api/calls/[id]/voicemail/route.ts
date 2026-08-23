@@ -1,9 +1,9 @@
-import { requireSession } from "@/lib/auth/session";
+import { createCampaignVoicemailSignedUrl } from "@/lib/campaigns/voicemail";
+import { requireVolunteerSession } from "@/lib/auth/session";
 import { leaveVoicemailOwnedCall } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { getServerConfig } from "@/lib/config";
 import { safeErrorResponse } from "@/lib/http-error";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createTwilioVoiceProvider } from "@/lib/twilio/client";
 import { voicemailTwiml } from "@/lib/twilio/twiml";
 
@@ -12,21 +12,17 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireSession();
+    const user = await requireVolunteerSession();
     const { id } = await params;
     const config = getServerConfig();
-    const admin = createAdminSupabaseClient();
-    const { data, error } = await admin.storage
-      .from(config.voicemailBucket)
-      .createSignedUrl(config.voicemailObject, 600);
-
-    if (error || !data?.signedUrl) {
+    const signedUrl = await createCampaignVoicemailSignedUrl(user.campaignId);
+    if (!signedUrl) {
       throw new Error("Voicemail media is unavailable");
     }
 
     const completionUrl = `${config.appBaseUrl}/api/twilio/voicemail-complete?session=${encodeURIComponent(id)}`;
     const call = await leaveVoicemailOwnedCall(
-      { id, userId: user.id, twiml: voicemailTwiml(data.signedUrl, completionUrl) },
+      { id, userId: user.id, twiml: voicemailTwiml(signedUrl, completionUrl) },
       new SupabaseCallRepository(),
       createTwilioVoiceProvider(),
     );
