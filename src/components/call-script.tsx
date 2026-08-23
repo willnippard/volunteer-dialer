@@ -1,10 +1,11 @@
-import { CALL_SCRIPT } from "@/lib/call-script";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
-export function CallScript() {
+export function CallScript({ script }: { script: string }) {
   return (
     <details className="call-script">
       <summary>Call script</summary>
-      <p>{CALL_SCRIPT}</p>
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{script}</ReactMarkdown>
     </details>
   );
 }
