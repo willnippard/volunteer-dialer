@@ -19,7 +19,7 @@ export interface SubmitInteractionInput {
 }
 
 export interface ContactRepository {
-  claimNext(volunteerName: string): Promise<Contact | null>;
+  claimNext(volunteerName: string, campaignId: string): Promise<Contact | null>;
   insertInteraction(input: {
     contactId: string;
     volunteerName: string;
@@ -33,6 +33,7 @@ export interface ContactRepository {
   }): Promise<ContactInteraction>;
   listActiveSupportLevels(): Promise<SupportLevelOption[]>;
   releaseContact(contactId: string, volunteerName: string): Promise<void>;
+  countByCampaign(campaignId: string): Promise<{ total: number; contacted: number }>;
 }
 
 export type ContactServiceErrorCode = "INVALID_OUTCOME" | "INVALID_SUPPORT_LEVEL" | "INVALID_CONTACT_ID";
@@ -51,9 +52,10 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 export async function claimNextContact(
   volunteerName: string,
+  campaignId: string,
   repository: ContactRepository,
 ): Promise<Contact | null> {
-  return repository.claimNext(volunteerName);
+  return repository.claimNext(volunteerName, campaignId);
 }
 
 export async function submitInteraction(
@@ -99,6 +101,13 @@ export async function submitInteraction(
 
 export async function listSupportLevels(repository: ContactRepository): Promise<SupportLevelOption[]> {
   return repository.listActiveSupportLevels();
+}
+
+export async function getContactStats(
+  campaignId: string,
+  repository: ContactRepository,
+): Promise<{ total: number; contacted: number }> {
+  return repository.countByCampaign(campaignId);
 }
 
 export async function skipContact(

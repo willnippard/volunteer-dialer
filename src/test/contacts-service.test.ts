@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   claimNextContact,
+  getContactStats,
   listSupportLevels,
   skipContact,
   submitInteraction,
@@ -32,13 +33,20 @@ const baseContact: Contact = {
 
 class FakeContactRepository implements ContactRepository {
   claimResult: Contact | null = baseContact;
+  claimCalls: Array<{ volunteerName: string; campaignId: string }> = [];
   supportLevels: SupportLevelOption[] = [{ label: "Strong supporter", qomonOptionId: 9 }];
   inserted: Array<Parameters<ContactRepository["insertInteraction"]>[0]> = [];
   released: Array<{ contactId: string; volunteerName: string }> = [];
   releaseError: Error | null = null;
+  stats = { total: 0, contacted: 0 };
 
-  async claimNext(): Promise<Contact | null> {
+  async claimNext(volunteerName: string, campaignId: string): Promise<Contact | null> {
+    this.claimCalls.push({ volunteerName, campaignId });
     return this.claimResult;
+  }
+
+  async countByCampaign(): Promise<{ total: number; contacted: number }> {
+    return this.stats;
   }
 
   async insertInteraction(input: {
@@ -79,17 +87,26 @@ class FakeContactRepository implements ContactRepository {
 }
 
 describe("claimNextContact", () => {
-  it("returns the repository's claimed contact", async () => {
+  it("returns the repository's claimed contact and passes the campaign id through", async () => {
     const repository = new FakeContactRepository();
-    const result = await claimNextContact("Jamie Rivera", repository);
+    const result = await claimNextContact("Jamie Rivera", "campaign-1", repository);
     expect(result).toEqual(baseContact);
+    expect(repository.claimCalls).toEqual([{ volunteerName: "Jamie Rivera", campaignId: "campaign-1" }]);
   });
 
   it("returns null when no contact is available", async () => {
     const repository = new FakeContactRepository();
     repository.claimResult = null;
-    const result = await claimNextContact("Jamie Rivera", repository);
+    const result = await claimNextContact("Jamie Rivera", "campaign-1", repository);
     expect(result).toBeNull();
+  });
+});
+
+describe("getContactStats", () => {
+  it("returns the repository's counts", async () => {
+    const repository = new FakeContactRepository();
+    repository.stats = { total: 40, contacted: 12 };
+    expect(await getContactStats("campaign-1", repository)).toEqual({ total: 40, contacted: 12 });
   });
 });
 
