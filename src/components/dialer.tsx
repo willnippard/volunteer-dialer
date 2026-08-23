@@ -54,7 +54,15 @@ async function readJson(response: Response) {
   };
 }
 
-export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
+export function Dialer({
+  device,
+  callScript,
+  voicemailAvailable,
+}: {
+  device?: VoiceDeviceAdapter;
+  callScript: string;
+  voicemailAvailable: boolean;
+}) {
   const [voiceDevice] = useState<VoiceDeviceAdapter>(() => device || createVoiceDeviceAdapter());
 
   const [phase, setPhase] = useState<Phase>("idle");
@@ -63,20 +71,18 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
   const [claiming, setClaiming] = useState(false);
   const [starting, setStarting] = useState(false);
   const [skipping, setSkipping] = useState(false);
-  // The browser leg connects to Twilio (readyToDial) well before the
-  // recipient's phone is actually dialed (recipientDialed) -- these used to
-  // be the same instant (dialRecipient fired automatically from
-  // onAccepted), which meant the recipient's phone started ringing the
-  // moment the volunteer's mic connected, with no chance to get ready.
+  // readyToDial flips once the volunteer's mic leg is connected to Twilio.
+  // The recipient is dialed automatically at that point (see onAccepted
+  // below) so the recipient's phone never rings before the volunteer's line
+  // is actually live.
   const [readyToDial, setReadyToDial] = useState(false);
-  const [recipientDialed, setRecipientDialed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const handedOffSessionIds = useRef(new Set<string>());
   const outputDeviceId = useRef<string | undefined>(undefined);
-  // Mirrors claimInFlight below: guards the "Start call" button against a
-  // fast double-click dialing the recipient's real phone twice.
+  // Guards against onAccepted firing more than once and dialing the
+  // recipient's real phone twice.
   const dialInFlight = useRef(false);
   // claim_next_contact marks a contact permanently claimed with no reclaim
   // path, so a double-claim burns a real contact. `busy`/`claiming` are only
@@ -217,7 +223,14 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
         callSessionId: sessionId,
         outputDeviceId: outputDeviceId.current,
         handlers: {
-          onAccepted: () => setReadyToDial(true),
+          onAccepted: () => {
+            setReadyToDial(true);
+            if (dialInFlight.current) return;
+            dialInFlight.current = true;
+            void dialRecipient(sessionId).finally(() => {
+              dialInFlight.current = false;
+            });
+          },
           onDisconnected: () => {
             if (handedOffSessionIds.current.delete(sessionId)) return;
             void cancelServerCall(sessionId);
@@ -248,14 +261,6 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     } finally {
       setStarting(false);
     }
-  }
-
-  async function beginCall() {
-    if (!call || recipientDialed || dialInFlight.current) return;
-    dialInFlight.current = true;
-    setRecipientDialed(true);
-    await dialRecipient(call.id);
-    dialInFlight.current = false;
   }
 
   async function dialRecipient(sessionId: string) {
@@ -321,7 +326,6 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     supportLevel: string;
     updateNeeded: boolean;
     updateNeededNotes: string;
-    dataTeamNotes: string;
   }) {
     if (!contact) return;
     const response = await fetch(`/api/contacts/${contact.id}/interactions`, {
@@ -334,7 +338,6 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
         callId: call?.id,
         updateNeeded: input.updateNeeded,
         updateNeededNotes: input.updateNeededNotes || undefined,
-        dataTeamNotes: input.dataTeamNotes || undefined,
       }),
     });
     const result = await readJson(response);
@@ -352,7 +355,6 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
     setElapsedSeconds(0);
     setError(null);
     setReadyToDial(false);
-    setRecipientDialed(false);
   }
 
   const displayStatus = call?.status || "idle";
@@ -401,6 +403,7 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
               skipping={skipping}
               onCall={startCall}
               onSkip={skipCurrentContact}
+              callScript={callScript}
             />
           ) : null}
 
@@ -412,25 +415,12 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
               />
               {phase === "call" ? (
                 <>
-                  <CallScript />
+                  <CallScript script={callScript} />
                   {!readyToDial ? (
                     <div className="dial-gate">
                       <p className="dial-gate-status">Connecting your line…</p>
-                      <button className="button button--quiet" type="button" onClick={hangUp}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : !recipientDialed ? (
-                    <div className="dial-gate">
-                      <button
-                        className="button button--primary button--call"
-                        type="button"
-                        onClick={beginCall}
-                      >
-                        Start call
-                      </button>
-                      <button className="button button--quiet" type="button" onClick={hangUp}>
-                        Cancel
+                      <button className="button button--danger" type="button" onClick={hangUp}>
+                        Hang up
                       </button>
                     </div>
                   ) : call.status === "voicemail_playing" ? (
@@ -444,7 +434,7 @@ export function Dialer({ device }: { device?: VoiceDeviceAdapter }) {
                     <CallControls
                       muted={muted}
                       voicemailPending={call.status === "voicemail_requested"}
-                      voicemailEnabled={call.status === "active"}
+                      voicemailEnabled={call.status === "active" && voicemailAvailable}
                       onMute={toggleMute}
                       onVoicemail={leaveVoicemail}
                       onHangUp={hangUp}

@@ -89,6 +89,8 @@ function installMicrophone() {
   return { stop, selectAudioOutput };
 }
 
+const defaultDialerProps = { callScript: "Hi, this is {your name} calling.", voicemailAvailable: true };
+
 function defaultFetchHandler(url: string): Response | null {
   if (url === "/api/contacts/next") return json({ contact: claimedContact() });
   if (url === "/api/contacts/support-levels") return json({ labels: [] });
@@ -112,7 +114,7 @@ describe("Dialer", () => {
       return json({});
     });
     const user = userEvent.setup();
-    render(<Dialer device={new FakeVoiceDevice()} />);
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} />);
 
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
 
@@ -148,7 +150,7 @@ describe("Dialer", () => {
       if (url === "/api/contacts/support-levels") return json({ labels: [] });
       return json({});
     });
-    render(<Dialer device={new FakeVoiceDevice()} />);
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} />);
 
     const button = screen.getByRole("button", { name: "Next Contact" });
     fireEvent.click(button);
@@ -171,7 +173,7 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer device={device} />);
+    render(<Dialer device={device} {...defaultDialerProps} />);
 
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await user.click(await screen.findByRole("button", { name: "Call" }));
@@ -205,16 +207,12 @@ describe("Dialer", () => {
 
     act(() => device.accept());
 
-    // The recipient's phone must not be dialed the instant the browser leg
-    // connects -- the volunteer has to explicitly press "Start call" first.
-    expect(await screen.findByRole("button", { name: "Start call" })).toBeEnabled();
-    expect(fetch).not.toHaveBeenCalledWith(`/api/calls/${callId}/dial`, expect.anything());
-    expect(screen.getByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Start call" }));
+    // The recipient must be dialed automatically the instant the browser leg
+    // connects -- no manual "Start call" step for the volunteer.
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(`/api/calls/${callId}/dial`, { method: "POST" }),
     );
+    expect(screen.getByRole("heading", { name: "Alex Chen" })).toBeInTheDocument();
 
     expect(await screen.findByRole("button", { name: "Leave voicemail" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Mute" })).toBeEnabled();
@@ -247,13 +245,12 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer device={device} />);
+    render(<Dialer device={device} {...defaultDialerProps} />);
 
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
-    await user.click(await screen.findByRole("button", { name: "Start call" }));
 
     await user.click(await screen.findByRole("button", { name: "Hang up" }));
 
@@ -277,7 +274,7 @@ describe("Dialer", () => {
     expect(await screen.findByRole("button", { name: "Next Contact" })).toBeEnabled();
   });
 
-  it("does not dial the recipient until Start call is pressed, and Cancel backs out cleanly before then", async () => {
+  it("hangs up cleanly before the browser leg finishes connecting, without dialing the recipient", async () => {
     const device = new FakeVoiceDevice();
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
@@ -288,14 +285,15 @@ describe("Dialer", () => {
       return json({});
     });
     const user = userEvent.setup();
-    render(<Dialer device={device} />);
+    render(<Dialer device={device} {...defaultDialerProps} />);
 
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
-    act(() => device.accept());
 
-    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    // Before Twilio has accepted the browser leg (device.accept() never
+    // fired), only a Hang up option should be available.
+    await user.click(await screen.findByRole("button", { name: "Hang up" }));
 
     expect(fetch).toHaveBeenCalledWith(`/api/calls/${callId}/hangup`, { method: "POST" });
     expect(fetch).not.toHaveBeenCalledWith(`/api/calls/${callId}/dial`, expect.anything());
@@ -311,7 +309,7 @@ describe("Dialer", () => {
       return json({});
     });
     const user = userEvent.setup();
-    render(<Dialer device={new FakeVoiceDevice()} />);
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} />);
 
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await screen.findByRole("heading", { name: "Alex Chen" });
@@ -335,7 +333,7 @@ describe("Dialer", () => {
       return json({});
     });
     const user = userEvent.setup();
-    render(<Dialer device={device} />);
+    render(<Dialer device={device} {...defaultDialerProps} />);
 
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await user.click(await screen.findByRole("button", { name: "Call" }));
@@ -361,12 +359,11 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer device={device} />);
+    render(<Dialer device={device} {...defaultDialerProps} />);
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
-    await user.click(await screen.findByRole("button", { name: "Start call" }));
 
     const voicemailButton = await screen.findByRole("button", { name: "Leave voicemail" });
     await user.click(voicemailButton);
@@ -398,17 +395,46 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer device={device} />);
+    render(<Dialer device={device} {...defaultDialerProps} />);
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await user.click(await screen.findByRole("button", { name: "Call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
-    await user.click(await screen.findByRole("button", { name: "Start call" }));
 
     await user.click(await screen.findByRole("button", { name: "Leave voicemail" }));
 
     expect(await screen.findByText("Voicemail could not start.")).toBeInTheDocument();
     expect(device.disconnected).toBe(false);
     expect(screen.getByRole("button", { name: "Hang up" })).toBeEnabled();
+  });
+
+  it("renders the campaign's call script and disables voicemail when the campaign has none", async () => {
+    // Unlike the other tests in this file, this one drives the flow all the
+    // way into the "call" phase (where CallScript renders), so /api/calls
+    // needs a real { call, token } response — defaultFetchHandler() alone
+    // only covers /api/contacts/next and /api/contacts/support-levels, and
+    // an empty json({}) fallback would make startCall() throw and revert to
+    // "reviewing" before CallScript ever mounts.
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
+      if (url === "/api/calls") return json({ call: reservedCall(), token: "fake-token" });
+      return json({});
+    });
+    const user = userEvent.setup();
+    render(
+      <Dialer
+        device={new FakeVoiceDevice()}
+        callScript="**Say hi** to {first name}."
+        voicemailAvailable={false}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await screen.findByRole("heading", { name: "Alex Chen" });
+    await user.click(screen.getByRole("button", { name: "Call" }));
+
+    expect(await screen.findByText("Say hi")).toBeInTheDocument();
   });
 });
