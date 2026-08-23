@@ -33,21 +33,58 @@ const HEADER_ALIASES: Record<string, string> = {
   city: "city",
   riding: "riding",
   state: "province",
-  // Column name and delimiter are our best guess -- unlike the other
-  // aliases above, this hasn't been confirmed against a real Qomon export
-  // yet (see README). Semicolon (not comma) deliberately avoids colliding
-  // with the naive comma-split CSV parser below.
+  // Confirmed against a real export: tags is a single quoted cell with
+  // comma-separated values, e.g. "green party member, youth".
   tags: "tags",
 };
+
+// A quoted field can contain the field-separator comma (e.g. a tags cell
+// like "green party member, youth"), so a plain line.split(",") would
+// silently shift every later column on that row. This is a standard
+// RFC-4180 single-line field splitter: a comma only ends a field when
+// we're not inside a quoted section, and "" inside quotes is an escaped
+// literal quote. Confirmed no cells in real exports contain embedded
+// newlines (checked with Python's csv module), so splitting file text into
+// lines first and parsing each line independently is safe here -- a true
+// multi-line-aware parser isn't needed.
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (inQuotes) {
+      if (char === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += char;
+      }
+    } else if (char === '"') {
+      inQuotes = true;
+    } else if (char === ",") {
+      fields.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  fields.push(current);
+  return fields;
+}
 
 function parseCsv(text: string): Record<string, string>[] {
   const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (lines.length === 0) return [];
-  const headers = lines[0]
-    .split(",")
-    .map((header) => HEADER_ALIASES[header.trim().toLowerCase()] || header.trim());
+  const headers = parseCsvLine(lines[0]).map(
+    (header) => HEADER_ALIASES[header.trim().toLowerCase()] || header.trim(),
+  );
   return lines.slice(1).map((line) => {
-    const cells = line.split(",");
+    const cells = parseCsvLine(line);
     const row: Record<string, string> = {};
     headers.forEach((header, index) => {
       row[header] = (cells[index] || "").trim();
@@ -57,9 +94,9 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 async function main() {
-  const filePath = process.argv[2];
-  if (!filePath) {
-    console.error("Usage: npm run import-contacts -- path/to/file.csv");
+  const [campaignSlug, filePath] = process.argv.slice(2);
+  if (!campaignSlug || !filePath) {
+    console.error("Usage: npm run import-contacts -- <campaign-slug> path/to/file.csv");
     process.exit(1);
   }
 
@@ -74,9 +111,23 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  const { data: campaign, error: campaignError } = await admin
+    .from("campaigns")
+    .select("id")
+    .eq("slug", campaignSlug)
+    .maybeSingle();
+  if (campaignError) {
+    console.error(`Failed to look up campaign "${campaignSlug}": ${campaignError.message}`);
+    process.exit(1);
+  }
+  if (!campaign) {
+    console.error(`No campaign found with slug "${campaignSlug}".`);
+    process.exit(1);
+  }
+
   const text = readFileSync(filePath, "utf-8");
   const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  const headerColumnCount = lines.length > 0 ? lines[0].split(",").length : 0;
+  const headerColumnCount = lines.length > 0 ? parseCsvLine(lines[0]).length : 0;
   const rows = parseCsv(text) as unknown as ImportRow[];
 
   let added = 0;
@@ -85,13 +136,12 @@ async function main() {
 
   for (const [index, row] of rows.entries()) {
     const rowNumber = index + 2;
-    // parseCsv does a naive comma split with no RFC-4180 quote handling, so a
-    // comma inside a quoted field (e.g. a member_status of "Member, Lifetime")
-    // silently shifts every subsequent column. qomon_id is the sole link to a
-    // Qomon contact record with no undo if wrong data gets pushed there, so
-    // skip any row whose cell count doesn't match the header rather than
-    // process shifted data.
-    if (lines[index + 1].split(",").length !== headerColumnCount) {
+    // parseCsvLine handles quoted commas correctly, but a genuinely malformed
+    // row (e.g. an unbalanced quote) could still parse to the wrong column
+    // count. qomon_id is the sole link to a Qomon contact record with no
+    // undo if wrong data gets pushed there, so skip any row whose cell count
+    // doesn't match the header rather than process misaligned data.
+    if (parseCsvLine(lines[index + 1]).length !== headerColumnCount) {
       console.warn(`Row ${rowNumber}: skipped — column count does not match the header (possible quoted comma).`);
       skipped += 1;
       continue;
@@ -121,14 +171,14 @@ async function main() {
     }
     const tags = row.tags
       ? row.tags
-          .split(";")
+          .split(",")
           .map((tag) => tag.trim())
           .filter(Boolean)
       : [];
 
     const { data: existing, error: lookupError } = await admin
       .from("contacts")
-      .select("id")
+      .select("id, campaign_id")
       .eq("qomon_id", qomonId)
       .maybeSingle();
     if (lookupError) {
@@ -136,10 +186,16 @@ async function main() {
       skipped += 1;
       continue;
     }
+    if (existing && existing.campaign_id !== campaign.id) {
+      console.warn(`Row ${rowNumber}: skipped — qomon_id ${qomonId} already belongs to a different campaign.`);
+      skipped += 1;
+      continue;
+    }
 
     const { error: upsertError } = await admin.from("contacts").upsert(
       {
         qomon_id: qomonId,
+        campaign_id: campaign.id,
         first_name: row.first_name,
         last_name: row.last_name,
         phone_e164: phone.e164,
