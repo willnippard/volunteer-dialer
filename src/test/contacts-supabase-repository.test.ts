@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Contact } from "@/lib/contacts/domain";
 
 const rpc = vi.fn();
+const eq = vi.fn();
+const select = vi.fn();
+const from = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabaseClient: () => ({ rpc }),
+  createAdminSupabaseClient: () => ({ rpc, from }),
 }));
 
 // SupabaseContactRepository must be imported after the mock above is registered so its
@@ -12,6 +15,12 @@ vi.mock("@/lib/supabase/admin", () => ({
 const { SupabaseContactRepository, publicContact } = await import(
   "@/lib/contacts/supabase-repository"
 );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  from.mockReturnValue({ select });
+  select.mockReturnValue({ eq });
+});
 
 const contactRow = {
   id: "44444444-4444-4444-8444-444444444444",
@@ -55,9 +64,12 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: [contactRow], error: null });
     const repository = new SupabaseContactRepository();
 
-    const result = await repository.claimNext("Jamie Rivera");
+    const result = await repository.claimNext("Jamie Rivera", "campaign-1");
 
-    expect(rpc).toHaveBeenCalledWith("claim_next_contact", { p_volunteer_name: "Jamie Rivera" });
+    expect(rpc).toHaveBeenCalledWith("claim_next_contact", {
+      p_campaign_id: "campaign-1",
+      p_volunteer_name: "Jamie Rivera",
+    });
     expect(result).toEqual({
       id: contactRow.id,
       qomonId: 555,
@@ -82,14 +94,14 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: [], error: null });
     const repository = new SupabaseContactRepository();
 
-    expect(await repository.claimNext("Jamie Rivera")).toBeNull();
+    expect(await repository.claimNext("Jamie Rivera", "campaign-1")).toBeNull();
   });
 
   it("returns null when the RPC reports a bare null result", async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     const repository = new SupabaseContactRepository();
 
-    expect(await repository.claimNext("Jamie Rivera")).toBeNull();
+    expect(await repository.claimNext("Jamie Rivera", "campaign-1")).toBeNull();
   });
 
   // Regression test for the review finding: claim_next_contact returns `public.contacts` (a
@@ -102,7 +114,7 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: [allNullRow], error: null });
     const repository = new SupabaseContactRepository();
 
-    expect(await repository.claimNext("Jamie Rivera")).toBeNull();
+    expect(await repository.claimNext("Jamie Rivera", "campaign-1")).toBeNull();
   });
 
   it("throws when the RPC returns an error", async () => {
@@ -110,7 +122,30 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: null, error: rpcError });
     const repository = new SupabaseContactRepository();
 
-    await expect(repository.claimNext("Jamie Rivera")).rejects.toBe(rpcError);
+    await expect(repository.claimNext("Jamie Rivera", "campaign-1")).rejects.toBe(rpcError);
+  });
+});
+
+describe("SupabaseContactRepository.countByCampaign", () => {
+  it("returns total and contacted counts for the campaign", async () => {
+    // The "total" query awaits a single .eq(...) call directly; the
+    // "contacted" query chains a second .eq(...) on top of the first, so
+    // the two calls to the shared `eq` mock need different return shapes —
+    // the first resolves directly (thenable), the second returns a further
+    // chainable object whose own `.eq` is what actually resolves.
+    const contactedEq = vi.fn().mockResolvedValue({ count: 12, error: null });
+    eq.mockReturnValueOnce(Promise.resolve({ count: 40, error: null }));
+    eq.mockReturnValueOnce({ eq: contactedEq });
+
+    const repository = new SupabaseContactRepository();
+    const result = await repository.countByCampaign("campaign-1");
+
+    expect(from).toHaveBeenCalledWith("contacts");
+    expect(select).toHaveBeenCalledWith("id", { count: "exact", head: true });
+    expect(eq).toHaveBeenNthCalledWith(1, "campaign_id", "campaign-1");
+    expect(eq).toHaveBeenNthCalledWith(2, "campaign_id", "campaign-1");
+    expect(contactedEq).toHaveBeenCalledWith("contacted", true);
+    expect(result).toEqual({ total: 40, contacted: 12 });
   });
 });
 

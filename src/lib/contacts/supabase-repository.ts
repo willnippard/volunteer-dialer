@@ -85,8 +85,9 @@ function firstRow<T>(value: unknown): T | null {
 export class SupabaseContactRepository implements ContactRepository {
   private readonly admin = createAdminSupabaseClient();
 
-  async claimNext(volunteerName: string): Promise<Contact | null> {
+  async claimNext(volunteerName: string, campaignId: string): Promise<Contact | null> {
     const { data, error } = await this.admin.rpc("claim_next_contact", {
+      p_campaign_id: campaignId,
       p_volunteer_name: volunteerName,
     });
     if (error) throw error;
@@ -99,6 +100,23 @@ export class SupabaseContactRepository implements ContactRepository {
     // Contact with every field null. Guard explicitly on a real id so the empty-queue case
     // always returns null here, regardless of which shape PostgREST chose to send.
     return row && row.id ? toContact(row) : null;
+  }
+
+  async countByCampaign(campaignId: string): Promise<{ total: number; contacted: number }> {
+    const { count: total, error: totalError } = await this.admin
+      .from("contacts")
+      .select("id", { count: "exact", head: true })
+      .eq("campaign_id", campaignId);
+    if (totalError) throw totalError;
+
+    const { count: contacted, error: contactedError } = await this.admin
+      .from("contacts")
+      .select("id", { count: "exact", head: true })
+      .eq("campaign_id", campaignId)
+      .eq("contacted", true);
+    if (contactedError) throw contactedError;
+
+    return { total: total ?? 0, contacted: contacted ?? 0 };
   }
 
   async insertInteraction(input: {
