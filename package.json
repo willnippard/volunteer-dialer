@@ -14,7 +14,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
-    "import-contacts": "tsx scripts/import-contacts.ts"
+    "import-contacts": "tsx scripts/import-contacts.ts",
+    "backfill-campaign": "tsx scripts/backfill-campaign.ts",
+    "create-admin": "tsx scripts/create-admin.ts",
+    "dump-db": "tsx scripts/dump-db.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.0",
@@ -27,6 +30,8 @@
     "next": "16.3.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
     "twilio": "6.1.0"
   },
   "devDependencies": {
