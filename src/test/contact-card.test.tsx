@@ -30,6 +30,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -54,6 +55,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -63,7 +65,14 @@ describe("ContactCard", () => {
 
   it("renders no tags section when there are no tags", () => {
     render(
-      <ContactCard contact={contact} disabled={false} skipping={false} onCall={vi.fn()} onSkip={vi.fn()} />,
+      <ContactCard
+        contact={contact}
+        disabled={false}
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+        callScript="Say hello."
+      />,
     );
 
     expect(screen.queryByText("Tags")).not.toBeInTheDocument();
@@ -80,6 +89,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -96,6 +106,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -110,6 +121,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -124,6 +136,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -138,6 +151,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -154,6 +168,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={onCall}
         onSkip={vi.fn()}
+        callScript="Say hello."
       />,
     );
 
@@ -164,7 +179,14 @@ describe("ContactCard", () => {
 
   it("disables the Call button while starting", () => {
     render(
-      <ContactCard contact={contact} disabled skipping={false} onCall={vi.fn()} onSkip={vi.fn()} />,
+      <ContactCard
+        contact={contact}
+        disabled
+        skipping={false}
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+        callScript="Say hello."
+      />,
     );
 
     expect(screen.getByRole("button", { name: "Call" })).toBeDisabled();
@@ -180,6 +202,7 @@ describe("ContactCard", () => {
         skipping={false}
         onCall={vi.fn()}
         onSkip={onSkip}
+        callScript="Say hello."
       />,
     );
 
@@ -190,7 +213,14 @@ describe("ContactCard", () => {
 
   it("shows a skipping label and disables both buttons while a skip is in flight", () => {
     render(
-      <ContactCard contact={contact} disabled skipping onCall={vi.fn()} onSkip={vi.fn()} />,
+      <ContactCard
+        contact={contact}
+        disabled
+        skipping
+        onCall={vi.fn()}
+        onSkip={vi.fn()}
+        callScript="Say hello."
+      />,
     );
 
     expect(screen.getByRole("button", { name: "Skipping" })).toBeDisabled();

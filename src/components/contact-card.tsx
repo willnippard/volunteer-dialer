@@ -18,6 +18,7 @@ interface ContactCardProps {
   skipping: boolean;
   onCall: () => void;
   onSkip: () => void;
+  callScript: string;
 }
 
 function formatLocation(city: string | null, province: string | null): string {
@@ -89,11 +90,18 @@ export function ContactSummary({ contact, eyebrow }: ContactSummaryProps) {
   );
 }
 
-export function ContactCard({ contact, disabled, skipping, onCall, onSkip }: ContactCardProps) {
+export function ContactCard({
+  contact,
+  disabled,
+  skipping,
+  onCall,
+  onSkip,
+  callScript,
+}: ContactCardProps) {
   return (
     <div className="contact-card">
       <ContactSummary contact={contact} eyebrow="Next contact" />
-      <CallScript />
+      <CallScript script={callScript} />
       <div className="contact-card-actions">
         <button
           className="button button--primary button--call"
