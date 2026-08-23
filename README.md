@@ -265,7 +265,7 @@ Real carrier calls and 30-call concurrency cannot be proven by the local automat
 
 ### Replace the voicemail
 
-Replace `central.mp3` in the private bucket, then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff.
+Upload a new MP3 from that campaign's settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
 
 ### Review recent calls
 
