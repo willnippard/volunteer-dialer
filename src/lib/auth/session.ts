@@ -5,9 +5,18 @@ import { getAuthConfig } from "@/lib/config";
 export const SESSION_COOKIE_NAME = "dialer_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
+export type SessionRole = "volunteer" | "admin";
+
 export interface Session {
   id: string;
   name: string;
+  role: SessionRole;
+  campaignId: string | null;
+}
+
+export interface VolunteerSession extends Session {
+  role: "volunteer";
+  campaignId: string;
 }
 
 export class AuthorizationError extends Error {
@@ -27,10 +36,12 @@ export function signSessionToken(
   secret: string,
   sessionId: string,
   name: string,
+  role: SessionRole,
+  campaignId: string | null,
   expiresAtMs: number,
 ): string {
   const encodedName = encodeURIComponent(name).replace(/\./g, '%2E');
-  const payload = `${sessionId}.${encodedName}.${expiresAtMs}`;
+  const payload = `${sessionId}.${encodedName}.${role}.${campaignId ?? ""}.${expiresAtMs}`;
   const signature = createHmac("sha256", secret).update(payload).digest("hex");
   return `${payload}.${signature}`;
 }
@@ -39,15 +50,23 @@ export function verifySessionToken(
   secret: string,
   token: string,
   now = Date.now(),
-): { sessionId: string; name: string } | null {
+): { sessionId: string; name: string; role: SessionRole; campaignId: string | null } | null {
   const parts = token.split(".");
-  if (parts.length !== 4) return null;
-  const [sessionId, encodedName, expiresAtRaw, signature] = parts;
+  if (parts.length !== 6) return null;
+  const [sessionId, encodedName, roleRaw, campaignIdRaw, expiresAtRaw, signature] = parts;
   const expiresAtMs = Number(expiresAtRaw);
   if (!sessionId || !encodedName || !signature || !Number.isFinite(expiresAtMs)) return null;
+  if (roleRaw !== "volunteer" && roleRaw !== "admin") return null;
+  // A volunteer session must always carry the campaign it signed into; an
+  // admin session must never carry one (admin campaign access is looked up
+  // live from campaign_owners/is_super_admin, not from the token). Reject
+  // either mismatch here so a tampered or malformed token can't produce a
+  // Session that violates that invariant anywhere downstream.
+  if (roleRaw === "volunteer" && !campaignIdRaw) return null;
+  if (roleRaw === "admin" && campaignIdRaw) return null;
 
   const expectedSignature = createHmac("sha256", secret)
-    .update(`${sessionId}.${encodedName}.${expiresAtRaw}`)
+    .update(`${sessionId}.${encodedName}.${roleRaw}.${campaignIdRaw}.${expiresAtRaw}`)
     .digest("hex");
   const expectedBuffer = Buffer.from(expectedSignature, "hex");
   const actualBuffer = Buffer.from(signature, "hex");
@@ -62,15 +81,19 @@ export function verifySessionToken(
     return null;
   }
 
-  return { sessionId, name };
+  return { sessionId, name, role: roleRaw, campaignId: campaignIdRaw || null };
 }
 
-export function createSessionToken(name: string): { token: string; maxAgeSeconds: number } {
+export function createSessionToken(
+  name: string,
+  role: SessionRole,
+  campaignId: string | null,
+): { token: string; maxAgeSeconds: number } {
   const { authSessionSecret } = getAuthConfig();
   const sessionId = randomUUID();
   const expiresAtMs = Date.now() + SESSION_MAX_AGE_SECONDS * 1000;
   return {
-    token: signSessionToken(authSessionSecret, sessionId, name, expiresAtMs),
+    token: signSessionToken(authSessionSecret, sessionId, name, role, campaignId, expiresAtMs),
     maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
   };
 }
@@ -82,11 +105,25 @@ export async function getSession(): Promise<Session | null> {
   if (!token) return null;
 
   const verified = verifySessionToken(authSessionSecret, token);
-  return verified ? { id: verified.sessionId, name: verified.name } : null;
+  return verified
+    ? { id: verified.sessionId, name: verified.name, role: verified.role, campaignId: verified.campaignId }
+    : null;
 }
 
 export async function requireSession(): Promise<Session> {
   const session = await getSession();
   if (!session) throw new AuthorizationError();
   return session;
+}
+
+export async function requireAdminSession(): Promise<Session> {
+  const session = await requireSession();
+  if (session.role !== "admin") throw new AuthorizationError();
+  return session;
+}
+
+export async function requireVolunteerSession(): Promise<VolunteerSession> {
+  const session = await requireSession();
+  if (session.role !== "volunteer" || !session.campaignId) throw new AuthorizationError();
+  return session as VolunteerSession;
 }
