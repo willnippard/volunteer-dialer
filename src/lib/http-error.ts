@@ -1,5 +1,6 @@
 import { AuthorizationError } from "@/lib/auth/session";
 import { CallServiceError } from "@/lib/calls/service";
+import { CampaignServiceError } from "@/lib/campaigns/service";
 import { ContactServiceError } from "@/lib/contacts/service";
 
 export function safeErrorResponse(error: unknown): Response {
@@ -13,6 +14,11 @@ export function safeErrorResponse(error: unknown): Response {
   if (error instanceof ContactServiceError) {
     return Response.json({ error: error.message }, { status: 400 });
   }
+  if (error instanceof CampaignServiceError) {
+    const status =
+      error.code === "NOT_AUTHORIZED" ? 403 : error.code === "CAMPAIGN_NOT_FOUND" ? 404 : 400;
+    return Response.json({ error: error.message }, { status });
+  }
   if (error && typeof error === "object" && "message" in error) {
     const message = String(error.message);
     if (message.includes("USER_ALREADY_ACTIVE")) {
@@ -21,7 +27,7 @@ export function safeErrorResponse(error: unknown): Response {
     if (message.includes("GLOBAL_CALL_LIMIT")) {
       return Response.json({ error: "All call lines are currently in use. Try again shortly." }, { status: 409 });
     }
-    if (message.includes("CONTACT_NOT_FOUND")) {
+    if (message.includes("CONTACT_NOT_FOUND") || message.includes("CONTACT_CAMPAIGN_MISMATCH")) {
       return Response.json({ error: "That contact is no longer available." }, { status: 404 });
     }
   }
