@@ -1,10 +1,10 @@
 # Campaign Call Desk
 
-A focused browser dialer for a configurable number of approved volunteers (30 by default). Volunteers sign in with their name and the shared password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
+A focused browser dialer for a configurable number of approved volunteers (30 by default) across one or more campaigns. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
 
 ## What is included
 
-- A single shared password plus a required name gates the call desk; no per-volunteer accounts or email delivery.
+- Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
 - A collapsible call-script reminder shown from the contact-review step through the end of the call.
@@ -36,16 +36,15 @@ Microphone access requires `localhost` or HTTPS. Fill in `.env.local` before tes
 
 ## 2. Auth and Supabase setup
 
-### Set the shared password
+### Set the session secret
 
-Sign-in is a single shared password plus a required volunteer name — not per-volunteer accounts. Set these two variables in `.env.local` and in every deployment environment:
+There's no more app-wide shared password. Each campaign has its own volunteer password, set when a super-admin creates the campaign and changeable afterward by any of its owners, both through `/admin`. Set this one variable in `.env.local` and in every deployment environment:
 
 ```env
-DIALER_PASSWORD=choose-a-password
 AUTH_SESSION_SECRET=run-openssl-rand-hex-32-and-paste-the-output
 ```
 
-`AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs every volunteer out; rotating `DIALER_PASSWORD` only blocks new sign-ins, since existing sessions stay valid until they expire.
+`AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs every volunteer out, across every campaign; rotating a single campaign's volunteer password from its settings page in `/admin` only blocks new sign-ins to that campaign, since existing sessions stay valid until they expire.
 
 The sign-in form itself also collects the volunteer's name. It is not a credential — it is trimmed and stored in the signed session cookie so calls, feedback, and Qomon interaction comments can be attributed to a volunteer by name.
 
@@ -58,15 +57,46 @@ Apply the migrations in `supabase/migrations/` in order, with the Supabase CLI o
 - `contact_interactions`, the required-feedback record for every call outcome (never purged)
 - `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync
 - Private `voicemail` storage
+- `admins`, one row per admin with their own hashed password
 
 The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers by email, `call_audit.volunteer_name` and `contact_interactions.volunteer_name` are populated from the name entered at sign-in rather than an email address.
+
+### Campaigns
+
+Every volunteer, contact, and call belongs to a campaign. Campaigns are created from `/admin` by a super-admin, who sets the campaign's name, its initial volunteer password, and its initial owners (admins who can manage that campaign's settings, but not create new campaigns).
+
+Bootstrapping the very first super-admin needs a one-time script, since `/admin` itself requires one to already exist. First create that admin the normal way (`npm run create-admin`, below), then run:
+
+```bash
+npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"
+```
+
+With `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DIALER_PASSWORD` set in the environment, this promotes the named admin to super-admin and owner, creates the campaign with `DIALER_PASSWORD` as its seed volunteer password, copies whatever voicemail already exists at `SUPABASE_VOICEMAIL_BUCKET`/`SUPABASE_VOICEMAIL_OBJECT` into the new campaign, and reassigns every existing `contacts`, `call_audit`, and `contact_interactions` row to it. Run it once; there's no need for `DIALER_PASSWORD` afterward.
+
+Every campaign after that is created directly from `/admin` — no script involved. Each campaign's voicemail is uploaded from its own settings page at `/admin/campaigns/[id]`, not through Supabase Storage directly (see "Upload the voicemail" below). Each campaign's contact list is imported with its slug:
+
+```bash
+npm run import-contacts -- <campaign-slug> path/to/file.csv
+```
+
+### Add an admin
+
+Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. Once signed in, an admin sees a small "admin" link that leads to `/admin`, where they can change their own password.
+
+To create (or reset) an admin locally, with `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set in the environment, run:
+
+```bash
+npm run create-admin -- "Full Name" "their-password"
+```
+
+Because the volunteer name field doubles as the admin lookup key, once a name is registered as an admin, a volunteer typing that same name (in any casing) is checked against the admin's password rather than any campaign's.
 
 ### Seed contacts
 
 Contacts are seeded from a CSV export, not synced live from Qomon (a future spec can add live sync). With `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set in the environment, run:
 
 ```bash
-npm run import-contacts -- path/to/file.csv
+npm run import-contacts -- <campaign-slug> path/to/file.csv
 ```
 
 The CSV needs a header row (column order doesn't matter). Either Qomon's own export headers or the equivalent snake_case names work:
@@ -85,13 +115,13 @@ The CSV needs a header row (column order doesn't matter). Either Qomon's own exp
 | `state` | `province` |
 | `tags` | `tags` |
 
-`tags` is semicolon-separated (e.g. `Donor;Board Member`) — deliberately not comma-separated, since the importer's CSV parser does a naive comma split with no quote handling (see below). Unlike the other columns, this one's exact Qomon header name and delimiter haven't been confirmed against a real export yet.
+`tags` is a comma-separated list in a single (usually quoted) cell, e.g. `"green party member, youth"` — confirmed against a real export. The importer's CSV parser is quote-aware (handles commas and `""`-escaped quotes inside quoted fields per RFC 4180), so a quoted comma in any column is parsed correctly rather than shifting later columns.
 
-Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a raw comma count that doesn't match the header) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
+Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a column count that doesn't match the header after parsing) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
 
 ### Upload the voicemail
 
-Upload one MP3 to the private `voicemail` bucket as `central.mp3`, or change the two storage variables in `.env.local`. Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
+Each campaign has its own voicemail recording, uploaded as an MP3 from its settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed). Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
 
 ## 3. Twilio setup
 
@@ -217,7 +247,7 @@ Recipient status and voicemail completion callback URLs are attached automatical
 
 Before inviting all volunteers:
 
-1. Sign in with a name and the shared password and confirm a missing name or a wrong password is rejected.
+1. Sign in with a name and the campaign's volunteer password and confirm a missing name or a wrong password is rejected.
 2. Confirm the session survives a page reload and clears after **Sign out**.
 3. Click **Next Contact**, confirm the contact card shows name, donations, and member status, and confirm the phone number never appears anywhere in the page.
 4. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari.
@@ -266,7 +296,7 @@ select * from public.qomon_sync_log where success = false order by attempted_at 
 
 ### Emergency shutdown
 
-Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate `DIALER_PASSWORD` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
+Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate the affected campaign's volunteer password from its settings page in `/admin` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
 
 ## 8. Verification commands
 
