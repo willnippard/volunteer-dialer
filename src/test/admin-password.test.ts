@@ -36,7 +36,6 @@ function jsonRequest(body: unknown) {
 describe("POST /api/admin/password", () => {
   beforeEach(() => {
     vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
-    vi.stubEnv("DIALER_PASSWORD", "correct-horse-battery-staple");
     sessionCookieValue = createSessionToken("Will", "admin", null).token;
   });
 

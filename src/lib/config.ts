@@ -4,7 +4,6 @@ export interface PublicConfig {
 }
 
 export interface AuthConfig {
-  dialerPassword: string;
   authSessionSecret: string;
 }
 
@@ -18,7 +17,6 @@ export interface ServerConfig extends PublicConfig {
   twilioTwimlAppSid: string;
   twilioPhoneNumber: string;
   voicemailBucket: string;
-  voicemailObject: string;
   maxConcurrentCalls: number;
 }
 
@@ -63,9 +61,24 @@ export function getPublicConfig(): PublicConfig {
   };
 }
 
+export interface SupabaseAdminConfig {
+  supabaseUrl: string;
+  supabaseServiceRoleKey: string;
+}
+
+// Deliberately independent of getServerConfig(): building the admin Supabase
+// client only ever needs these two values, and callers (e.g. the login route,
+// which must check the admins table on every sign-in attempt) shouldn't be
+// forced to also have Twilio configured just to construct it.
+export function getSupabaseAdminConfig(): SupabaseAdminConfig {
+  return {
+    supabaseUrl: requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    supabaseServiceRoleKey: requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
+  };
+}
+
 export function getAuthConfig(): AuthConfig {
   return {
-    dialerPassword: requireEnv("DIALER_PASSWORD"),
     authSessionSecret: requireEnv("AUTH_SESSION_SECRET"),
   };
 }
@@ -83,7 +96,6 @@ export function getServerConfig(): ServerConfig {
     twilioTwimlAppSid: requireEnv("TWILIO_TWIML_APP_SID"),
     twilioPhoneNumber: requireEnv("TWILIO_PHONE_NUMBER"),
     voicemailBucket: process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail",
-    voicemailObject: process.env.SUPABASE_VOICEMAIL_OBJECT?.trim() || "central.mp3",
     maxConcurrentCalls: getMaxConcurrentCalls(),
   };
 }
