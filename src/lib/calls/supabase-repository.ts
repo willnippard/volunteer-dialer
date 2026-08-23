@@ -51,6 +51,7 @@ export class SupabaseCallRepository implements CallRepository {
       p_user_id: input.userId,
       p_volunteer_name: input.volunteerName,
       p_contact_id: input.contactId,
+      p_campaign_id: input.campaignId,
       p_idempotency_key: input.idempotencyKey,
       p_global_call_limit: input.globalCallLimit,
     });
