@@ -35,9 +35,11 @@ class MemoryRepository implements CallRepository {
   sessions = new Map<string, CallSession>();
   idempotency = new Map<string, string>();
   reserveCount = 0;
+  reservedInputs: ReserveCallInput[] = [];
 
   async reserve(input: ReserveCallInput): Promise<CallSession> {
     this.reserveCount += 1;
+    this.reservedInputs.push(input);
     const key = `${input.userId}:${input.idempotencyKey}`;
     const existingId = this.idempotency.get(key);
     if (existingId) return this.sessions.get(existingId)!;
@@ -116,7 +118,7 @@ describe("call orchestration", () => {
         {
           contactId: "not-a-uuid",
           idempotencyKey: "33333333-3333-4333-8333-333333333333",
-          user: { id: baseSession.userId, name: "Jamie Rivera" },
+          user: { id: baseSession.userId, name: "Jamie Rivera", role: "volunteer" as const, campaignId: "campaign-1" },
           globalCallLimit: 20,
         },
         repository,
@@ -130,7 +132,7 @@ describe("call orchestration", () => {
     const input = {
       contactId,
       idempotencyKey: "33333333-3333-4333-8333-333333333333",
-      user: { id: baseSession.userId, name: "Jamie Rivera" },
+      user: { id: baseSession.userId, name: "Jamie Rivera", role: "volunteer" as const, campaignId: "campaign-1" },
       globalCallLimit: 20,
     };
 
@@ -139,6 +141,22 @@ describe("call orchestration", () => {
 
     expect(second.id).toBe(first.id);
     expect(repository.sessions.size).toBe(1);
+  });
+
+  it("passes the volunteer's campaign id through to the repository", async () => {
+    const repository = new MemoryRepository();
+
+    await createCallSession(
+      {
+        contactId,
+        idempotencyKey: "33333333-3333-4333-8333-333333333333",
+        user: { id: baseSession.userId, name: "Jamie Rivera", role: "volunteer" as const, campaignId: "campaign-9" },
+        globalCallLimit: 20,
+      },
+      repository,
+    );
+
+    expect(repository.reservedInputs[0].campaignId).toBe("campaign-9");
   });
 
   it("does not expose a call session to another volunteer", async () => {

@@ -1,4 +1,4 @@
-import type { Session } from "@/lib/auth/session";
+import type { VolunteerSession } from "@/lib/auth/session";
 import {
   canTransition,
   type CallPatch,
@@ -10,6 +10,7 @@ export interface ReserveCallInput {
   userId: string;
   volunteerName: string;
   contactId: string;
+  campaignId: string;
   idempotencyKey: string;
   globalCallLimit: number;
 }
@@ -17,7 +18,7 @@ export interface ReserveCallInput {
 export interface CreateCallInput {
   contactId: string;
   idempotencyKey: string;
-  user: Session;
+  user: VolunteerSession;
   globalCallLimit: number;
 }
 
@@ -75,6 +76,7 @@ export async function createCallSession(
     userId: input.user.id,
     volunteerName: input.user.name,
     contactId: input.contactId,
+    campaignId: input.user.campaignId,
     idempotencyKey: input.idempotencyKey,
     globalCallLimit: input.globalCallLimit,
   });
