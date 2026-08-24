@@ -8,6 +8,7 @@ export interface SupportLevelOption {
 
 export interface SubmitInteractionInput {
   contactId: string;
+  campaignId: string;
   volunteerName: string;
   outcome: string;
   notes?: string;
@@ -34,6 +35,7 @@ export interface ContactRepository {
   listActiveSupportLevels(): Promise<SupportLevelOption[]>;
   releaseContact(contactId: string, volunteerName: string): Promise<void>;
   countByCampaign(campaignId: string): Promise<{ total: number; contacted: number }>;
+  getCampaignId(contactId: string): Promise<string | null>;
 }
 
 export type ContactServiceErrorCode = "INVALID_OUTCOME" | "INVALID_SUPPORT_LEVEL" | "INVALID_CONTACT_ID";
@@ -65,6 +67,18 @@ export async function submitInteraction(
   if (!UUID_PATTERN.test(input.contactId)) {
     throw new ContactServiceError("INVALID_CONTACT_ID", "That contact could not be found.");
   }
+
+  // A volunteer signed into one campaign must not be able to write an
+  // interaction (and trigger the resulting one-way Qomon sync) against a
+  // contact belonging to another campaign, even by guessing a valid id. The
+  // "could not be found" message is deliberately identical to the malformed-id
+  // case above so a cross-campaign probe can't distinguish "wrong campaign"
+  // from "doesn't exist".
+  const contactCampaignId = await repository.getCampaignId(input.contactId);
+  if (contactCampaignId === null || contactCampaignId !== input.campaignId) {
+    throw new ContactServiceError("INVALID_CONTACT_ID", "That contact could not be found.");
+  }
+
   if (!isContactOutcome(input.outcome)) {
     throw new ContactServiceError("INVALID_OUTCOME", "Choose a call outcome before submitting.");
   }

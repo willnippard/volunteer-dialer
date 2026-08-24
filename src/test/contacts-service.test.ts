@@ -11,6 +11,7 @@ import {
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
 
 const contactId = "44444444-4444-4444-8444-444444444444";
+const campaignId = "campaign-1";
 
 const baseContact: Contact = {
   id: contactId,
@@ -39,10 +40,19 @@ class FakeContactRepository implements ContactRepository {
   released: Array<{ contactId: string; volunteerName: string }> = [];
   releaseError: Error | null = null;
   stats = { total: 0, contacted: 0 };
+  // The campaign the fake's contact belongs to. Tests that exercise the
+  // cross-campaign guard override this (or set it to null for "no such
+  // contact"); everything else leaves it matching the campaign id the
+  // submitInteraction inputs below use.
+  contactCampaignId: string | null = campaignId;
 
   async claimNext(volunteerName: string, campaignId: string): Promise<Contact | null> {
     this.claimCalls.push({ volunteerName, campaignId });
     return this.claimResult;
+  }
+
+  async getCampaignId(): Promise<string | null> {
+    return this.contactCampaignId;
   }
 
   async countByCampaign(): Promise<{ total: number; contacted: number }> {
@@ -115,17 +125,48 @@ describe("submitInteraction", () => {
     const repository = new FakeContactRepository();
     await expect(
       submitInteraction(
-        { contactId: "not-a-uuid", volunteerName: "Jamie Rivera", outcome: "reached" },
+        { contactId: "not-a-uuid", campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
+  });
+
+  it("rejects a contact that belongs to a different campaign", async () => {
+    const repository = new FakeContactRepository();
+    repository.contactCampaignId = "campaign-2";
+
+    await expect(
+      submitInteraction(
+        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        repository,
+      ),
+    ).rejects.toMatchObject({
+      code: "INVALID_CONTACT_ID",
+      // Deliberately the same message as a contact that doesn't exist, so a
+      // cross-campaign probe can't tell the two apart.
+      message: "That contact could not be found.",
+    });
+    expect(repository.inserted).toEqual([]);
+  });
+
+  it("rejects a contact that does not exist", async () => {
+    const repository = new FakeContactRepository();
+    repository.contactCampaignId = null;
+
+    await expect(
+      submitInteraction(
+        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        repository,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
+    expect(repository.inserted).toEqual([]);
   });
 
   it("rejects an invalid outcome", async () => {
     const repository = new FakeContactRepository();
     await expect(
       submitInteraction(
-        { contactId, volunteerName: "Jamie Rivera", outcome: "not-a-real-outcome" },
+        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "not-a-real-outcome" },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_OUTCOME" });
@@ -137,6 +178,7 @@ describe("submitInteraction", () => {
       submitInteraction(
         {
           contactId,
+          campaignId,
           volunteerName: "Jamie Rivera",
           outcome: "reached",
           supportLevel: "Not a real level",
@@ -151,6 +193,7 @@ describe("submitInteraction", () => {
     const result = await submitInteraction(
       {
         contactId,
+        campaignId,
         volunteerName: "Jamie Rivera",
         outcome: "reached",
         notes: "  Great chat  ",
@@ -179,7 +222,7 @@ describe("submitInteraction", () => {
   it("stores null notes and support level when omitted", async () => {
     const repository = new FakeContactRepository();
     await submitInteraction(
-      { contactId, volunteerName: "Jamie Rivera", outcome: "no_answer" },
+      { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "no_answer" },
       repository,
     );
 
@@ -203,6 +246,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
+        campaignId,
         volunteerName: "Jamie Rivera",
         outcome: "reached",
         updateNeeded: true,
@@ -224,6 +268,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
+        campaignId,
         volunteerName: "Jamie Rivera",
         outcome: "reached",
         updateNeeded: false,

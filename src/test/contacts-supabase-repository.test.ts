@@ -149,6 +149,44 @@ describe("SupabaseContactRepository.countByCampaign", () => {
   });
 });
 
+describe("SupabaseContactRepository.getCampaignId", () => {
+  it("returns the contact's campaign id", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { campaign_id: "campaign-1" },
+      error: null,
+    });
+    eq.mockReturnValue({ maybeSingle });
+
+    const repository = new SupabaseContactRepository();
+    const result = await repository.getCampaignId("44444444-4444-4444-8444-444444444444");
+
+    expect(from).toHaveBeenCalledWith("contacts");
+    expect(select).toHaveBeenCalledWith("campaign_id");
+    expect(eq).toHaveBeenCalledWith("id", "44444444-4444-4444-8444-444444444444");
+    expect(result).toBe("campaign-1");
+  });
+
+  it("returns null when no contact matches the id", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    eq.mockReturnValue({ maybeSingle });
+
+    const repository = new SupabaseContactRepository();
+
+    expect(await repository.getCampaignId("44444444-4444-4444-8444-444444444444")).toBeNull();
+  });
+
+  it("throws when the query fails", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: new Error("boom") });
+    eq.mockReturnValue({ maybeSingle });
+
+    const repository = new SupabaseContactRepository();
+
+    await expect(
+      repository.getCampaignId("44444444-4444-4444-8444-444444444444"),
+    ).rejects.toThrow("boom");
+  });
+});
+
 describe("publicContact", () => {
   // publicContact() enforces this feature's core privacy guarantee — the
   // phone number and Qomon ID must never reach the browser. Build a

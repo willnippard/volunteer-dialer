@@ -29,6 +29,7 @@ export async function POST(
     const interaction = await submitInteraction(
       {
         contactId: id,
+        campaignId: user.campaignId,
         volunteerName: user.name,
         outcome: typeof body?.outcome === "string" ? body.outcome : "",
         notes: typeof body?.notes === "string" ? body.notes : undefined,

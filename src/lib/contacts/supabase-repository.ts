@@ -119,6 +119,16 @@ export class SupabaseContactRepository implements ContactRepository {
     return { total: total ?? 0, contacted: contacted ?? 0 };
   }
 
+  async getCampaignId(contactId: string): Promise<string | null> {
+    const { data, error } = await this.admin
+      .from("contacts")
+      .select("campaign_id")
+      .eq("id", contactId)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.campaign_id ?? null;
+  }
+
   async insertInteraction(input: {
     contactId: string;
     volunteerName: string;
