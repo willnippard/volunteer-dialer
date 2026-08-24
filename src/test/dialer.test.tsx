@@ -89,7 +89,12 @@ function installMicrophone() {
   return { stop, selectAudioOutput };
 }
 
-const defaultDialerProps = { callScript: "Hi, this is {your name} calling.", voicemailAvailable: true };
+const defaultDialerProps = {
+  campaignName: "Ward 4 GOTV",
+  today: "Sunday, August 23",
+  callScript: "Hi, this is {your name} calling.",
+  voicemailAvailable: true,
+};
 
 function defaultFetchHandler(url: string): Response | null {
   if (url === "/api/contacts/next") return json({ contact: claimedContact() });
@@ -104,6 +109,13 @@ describe("Dialer", () => {
     vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
       "33333333-3333-4333-8333-333333333333",
     );
+  });
+
+  it("shows the campaign name and date on the idle screen, to reassure the volunteer they're in the right place", () => {
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} />);
+
+    expect(screen.getByRole("heading", { name: "Ward 4 GOTV" })).toBeInTheDocument();
+    expect(screen.getByText("Sunday, August 23")).toBeInTheDocument();
   });
 
   it("claims a contact and shows its details without ever rendering a phone number", async () => {
@@ -426,6 +438,8 @@ describe("Dialer", () => {
     render(
       <Dialer
         device={new FakeVoiceDevice()}
+        campaignName="Ward 4 GOTV"
+        today="Sunday, August 23"
         callScript="**Say hi** to {first name}."
         voicemailAvailable={false}
       />,

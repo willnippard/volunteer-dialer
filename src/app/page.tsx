@@ -19,7 +19,7 @@ export default async function HomePage() {
   }
 
   const session = await getSession();
-  if (session) redirect("/test-call");
+  if (session) redirect("/welcome");
 
   return (
     <main className="split-page">

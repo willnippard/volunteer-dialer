@@ -34,13 +34,13 @@ export function Tutorial({ step }: { step: number }) {
               Back
             </Link>
           ) : (
-            <Link className="button button--outline button--call" href="/test-call">
+            <Link className="button button--outline button--call" href="/test-setup">
               Return
             </Link>
           )}
         </div>
         <Link className="step-nav-skip step-nav-skip--prominent" href="/dialer">
-          Skip
+          Skip tutorial
         </Link>
         <div className="step-nav-forward">
           {isLastStep ? (

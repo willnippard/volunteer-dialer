@@ -65,6 +65,25 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
+.global-nav {
+  display: flex;
+  justify-content: flex-end;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 20px clamp(20px, 4vw, 56px) 0;
+}
+
+.global-nav a {
+  color: var(--field-green);
+  font: 600 0.78rem/1.4 "IBM Plex Mono", monospace;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+}
+
+.global-nav a:hover {
+  text-decoration: underline;
+}
+
 .centered-page {
   display: grid;
   min-height: 100vh;
@@ -245,6 +264,12 @@ textarea:focus-visible {
   margin: 0;
   color: var(--muted);
   line-height: 1.6;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .tutorial {
@@ -562,6 +587,50 @@ textarea:focus-visible {
   gap: 28px;
 }
 
+.test-call-progress {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.test-call-progress-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font: 600 0.85rem/1.4 "Archivo Variable", sans-serif;
+}
+
+.test-call-progress-step--active {
+  color: var(--night-radio);
+}
+
+.test-call-progress-step--done {
+  color: var(--field-green);
+}
+
+.test-call-progress-index {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line);
+  font: 700 0.78rem/1 "IBM Plex Mono", monospace;
+}
+
+.test-call-progress-step--active .test-call-progress-index,
+.test-call-progress-step--done .test-call-progress-index {
+  border-color: var(--field-green);
+  background: var(--field-green);
+  color: var(--white);
+}
+
 .test-call-ended {
   display: grid;
   justify-items: center;
@@ -601,12 +670,6 @@ textarea:focus-visible {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
-}
-
-.test-call-step-done {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
 }
 
 .mic-check-bars {
@@ -942,6 +1005,20 @@ textarea:focus-visible {
 .call-error {
   margin: 18px 0 0;
   font-weight: 650;
+}
+
+.campaign-banner-title {
+  margin: 6px 0 0;
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 680;
+  letter-spacing: -0.035em;
+}
+
+.campaign-banner-date {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font: 500 0.85rem/1.4 "IBM Plex Mono", monospace;
+  letter-spacing: 0.04em;
 }
 
 .primary-action-row,

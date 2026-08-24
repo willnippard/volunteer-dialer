@@ -51,6 +51,18 @@ export default async function DialerPage() {
   }
 
   const voicemailAvailable = await hasCampaignVoicemail(session.campaignId);
+  const today = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
 
-  return <Dialer callScript={campaign.callScript} voicemailAvailable={voicemailAvailable} />;
+  return (
+    <Dialer
+      campaignName={campaign.name}
+      today={today}
+      callScript={campaign.callScript}
+      voicemailAvailable={voicemailAvailable}
+    />
+  );
 }

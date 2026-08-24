@@ -58,9 +58,9 @@ function micCheckZone(segmentIndex: number): "good" | "loud" | "hot" {
 
 function micCheckHint(litSegments: number, confirmed: boolean): string {
   if (litSegments >= MIC_CHECK_SEGMENTS) return "Too loud — pull back a little.";
-  if (confirmed) return "You're coming through great.";
+  if (confirmed) return "✓ You're coming through great.";
   if (litSegments === 0) return "Can't see bars? Try talking louder.";
-  return "Keep talking…";
+  return "Keep talking until you see a checkmark here.";
 }
 
 async function readToken(response: Response) {
@@ -79,6 +79,12 @@ function currentStepTitle(phase: TestCallPhase, endReason: "success" | "timeout"
 
 interface TestCallProps {
   device?: VoiceDeviceAdapter;
+  // Skips the idle "Make a test call" screen and connects the speaker-test
+  // call the moment the widget mounts -- for entry points (the welcome
+  // page's "Test your setup", the tutorial's "Return") where landing here
+  // already *is* the request to start testing, so making the volunteer
+  // click a second, identical-looking button is just a repeated step.
+  autoStart?: boolean;
   // Lets a parent (e.g. the landing page) react to whether the widget is
   // mid-flow, so it can free up space by hiding unrelated actions.
   onActiveChange?: (active: boolean) => void;
@@ -88,7 +94,7 @@ interface TestCallProps {
   onTitleChange?: (title: string | null) => void;
 }
 
-export function TestCall({ device, onActiveChange, onTitleChange }: TestCallProps) {
+export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: TestCallProps) {
   const [voiceDevice] = useState<VoiceDeviceAdapter>(() => device || createVoiceDeviceAdapter());
   const [phase, setPhase] = useState<TestCallPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +102,7 @@ export function TestCall({ device, onActiveChange, onTitleChange }: TestCallProp
   const [inputVolume, setInputVolume] = useState(0);
   const [micConfirmed, setMicConfirmed] = useState(false);
   const [endReason, setEndReason] = useState<"success" | "timeout">("success");
+  const autoStartedRef = useRef(false);
   const startedAtRef = useRef<number | null>(null);
   const micConfirmedRef = useRef(false);
   const smoothedVolumeRef = useRef(0);
@@ -117,6 +124,18 @@ export function TestCall({ device, onActiveChange, onTitleChange }: TestCallProp
   const restartingRef = useRef(false);
 
   useEffect(() => () => voiceDevice.destroy(), [voiceDevice]);
+
+  // The ref (not just checking `phase`) guards against React's dev-mode
+  // double-invoke of effects, which would otherwise fire two overlapping
+  // speaker-test calls before the first one's state update ever lands. That
+  // same ref also means it's safe to run this on every re-render instead of
+  // memoizing startTestCall just to satisfy the dependency list.
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    startTestCall();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   useEffect(() => {
     // "ended" still has its own "Ready to get calling?" below, so the
@@ -308,6 +327,11 @@ export function TestCall({ device, onActiveChange, onTitleChange }: TestCallProp
     startTestCall();
   }
 
+  // Drives the progress stepper below -- the speaker call and the mic-check
+  // call are two distinct Twilio calls, but from the volunteer's side
+  // they're just step 1 and step 2 of one setup flow.
+  const setupStep = phase === "mic" ? 2 : 1;
+
   return (
     <div className="test-call">
       {error ? (
@@ -328,6 +352,34 @@ export function TestCall({ device, onActiveChange, onTitleChange }: TestCallProp
 
       {phase === "connecting" || phase === "speaker" || phase === "mic" || phase === "ended" ? (
         <div className="test-call-active">
+          {phase !== "ended" ? (
+            <ol className="test-call-progress" aria-label="Setup progress">
+              <li
+                className={
+                  setupStep > 1
+                    ? "test-call-progress-step test-call-progress-step--done"
+                    : "test-call-progress-step test-call-progress-step--active"
+                }
+              >
+                <span className="test-call-progress-index" aria-hidden="true">
+                  {setupStep > 1 ? "✓" : "1"}
+                </span>
+                Speakers
+              </li>
+              <li
+                className={
+                  setupStep === 2
+                    ? "test-call-progress-step test-call-progress-step--active"
+                    : "test-call-progress-step"
+                }
+              >
+                <span className="test-call-progress-index" aria-hidden="true">
+                  2
+                </span>
+                Mic check
+              </li>
+            </ol>
+          ) : null}
           <div className="test-call-status-row">
             <CallStatusRail
               status={phase === "connecting" ? "connecting" : phase === "ended" ? "ended" : "active"}
@@ -339,7 +391,7 @@ export function TestCall({ device, onActiveChange, onTitleChange }: TestCallProp
                 <p className="test-call-step-prompt">Did you hear the test message?</p>
               ) : phase === "mic" ? (
                 <>
-                  <p className="test-call-step-done">✓ Heard the test message</p>
+                  <p className="test-call-step-prompt">Say a few words out loud.</p>
                   <div
                     className="mic-check-bars"
                     role="meter"

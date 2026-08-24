@@ -8,9 +8,9 @@ describe("Tutorial", () => {
 
     expect(screen.getByText("Here's what your first screen looks like")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Back" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Return" })).toHaveAttribute("href", "/test-call");
+    expect(screen.getByRole("link", { name: "Return" })).toHaveAttribute("href", "/test-setup");
     expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/tutorial/2");
-    expect(screen.getByRole("link", { name: "Skip" })).toHaveAttribute("href", "/dialer");
+    expect(screen.getByRole("link", { name: "Skip tutorial" })).toHaveAttribute("href", "/dialer");
   });
 
   it("lays out step 1's Signal and Next Contact side by side, matching the preview's own left/right split", () => {

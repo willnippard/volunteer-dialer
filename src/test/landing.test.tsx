@@ -1,5 +1,4 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Landing } from "@/components/landing";
 import type {
@@ -47,39 +46,22 @@ function installMicrophone() {
 }
 
 describe("Landing", () => {
-  it("offers a test call and a way into the tutorial", () => {
-    render(<Landing />);
-
-    expect(screen.getByRole("heading", { name: "Test your setup" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Make a test call" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ready to get calling?" })).toHaveAttribute(
-      "href",
-      "/tutorial",
-    );
-  });
-
-  it("hides the Ready-to-get-calling link while a test call is in progress", async () => {
+  it("starts the test call automatically on mount, so there's no idle 'Make a test call' step to click through", async () => {
     installMicrophone();
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => json({ token: "voice-token" })));
     const device = new FakeVoiceDevice();
-    const user = userEvent.setup();
     render(<Landing device={device} />);
 
-    await user.click(screen.getByRole("button", { name: "Make a test call" }));
-
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "Ready to get calling?" })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(device.connectInput).not.toBeNull());
+    expect(screen.queryByRole("button", { name: "Make a test call" })).not.toBeInTheDocument();
   });
 
   it("shows the current test-call step as the page's own heading", async () => {
     installMicrophone();
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => json({ token: "voice-token" })));
     const device = new FakeVoiceDevice();
-    const user = userEvent.setup();
     render(<Landing device={device} />);
 
-    await user.click(screen.getByRole("button", { name: "Make a test call" }));
     await waitFor(() => expect(device.connectInput).not.toBeNull());
     act(() => device.accept());
 

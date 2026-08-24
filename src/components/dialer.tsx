@@ -56,10 +56,14 @@ async function readJson(response: Response) {
 
 export function Dialer({
   device,
+  campaignName,
+  today,
   callScript,
   voicemailAvailable,
 }: {
   device?: VoiceDeviceAdapter;
+  campaignName: string;
+  today: string;
   callScript: string;
   voicemailAvailable: boolean;
 }) {
@@ -384,16 +388,23 @@ export function Dialer({
           ) : null}
 
           {phase === "idle" ? (
-            <div className="primary-action-row">
-              <button
-                className="button button--primary button--call"
-                type="button"
-                disabled={claiming}
-                onClick={nextContact}
-              >
-                {claiming ? "Finding contact" : "Next Contact"}
-              </button>
-            </div>
+            <>
+              <div className="campaign-banner">
+                <p className="eyebrow">You&apos;re calling for</p>
+                <h2 className="campaign-banner-title">{campaignName}</h2>
+                <p className="campaign-banner-date">{today}</p>
+              </div>
+              <div className="primary-action-row">
+                <button
+                  className="button button--primary button--call"
+                  type="button"
+                  disabled={claiming}
+                  onClick={nextContact}
+                >
+                  {claiming ? "Finding contact" : "Next Contact"}
+                </button>
+              </div>
+            </>
           ) : null}
 
           {phase === "reviewing" && contact ? (

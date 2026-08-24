@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
-import { Landing } from "@/components/landing";
+import { Welcome } from "@/components/welcome";
 import { getSession } from "@/lib/auth/session";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
-export default async function TestCallPage() {
+export default async function WelcomePage() {
   if (!hasPublicSupabaseConfig()) {
     return (
       <main className="centered-page">
@@ -21,5 +21,5 @@ export default async function TestCallPage() {
   const session = await getSession();
   if (!session) redirect("/");
 
-  return <Landing />;
+  return <Welcome />;
 }

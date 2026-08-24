@@ -107,6 +107,27 @@ describe("TestCall", () => {
     expect(fetch).toHaveBeenCalledWith("/api/twilio/test-call-token", { method: "POST" });
   });
 
+  it("connects the speaker-test call on its own when autoStart is set, without a click", async () => {
+    const device = new FakeVoiceDevice();
+    render(<TestCall device={device} autoStart />);
+
+    await waitFor(() => expect(device.connectInput).not.toBeNull());
+    expect(device.connectInput).toMatchObject({ token: "voice-token", callSessionId: "TEST_CALL_SPEAKER" });
+    expect(screen.queryByRole("button", { name: "Make a test call" })).not.toBeInTheDocument();
+  });
+
+  it("only auto-starts once even if the component re-renders", async () => {
+    const device = new FakeVoiceDevice();
+    const { rerender } = render(<TestCall device={device} autoStart onActiveChange={() => {}} />);
+
+    await waitFor(() => expect(device.connectCount).toBe(1));
+
+    rerender(<TestCall device={device} autoStart onActiveChange={() => {}} />);
+    rerender(<TestCall device={device} autoStart onActiveChange={() => {}} />);
+
+    expect(device.connectCount).toBe(1);
+  });
+
   it("reports active to a parent from the moment a call starts through to the end screen", async () => {
     const onActiveChange = vi.fn();
     const device = new FakeVoiceDevice();
@@ -149,6 +170,27 @@ describe("TestCall", () => {
     await waitFor(() => expect(onTitleChange).toHaveBeenLastCalledWith("✓ Test complete"));
   });
 
+  it("shows a two-step progress indicator that advances from Speakers to Mic check", async () => {
+    const device = new FakeVoiceDevice();
+    const user = userEvent.setup();
+    const { container } = render(<TestCall device={device} />);
+
+    await reachSpeakerStep(device, user);
+
+    expect(screen.getByRole("list", { name: "Setup progress" })).toBeInTheDocument();
+    const steps = () => container.querySelectorAll(".test-call-progress-step");
+    expect(steps()[0].className).toContain("test-call-progress-step--active");
+    expect(steps()[1].className).not.toContain("test-call-progress-step--active");
+    expect(steps()[1].className).not.toContain("test-call-progress-step--done");
+
+    await user.click(screen.getByRole("button", { name: "Yes, I heard it" }));
+    await waitFor(() => expect(device.connectCount).toBe(2));
+    act(() => device.accept());
+
+    expect(steps()[0].className).toContain("test-call-progress-step--done");
+    expect(steps()[1].className).toContain("test-call-progress-step--active");
+  });
+
   it("asks whether the volunteer heard the message once Twilio accepts the browser leg", async () => {
     const device = new FakeVoiceDevice();
     const user = userEvent.setup();
@@ -182,7 +224,7 @@ describe("TestCall", () => {
 
     await reachMicStep(device, user);
 
-    expect(screen.getByText("✓ Heard the test message")).toBeInTheDocument();
+    expect(screen.getByText("Say a few words out loud.")).toBeInTheDocument();
     expect(screen.queryByText("Did you hear the test message?")).not.toBeInTheDocument();
     expect(screen.getByRole("meter", { name: "Microphone input level" })).toBeInTheDocument();
   });
@@ -251,7 +293,7 @@ describe("TestCall", () => {
       // Confirmed -- the volunteer should get to actually see the good
       // news, not have the call yanked out from under them the instant
       // the average crosses the threshold.
-      expect(screen.getByText("You're coming through great.")).toBeInTheDocument();
+      expect(screen.getByText("✓ You're coming through great.")).toBeInTheDocument();
       expect(stillMidCall()).not.toBeInTheDocument();
 
       // The finish check rides the next volume sample rather than a
@@ -265,6 +307,9 @@ describe("TestCall", () => {
 
     expect(await screen.findByText("Call ended")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Make another test call" })).toBeEnabled();
+    // The heading already says "Test complete" at this point -- the step
+    // indicator would just be stale/redundant clutter once the flow is over.
+    expect(screen.queryByRole("list", { name: "Setup progress" })).not.toBeInTheDocument();
   });
 
   it("offers Ready to get calling and a restart on the end screen, in the same layout", async () => {
@@ -401,8 +446,8 @@ describe("TestCall", () => {
     await reachMicStep(device, user);
     act(() => device.volume(0.3));
 
-    expect(screen.getByText("Keep talking…")).toBeInTheDocument();
-    expect(screen.queryByText("You're coming through great.")).not.toBeInTheDocument();
+    expect(screen.getByText("Keep talking until you see a checkmark here.")).toBeInTheDocument();
+    expect(screen.queryByText("✓ You're coming through great.")).not.toBeInTheDocument();
   });
 
   it("confirms and locks in the good hint after ~2 seconds of decent average volume", async () => {
@@ -416,15 +461,15 @@ describe("TestCall", () => {
     try {
       const start = Date.now();
       act(() => device.volume(0.3));
-      expect(screen.getByText("Keep talking…")).toBeInTheDocument();
+      expect(screen.getByText("Keep talking until you see a checkmark here.")).toBeInTheDocument();
 
       vi.setSystemTime(start + 1000);
       act(() => device.volume(0.3));
-      expect(screen.getByText("Keep talking…")).toBeInTheDocument();
+      expect(screen.getByText("Keep talking until you see a checkmark here.")).toBeInTheDocument();
 
       vi.setSystemTime(start + 2100);
       act(() => device.volume(0.3));
-      expect(screen.getByText("You're coming through great.")).toBeInTheDocument();
+      expect(screen.getByText("✓ You're coming through great.")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -443,10 +488,10 @@ describe("TestCall", () => {
       act(() => device.volume(0.3));
       vi.setSystemTime(start + 2100);
       act(() => device.volume(0.3));
-      expect(screen.getByText("You're coming through great.")).toBeInTheDocument();
+      expect(screen.getByText("✓ You're coming through great.")).toBeInTheDocument();
 
       act(() => device.volume(0));
-      expect(screen.getByText("You're coming through great.")).toBeInTheDocument();
+      expect(screen.getByText("✓ You're coming through great.")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -465,7 +510,7 @@ describe("TestCall", () => {
       act(() => device.volume(0.3));
       vi.setSystemTime(start + 2100);
       act(() => device.volume(0.3));
-      expect(screen.getByText("You're coming through great.")).toBeInTheDocument();
+      expect(screen.getByText("✓ You're coming through great.")).toBeInTheDocument();
 
       // A real spike takes a beat to register (fast attack, not instant) --
       // advance past that so the smoothed level has caught up to the shout.
