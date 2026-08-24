@@ -5,9 +5,10 @@ A focused browser dialer for a configurable number of approved volunteers (30 by
 ## What is included
 
 - Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
+- A skippable onboarding path after sign-in: a test call that checks the volunteer's speakers and microphone, then a four-step tour of the call desk.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
-- A collapsible call-script reminder shown from the contact-review step through the end of the call.
+- A collapsible call-script reminder — each campaign's own Markdown script, edited from `/admin` — shown from the contact-review step through the end of the call.
 - A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
 - Canadian-only server validation for the numbers dialed from stored contacts.
 - One shared Twilio outbound number with simultaneous calls.
@@ -47,6 +48,14 @@ AUTH_SESSION_SECRET=run-openssl-rand-hex-32-and-paste-the-output
 `AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs every volunteer out, across every campaign; rotating a single campaign's volunteer password from its settings page in `/admin` only blocks new sign-ins to that campaign, since existing sessions stay valid until they expire.
 
 The sign-in form itself also collects the volunteer's name. It is not a credential — it is trimmed and stored in the signed session cookie so calls, feedback, and Qomon interaction comments can be attributed to a volunteer by name.
+
+### After sign-in: the test call and the tutorial
+
+Signing in lands on `/test-call`, not the dialer. **Make a test call** places a real browser call to Twilio that never dials a contact and never writes a `call_audit` row: first it plays a recorded message and asks whether the volunteer heard it (with a replay if they didn't), then it hangs up and places a second call showing a live microphone meter, which confirms itself once the volunteer has spoken steadily for a couple of seconds and then ends the call. The speaker step has its own **Skip**, the whole check can be left at any point via **Ready to get calling?**, and any test call still open a minute after it connects ends itself.
+
+From there, **Ready to get calling?** leads to `/tutorial`, a four-step tour of the call desk at `/tutorial/1` through `/tutorial/4`. **Skip** on any step goes straight to `/dialer`, as does **Open up your first call** on the last one.
+
+Both pages need the Twilio setup in section 3 to be complete (the test call uses the same TwiML App and browser Voice tokens as a real call), but neither is campaign-specific, so an admin signing in lands there too and navigates to `/admin` from the address bar.
 
 ### Apply the database migrations
 
@@ -100,7 +109,7 @@ npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"
 
 With `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DIALER_PASSWORD` set in the environment, this promotes the named admin to super-admin and owner, creates the campaign with `DIALER_PASSWORD` as its seed volunteer password, copies whatever voicemail already exists at `SUPABASE_VOICEMAIL_BUCKET`/`SUPABASE_VOICEMAIL_OBJECT` into the new campaign, and reassigns every existing `contacts`, `call_audit`, and `contact_interactions` row to it. Run it once; there's no need for `DIALER_PASSWORD` afterward.
 
-Every campaign after that is created directly from `/admin` — no script involved. Each campaign's voicemail is uploaded from its own settings page at `/admin/campaigns/[id]`, not through Supabase Storage directly (see "Upload the voicemail" below). Each campaign's contact list is imported with its slug:
+Every campaign after that is created directly from `/admin` — no script involved. Its settings page at `/admin/campaigns/[id]` is where an owner (or any super-admin) renames it, changes its volunteer password, edits its call script, uploads its voicemail, and sees how much of its contact list is still uncalled; only a super-admin can add or remove its owners there. The call script is stored and edited as Markdown — headings, lists, emphasis, and links all render in the dialer's collapsible script panel — and a campaign created from `/admin` starts with an empty one, so write it before inviting volunteers. The voicemail is uploaded from that same page, not through Supabase Storage directly (see "Upload the voicemail" below). Each campaign's contact list is imported with its slug:
 
 ```bash
 npm run import-contacts -- <campaign-slug> path/to/file.csv
@@ -148,7 +157,7 @@ Rows are upserted by `qomon_id`; phone numbers are validated and normalized the 
 
 ### Upload the voicemail
 
-Each campaign has its own voicemail recording, uploaded as an MP3 from its settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed). Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
+Each campaign has its own voicemail recording, uploaded as an MP3 from its settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed). Until one is uploaded, **Leave voicemail** stays disabled for that campaign's volunteers. Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
 
 ## 3. Twilio setup
 
@@ -270,21 +279,26 @@ Deploy, then confirm this public endpoint is configured in the TwiML App:
 
 Recipient status and voicemail completion callback URLs are attached automatically when a call begins.
 
+`GET /health` returns `{"ok":true}` without touching Supabase or Twilio and without a session, so it is safe to point an uptime monitor at.
+
 ## 6. Pilot checklist
 
 Before inviting all volunteers:
 
 1. Sign in with a name and the campaign's volunteer password and confirm a missing name or a wrong password is rejected.
 2. Confirm the session survives a page reload and clears after **Sign out**.
-3. Click **Next Contact**, confirm the contact card shows name, donations, and member status, and confirm the phone number never appears anywhere in the page.
-4. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari.
-5. Test busy, rejected, unanswered, and normal hang-up outcomes, and confirm each lands on the required feedback form before **Next Contact** is available again.
-6. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
-7. Reload or close the tab while reviewing a contact, on a call, or awaiting feedback, and confirm the browser warning appears (the contact is already permanently claimed at that point, with no reclaim path).
-8. Run a controlled 30-session test and confirm a thirty-first request receives the capacity message.
-9. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state, and that `contact_interactions` recorded the submitted outcome, notes, and support level.
-10. Confirm no Twilio recording was created.
-11. Confirm a submitted outcome and support-level change both appear on the contact in Qomon (check `qomon_sync_log` for the attempt if not).
+3. On the `/test-call` page you land on, run the test call: confirm the recorded message is audible, that the microphone meter reacts when you speak, and that the whole thing can also be skipped.
+4. Step through `/tutorial` to the call desk, and confirm **Skip** goes straight there too.
+5. Click **Next Contact**, confirm the contact card shows name, donations, and member status, and confirm the phone number never appears anywhere in the page.
+6. Confirm the collapsible call script matches what that campaign has saved in `/admin`.
+7. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari.
+8. Test busy, rejected, unanswered, and normal hang-up outcomes, and confirm each lands on the required feedback form before **Next Contact** is available again.
+9. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
+10. Reload or close the tab while reviewing a contact, on a call, or awaiting feedback, and confirm the browser warning appears (the contact is already permanently claimed at that point, with no reclaim path).
+11. Run a controlled 30-session test and confirm a thirty-first request receives the capacity message.
+12. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state, and that `contact_interactions` recorded the submitted outcome, notes, and support level — all stamped with the right `campaign_id`.
+13. Confirm no Twilio recording was created.
+14. Confirm a submitted outcome and support-level change both appear on the contact in Qomon (check `qomon_sync_log` for the attempt if not).
 
 Real carrier calls and 30-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
 
@@ -321,6 +335,16 @@ limit 100;
 select * from public.qomon_sync_log where success = false order by attempted_at desc limit 50;
 ```
 
+### Take a local snapshot of the data
+
+With `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set in the environment:
+
+```bash
+npm run dump-db
+```
+
+This writes one JSON file per table into a fresh timestamped directory under `dumps/` (gitignored) — `contacts`, `call_audit`, `contact_interactions`, `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`. It is a read-only convenience for poking at real data locally, not a backup strategy: `admins` and `campaigns` are deliberately left out because they hold password hashes, and the dumped files still contain every contact's phone number, so treat them as sensitive and delete them when you're done.
+
 ### Emergency shutdown
 
 Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate the affected campaign's volunteer password from its settings page in `/admin` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
@@ -334,4 +358,4 @@ npm run typecheck
 npm run build
 ```
 
-The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.
+The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, password hashing, session tokens (including their campaign scoping), sign-in resolution against admin and campaign passwords, admin and campaign settings routes and forms, campaign access control and volunteer-password uniqueness, campaign-scoped contact claiming and interaction submission, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, the browser call controls, and the test-call and tutorial onboarding pages.
