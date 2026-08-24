@@ -461,7 +461,9 @@ describe("TestCall", () => {
     try {
       const start = Date.now();
       act(() => device.volume(0.3));
-      expect(screen.getByText("Keep talking until you see a checkmark here.")).toBeInTheDocument();
+      const hint = screen.getByText("Keep talking until you see a checkmark here.");
+      expect(hint).toBeInTheDocument();
+      expect(hint.className).not.toContain("mic-check-hint--confirmed");
 
       vi.setSystemTime(start + 1000);
       act(() => device.volume(0.3));
@@ -469,7 +471,9 @@ describe("TestCall", () => {
 
       vi.setSystemTime(start + 2100);
       act(() => device.volume(0.3));
-      expect(screen.getByText("✓ You're coming through great.")).toBeInTheDocument();
+      const confirmedHint = screen.getByText("✓ You're coming through great.");
+      expect(confirmedHint).toBeInTheDocument();
+      expect(confirmedHint.className).toContain("mic-check-hint--confirmed");
     } finally {
       vi.useRealTimers();
     }

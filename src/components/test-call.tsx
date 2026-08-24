@@ -412,7 +412,9 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
                       />
                     ))}
                   </div>
-                  <p className="mic-check-hint">{micCheckHint(litMicCheckSegments(inputVolume), micConfirmed)}</p>
+                  <p className={micConfirmed ? "mic-check-hint mic-check-hint--confirmed" : "mic-check-hint"}>
+                    {micCheckHint(litMicCheckSegments(inputVolume), micConfirmed)}
+                  </p>
                 </>
               ) : phase === "ended" && endReason === "timeout" ? (
                 <p className="test-call-step-prompt">

@@ -713,8 +713,17 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   text-align: center;
-  font-size: 0.85rem;
-  color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--night-radio);
+}
+
+/* This line is the volunteer's one real signal that the mic check actually
+   passed -- give it the same green-and-bold treatment as other confirmed
+   states in this flow (the progress stepper's done badge, "Heard the test
+   message"), not just the ordinary text color. */
+.mic-check-hint--confirmed {
+  color: var(--field-green);
 }
 
 .split-card {
