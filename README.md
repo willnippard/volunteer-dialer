@@ -57,9 +57,36 @@ Apply the migrations in `supabase/migrations/` in order, with the Supabase CLI o
 - `contact_interactions`, the required-feedback record for every call outcome (never purged)
 - `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync
 - Private `voicemail` storage
-- `admins`, one row per admin with their own hashed password
+- `admins`, one row per admin with their own hashed password, plus `is_super_admin` to mark the admins allowed to create campaigns
+- `campaigns`, one row per campaign with its own name, slug, hashed volunteer password, and call script
+- `campaign_owners`, the admins who can manage a given campaign's settings
+- `campaign_id` on `contacts`, `call_audit`, and `contact_interactions`, scoping every row to exactly one campaign, along with campaign-scoped replacements for `claim_next_contact` and `reserve_call_session`
 
 The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers by email, `call_audit.volunteer_name` and `contact_interactions.volunteer_name` are populated from the name entered at sign-in rather than an email address.
+
+### Cutover on a deployment that already has data
+
+A fresh install just applies every migration in order and starts at "Campaigns" below. A deployment that already holds real contacts and call history has to run the two campaigns migrations in a specific order, with the backfill in between, because the second one makes `campaign_id` mandatory:
+
+1. Apply `supabase/migrations/20260823000000_add_campaigns.sql`. **This immediately drops the old `claim_next_contact(text)` and `reserve_call_session(uuid, text, uuid, uuid, integer)` signatures and replaces them with campaign-scoped versions.** Until the matching application code is deployed, volunteers on the currently-live app can't take a next contact or place a call. Ship this migration and the new app code in the same maintenance window, or plan for a brief outage.
+2. Run the one-time backfill (see "Campaigns" below for what it does and which environment variables it needs):
+
+   ```bash
+   npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"
+   ```
+
+3. Confirm the backfill left nothing behind. Each of these must return `0`:
+
+   ```sql
+   select count(*) from contacts where campaign_id is null;
+   select count(*) from call_audit where campaign_id is null;
+   select count(*) from contact_interactions where campaign_id is null;
+   ```
+
+4. Only once all three return `0`, apply `supabase/migrations/20260823000100_require_campaign_id.sql`. It sets `campaign_id` to `not null` on all three tables and will fail outright if any row is still unassigned.
+5. Remove `DIALER_PASSWORD` from the environment once the cutover is verified. The running app no longer reads it — step 2 is the only thing that does, as the seed value for the first campaign's volunteer password.
+
+The session cookie format changed in this release, so the deploy signs everyone out: volunteers and admins all have to sign in again afterward. That's expected, not a fault.
 
 ### Campaigns
 
@@ -81,7 +108,7 @@ npm run import-contacts -- <campaign-slug> path/to/file.csv
 
 ### Add an admin
 
-Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. Once signed in, an admin sees a small "admin" link that leads to `/admin`, where they can change their own password.
+Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. There is no visible "admin" link anywhere in the app: an admin navigates to `/admin` directly, and `/dialer` also redirects any non-volunteer session there. `/admin` is where they change their own password and reach the campaigns they manage.
 
 To create (or reset) an admin locally, with `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set in the environment, run:
 
