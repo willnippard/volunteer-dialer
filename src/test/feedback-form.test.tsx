@@ -34,7 +34,6 @@ describe("FeedbackForm", () => {
     await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
     await user.selectOptions(screen.getByLabelText("Support level"), "Strong supporter");
     await user.type(screen.getByLabelText("Notes on call"), "Great chat");
-    await user.type(screen.getByLabelText("Notes for Data Team"), "Duplicate record");
     await user.click(screen.getByRole("button", { name: "Submit and continue" }));
 
     expect(onSubmit).toHaveBeenCalledWith({
@@ -43,7 +42,6 @@ describe("FeedbackForm", () => {
       supportLevel: "Strong supporter",
       updateNeeded: false,
       updateNeededNotes: "",
-      dataTeamNotes: "Duplicate record",
     });
   });
 

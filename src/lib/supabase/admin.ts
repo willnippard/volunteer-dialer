@@ -1,8 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
-import { getServerConfig } from "@/lib/config";
+import { getSupabaseAdminConfig } from "@/lib/config";
 
 export function createAdminSupabaseClient() {
-  const config = getServerConfig();
+  const config = getSupabaseAdminConfig();
   return createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });

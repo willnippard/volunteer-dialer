@@ -9,7 +9,6 @@ interface FeedbackFormProps {
     supportLevel: string;
     updateNeeded: boolean;
     updateNeededNotes: string;
-    dataTeamNotes: string;
   }) => Promise<void>;
   // Fields can be filled in while the call is still in progress, but
   // submission is blocked until the call has actually ended so we never
@@ -32,7 +31,6 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
   const [supportLevelOptions, setSupportLevelOptions] = useState<string[]>([]);
   const [updateNeeded, setUpdateNeeded] = useState(false);
   const [updateNeededNotes, setUpdateNeededNotes] = useState("");
-  const [dataTeamNotes, setDataTeamNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +61,7 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit({ outcome, notes, supportLevel, updateNeeded, updateNeededNotes, dataTeamNotes });
+      await onSubmit({ outcome, notes, supportLevel, updateNeeded, updateNeededNotes });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The feedback could not be submitted.");
       setSubmitting(false);
@@ -136,15 +134,6 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
           name="notes"
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
-        />
-      </div>
-      <div className="field-group">
-        <label htmlFor="data-team-notes">Notes for Data Team</label>
-        <textarea
-          id="data-team-notes"
-          name="data-team-notes"
-          value={dataTeamNotes}
-          onChange={(event) => setDataTeamNotes(event.target.value)}
         />
       </div>
       {error ? (
