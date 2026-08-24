@@ -25,7 +25,6 @@ export interface AdminActor {
 
 export type CampaignServiceErrorCode =
   | "INVALID_NAME"
-  | "SLUG_UNAVAILABLE"
   | "PASSWORD_TOO_SHORT"
   | "PASSWORD_NOT_UNIQUE"
   | "CAMPAIGN_NOT_FOUND"

@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Dialer } from "@/components/dialer";
 import { getSession } from "@/lib/auth/session";
-import { getCampaignOrThrow } from "@/lib/campaigns/service";
+import { CampaignServiceError, getCampaignOrThrow } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
 import { hasPublicSupabaseConfig } from "@/lib/config";
@@ -25,7 +26,30 @@ export default async function DialerPage() {
   if (!session) redirect("/");
   if (session.role !== "volunteer" || !session.campaignId) redirect("/admin");
 
-  const campaign = await getCampaignOrThrow(session.campaignId, new SupabaseCampaignRepository());
+  // The session outlives the campaign row, so a campaign deleted mid-session
+  // leaves a volunteer holding a cookie that points at nothing. Show them a
+  // panel explaining that rather than a raw Next.js error page.
+  let campaign;
+  try {
+    campaign = await getCampaignOrThrow(session.campaignId, new SupabaseCampaignRepository());
+  } catch (error) {
+    if (error instanceof CampaignServiceError) {
+      return (
+        <main className="centered-page">
+          <section className="notice-panel">
+            <p className="eyebrow">Call desk</p>
+            <h1>Not authorized.</h1>
+            <p>{error.message} Ask an organizer for the current campaign password, then sign in again.</p>
+            <p>
+              <Link href="/">Back to sign in</Link>
+            </p>
+          </section>
+        </main>
+      );
+    }
+    throw error;
+  }
+
   const voicemailAvailable = await hasCampaignVoicemail(session.campaignId);
 
   return <Dialer callScript={campaign.callScript} voicemailAvailable={voicemailAvailable} />;

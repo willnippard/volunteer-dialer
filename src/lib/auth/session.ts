@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { getAuthConfig } from "@/lib/config";
 
@@ -24,12 +24,6 @@ export class AuthorizationError extends Error {
     super("You are not authorized to use the call desk.");
     this.name = "AuthorizationError";
   }
-}
-
-export function timingSafeStringEqual(a: string, b: string): boolean {
-  const aHash = createHash("sha256").update(a).digest();
-  const bHash = createHash("sha256").update(b).digest();
-  return timingSafeEqual(aHash, bHash);
 }
 
 export function signSessionToken(

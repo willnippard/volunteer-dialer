@@ -6,7 +6,7 @@ import { CampaignPasswordForm } from "@/components/campaign-password-form";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
 import { CampaignVoicemailForm } from "@/components/campaign-voicemail-form";
 import { listAdmins, resolveAdminActor } from "@/lib/auth/admins";
-import { getSession } from "@/lib/auth/session";
+import { AuthorizationError, getSession } from "@/lib/auth/session";
 import { CampaignServiceError, getManagedCampaign, listCampaignOwners } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
@@ -15,6 +15,28 @@ import { getContactStats } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 
 export const dynamic = "force-dynamic";
+
+// Same shape used by src/lib/contacts/service.ts and src/lib/calls/service.ts.
+// The id here comes straight off the URL, so it has to be checked before it
+// reaches a `.eq("id", ...)` query -- Postgres rejects a non-UUID with a raw
+// "invalid input syntax for type uuid" error, which would surface as a 500
+// rather than the not-authorized panel below.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function notAuthorized(message: string) {
+  return (
+    <main className="centered-page">
+      <section className="notice-panel">
+        <p className="eyebrow">Admin</p>
+        <h1>Not authorized.</h1>
+        <p>{message}</p>
+        <p>
+          <Link href="/admin">Back to campaigns</Link>
+        </p>
+      </section>
+    </main>
+  );
+}
 
 export default async function CampaignSettingsPage({ params }: { params: Promise<{ id: string }> }) {
   if (!hasPublicSupabaseConfig()) {
@@ -34,27 +56,26 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
   if (session.role !== "admin") redirect("/admin");
 
   const { id } = await params;
-  const actor = await resolveAdminActor(session);
+
+  let actor;
+  try {
+    actor = await resolveAdminActor(session);
+  } catch (error) {
+    if (error instanceof AuthorizationError) return notAuthorized(error.message);
+    throw error;
+  }
+
+  // A non-UUID path segment can't match any campaign, so treat it exactly
+  // like one this admin can't reach rather than letting it hit the database.
+  if (!UUID_PATTERN.test(id)) return notAuthorized("That campaign could not be found.");
+
   const repository = new SupabaseCampaignRepository();
 
   let campaign;
   try {
     campaign = await getManagedCampaign(id, actor, repository);
   } catch (error) {
-    if (error instanceof CampaignServiceError) {
-      return (
-        <main className="centered-page">
-          <section className="notice-panel">
-            <p className="eyebrow">Admin</p>
-            <h1>Not authorized.</h1>
-            <p>{error.message}</p>
-            <p>
-              <Link href="/admin">Back to campaigns</Link>
-            </p>
-          </section>
-        </main>
-      );
-    }
+    if (error instanceof CampaignServiceError) return notAuthorized(error.message);
     throw error;
   }
 

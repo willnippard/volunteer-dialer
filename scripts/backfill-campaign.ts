@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
+import { promoteToSuperAdmin } from "../src/lib/auth/admins";
 import { hashPassword } from "../src/lib/auth/password";
 import { CALL_SCRIPT } from "../src/lib/call-script";
+import { slugify } from "../src/lib/campaigns/domain";
 
 async function main() {
   const [campaignName, adminName] = process.argv.slice(2);
@@ -41,21 +43,18 @@ async function main() {
     process.exit(1);
   }
 
-  const { error: promoteError } = await admin
-    .from("admins")
-    .update({ is_super_admin: true })
-    .eq("id", adminRow.id);
-  if (promoteError) {
-    console.error(`Failed to promote "${adminRow.name}" to super-admin: ${promoteError.message}`);
+  try {
+    await promoteToSuperAdmin(adminRow.id);
+  } catch (error) {
+    console.error(
+      `Failed to promote "${adminRow.name}" to super-admin: ${error instanceof Error ? error.message : error}`,
+    );
     process.exit(1);
   }
 
-  const slugBase =
-    campaignName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "campaign";
+  // slugify() returns "" for a name with no alphanumerics at all, which the
+  // campaigns table won't accept, so keep a fallback.
+  const slugBase = slugify(campaignName) || "campaign";
 
   const { data: campaign, error: campaignError } = await admin
     .from("campaigns")

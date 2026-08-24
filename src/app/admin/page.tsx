@@ -3,7 +3,7 @@ import { AdminPasswordForm } from "@/components/admin-password-form";
 import { CreateCampaignForm } from "@/components/create-campaign-form";
 import { PasswordForm } from "@/components/password-form";
 import { listAdmins, resolveAdminActor } from "@/lib/auth/admins";
-import { getSession } from "@/lib/auth/session";
+import { AuthorizationError, getSession } from "@/lib/auth/session";
 import { listAccessibleCampaigns } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
@@ -52,7 +52,30 @@ export default async function AdminPage() {
     );
   }
 
-  const actor = await resolveAdminActor(session);
+  // resolveAdminActor throws if the session's name no longer resolves to an
+  // admin row (e.g. the admin was deleted mid-session). Render the same panel
+  // as the non-admin branch above rather than a raw Next.js error page.
+  let actor;
+  try {
+    actor = await resolveAdminActor(session);
+  } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return (
+        <main className="centered-page">
+          <section className="notice-panel">
+            <p className="eyebrow">Admin</p>
+            <h1>Not authorized.</h1>
+            <p>{error.message}</p>
+            <p>
+              <Link href="/">Back to the call desk</Link>
+            </p>
+          </section>
+        </main>
+      );
+    }
+    throw error;
+  }
+
   const [campaigns, allAdmins] = await Promise.all([
     listAccessibleCampaigns(actor, new SupabaseCampaignRepository()),
     actor.isSuperAdmin ? listAdmins() : Promise.resolve([]),
