@@ -57,3 +57,23 @@ export function hangupTwiml(): string {
   response.hangup();
   return response.toString();
 }
+
+// The volunteer's own Skip/Next hangs each of these up client-side once
+// they're done with that step -- Twilio must never end the call out from
+// under them on a fixed timer. An hour is just a safety ceiling in case the
+// browser tab is abandoned outright.
+const TEST_CALL_HOLD_SECONDS = 3600;
+
+export function testCallSpeakerTwiml(): string {
+  const response = new VoiceResponse();
+  response.say("Can you hear me? This is what a call sounds like.");
+  response.pause({ length: TEST_CALL_HOLD_SECONDS });
+  return response.toString();
+}
+
+export function testCallMicTwiml(): string {
+  const response = new VoiceResponse();
+  response.say("Now say something out loud so we can check your microphone.");
+  response.pause({ length: TEST_CALL_HOLD_SECONDS });
+  return response.toString();
+}

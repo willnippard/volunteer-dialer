@@ -1,0 +1,414 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { CallStatusRail } from "@/components/call-status";
+import {
+  createVoiceDeviceAdapter,
+  type VoiceDeviceAdapter,
+} from "@/lib/twilio/browser-device";
+import { TEST_CALL_MIC_SESSION_ID, TEST_CALL_SPEAKER_SESSION_ID } from "@/lib/twilio/test-call";
+
+// "speaker" confirms they can hear the test message; "mic" confirms they
+// can be heard. Kept as two distinct steps rather than testing both at
+// once, which made it unclear which half (if either) was actually working.
+type TestCallPhase = "idle" | "connecting" | "speaker" | "mic" | "ended";
+
+// Chunked like a classic VU meter: the first 5 segments mark the normal
+// talking range, the next 2 mean "getting loud", and the last is clipping.
+const MIC_CHECK_SEGMENTS = 8;
+const MIC_CHECK_LOUD_SEGMENT = 5;
+const MIC_CHECK_HOT_SEGMENT = 7;
+
+// The "you sound great" hint only fires once the volunteer has held a
+// decent average level for a couple of seconds -- reacting to a single
+// loud syllable felt flashy and premature. Once confirmed, it stays
+// confirmed for the rest of the call rather than flickering during
+// normal pauses.
+const MIC_CHECK_CONFIRM_SEGMENTS = 2;
+const MIC_CHECK_CONFIRM_WINDOW_MS = 2000;
+
+// Once confirmed, the call finishes on its own -- no button to click. This
+// delay just gives the volunteer a moment to actually see the confirmation
+// before the call wraps up underneath it.
+const MIC_CHECK_AUTO_FINISH_DELAY_MS = 1500;
+
+// The displayed level is smoothed like a VU meter rather than showing the
+// raw instantaneous sample, which flickered to zero in every gap between
+// words. Rising quickly (short attack) still lets a loud moment register
+// almost immediately; falling slowly (longer release) means a brief pause
+// doesn't crash the bar -- it reflects the recent average, not the instant.
+const MIC_CHECK_ATTACK_SECONDS = 0.08;
+const MIC_CHECK_RELEASE_SECONDS = 0.5;
+
+// Neither the speaker-test nor the mic-check call should be left open
+// indefinitely if the volunteer wanders off or gets stuck -- each call
+// auto-ends a minute after it connects.
+const TEST_CALL_TIMEOUT_MS = 60_000;
+
+function litMicCheckSegments(inputVolume: number): number {
+  return Math.max(0, Math.min(MIC_CHECK_SEGMENTS, Math.round(inputVolume * MIC_CHECK_SEGMENTS)));
+}
+
+function micCheckZone(segmentIndex: number): "good" | "loud" | "hot" {
+  if (segmentIndex >= MIC_CHECK_HOT_SEGMENT) return "hot";
+  if (segmentIndex >= MIC_CHECK_LOUD_SEGMENT) return "loud";
+  return "good";
+}
+
+function micCheckHint(litSegments: number, confirmed: boolean): string {
+  if (litSegments >= MIC_CHECK_SEGMENTS) return "Too loud — pull back a little.";
+  if (confirmed) return "You're coming through great.";
+  if (litSegments === 0) return "Can't see bars? Try talking louder.";
+  return "Keep talking…";
+}
+
+async function readToken(response: Response) {
+  return (await response.json().catch(() => ({}))) as { token?: string; error?: string };
+}
+
+// Reported to the parent so it can show this as the page's own headline
+// instead of duplicating it inside the widget -- one clear title at a
+// time telling the volunteer exactly where they are, not two.
+function currentStepTitle(phase: TestCallPhase, endReason: "success" | "timeout"): string | null {
+  if (phase === "speaker") return "Step 1 of 2 — Speakers";
+  if (phase === "mic") return "Step 2 of 2 — Mic check";
+  if (phase === "ended") return endReason === "timeout" ? "Call auto-ended at 1 minute" : "✓ Test complete";
+  return null;
+}
+
+interface TestCallProps {
+  device?: VoiceDeviceAdapter;
+  // Lets a parent (e.g. the landing page) react to whether the widget is
+  // mid-flow, so it can free up space by hiding unrelated actions.
+  onActiveChange?: (active: boolean) => void;
+  // Lets a parent show the current step as its own page headline. Fires
+  // null while idle/connecting, when the parent should show its own
+  // default title instead.
+  onTitleChange?: (title: string | null) => void;
+}
+
+export function TestCall({ device, onActiveChange, onTitleChange }: TestCallProps) {
+  const [voiceDevice] = useState<VoiceDeviceAdapter>(() => device || createVoiceDeviceAdapter());
+  const [phase, setPhase] = useState<TestCallPhase>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [inputVolume, setInputVolume] = useState(0);
+  const [micConfirmed, setMicConfirmed] = useState(false);
+  const [endReason, setEndReason] = useState<"success" | "timeout">("success");
+  const startedAtRef = useRef<number | null>(null);
+  const micConfirmedRef = useRef(false);
+  const smoothedVolumeRef = useRef(0);
+  const lastVolumeSampleAtRef = useRef<number | null>(null);
+  const aboveConfirmThresholdSinceRef = useRef<number | null>(null);
+  const confirmedAtRef = useRef<number | null>(null);
+  const autoFinishedRef = useRef(false);
+  const timedOutRef = useRef(false);
+  // Set right before disconnecting for a "didn't hear it" replay, so the
+  // disconnect handler knows to immediately reconnect instead of ending.
+  const retryingRef = useRef(false);
+  // Set right before hanging up the speaker-test call after confirming it
+  // was heard, so the disconnect handler starts the separate mic-check call
+  // instead of ending the whole flow there.
+  const advancingToMicRef = useRef(false);
+  // Set right before hanging up an in-progress call because the volunteer
+  // clicked "Make another test call" mid-flow, so the disconnect handler
+  // restarts from the speaker step instead of landing on "ended".
+  const restartingRef = useRef(false);
+
+  useEffect(() => () => voiceDevice.destroy(), [voiceDevice]);
+
+  useEffect(() => {
+    // "ended" still has its own "Ready to get calling?" below, so the
+    // landing page's separate copy of that link stays hidden for it too --
+    // only the untouched idle state needs the page's own version.
+    onActiveChange?.(phase !== "idle");
+  }, [phase, onActiveChange]);
+
+  useEffect(() => {
+    onTitleChange?.(currentStepTitle(phase, endReason));
+  }, [phase, endReason, onTitleChange]);
+
+  useEffect(() => {
+    if (phase !== "speaker" && phase !== "mic") return;
+    const tick = () => {
+      if (startedAtRef.current) {
+        setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+
+  function resetMicCheck() {
+    setInputVolume(0);
+    setMicConfirmed(false);
+    micConfirmedRef.current = false;
+    smoothedVolumeRef.current = 0;
+    lastVolumeSampleAtRef.current = null;
+    aboveConfirmThresholdSinceRef.current = null;
+    confirmedAtRef.current = null;
+    autoFinishedRef.current = false;
+    timedOutRef.current = false;
+  }
+
+  function handleVolume(rawVolume: number) {
+    const now = Date.now();
+    if (lastVolumeSampleAtRef.current === null) {
+      // Nothing to smooth from yet -- start exactly where the mic is.
+      smoothedVolumeRef.current = rawVolume;
+    } else {
+      const dtSeconds = Math.max(0, (now - lastVolumeSampleAtRef.current) / 1000);
+      const rising = rawVolume > smoothedVolumeRef.current;
+      const timeConstant = rising ? MIC_CHECK_ATTACK_SECONDS : MIC_CHECK_RELEASE_SECONDS;
+      const alpha = 1 - Math.exp(-dtSeconds / timeConstant);
+      smoothedVolumeRef.current += (rawVolume - smoothedVolumeRef.current) * alpha;
+    }
+    lastVolumeSampleAtRef.current = now;
+    setInputVolume(smoothedVolumeRef.current);
+
+    // Checked on the volume events themselves (same reasoning as the
+    // auto-finish below): a plain setTimeout would get throttled if the
+    // tab is backgrounded, but Twilio keeps delivering these regardless.
+    if (
+      !timedOutRef.current &&
+      startedAtRef.current !== null &&
+      now - startedAtRef.current >= TEST_CALL_TIMEOUT_MS
+    ) {
+      timedOutRef.current = true;
+      voiceDevice.disconnect();
+      return;
+    }
+
+    if (micConfirmedRef.current) {
+      // Driven off the volume events themselves rather than a setTimeout --
+      // background tabs get their JS timers throttled by the browser (can
+      // stall for minutes), but Twilio keeps delivering volume samples
+      // regardless of tab focus, so this keeps firing on real wall-clock
+      // time even while the tab is backgrounded.
+      if (
+        !autoFinishedRef.current &&
+        confirmedAtRef.current !== null &&
+        now - confirmedAtRef.current >= MIC_CHECK_AUTO_FINISH_DELAY_MS
+      ) {
+        autoFinishedRef.current = true;
+        voiceDevice.disconnect();
+      }
+      return;
+    }
+    const segments = litMicCheckSegments(smoothedVolumeRef.current);
+    if (segments < MIC_CHECK_CONFIRM_SEGMENTS) {
+      aboveConfirmThresholdSinceRef.current = null;
+      return;
+    }
+    if (aboveConfirmThresholdSinceRef.current === null) {
+      aboveConfirmThresholdSinceRef.current = now;
+    } else if (now - aboveConfirmThresholdSinceRef.current >= MIC_CHECK_CONFIRM_WINDOW_MS) {
+      micConfirmedRef.current = true;
+      confirmedAtRef.current = now;
+      setMicConfirmed(true);
+    }
+  }
+
+  async function connectTestCall(callSessionId: string, phaseOnAccept: "speaker" | "mic") {
+    setError(null);
+    setPhase("connecting");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+
+      const response = await fetch("/api/twilio/test-call-token", { method: "POST" });
+      const result = await readToken(response);
+      if (!response.ok || !result.token) {
+        throw new Error(result.error || "The test call could not start.");
+      }
+
+      await voiceDevice.connect({
+        token: result.token,
+        callSessionId,
+        handlers: {
+          onAccepted: () => {
+            startedAtRef.current = Date.now();
+            setPhase(phaseOnAccept);
+          },
+          onDisconnected: () => {
+            startedAtRef.current = null;
+            const wasTimedOut = timedOutRef.current;
+            resetMicCheck();
+            if (retryingRef.current) {
+              retryingRef.current = false;
+              setElapsedSeconds(0);
+              void connectTestCall(TEST_CALL_SPEAKER_SESSION_ID, "speaker");
+              return;
+            }
+            if (advancingToMicRef.current) {
+              advancingToMicRef.current = false;
+              setElapsedSeconds(0);
+              void connectTestCall(TEST_CALL_MIC_SESSION_ID, "mic");
+              return;
+            }
+            if (restartingRef.current) {
+              restartingRef.current = false;
+              setElapsedSeconds(0);
+              void connectTestCall(TEST_CALL_SPEAKER_SESSION_ID, "speaker");
+              return;
+            }
+            // Otherwise this really is the end -- leave the clock showing
+            // how long that last call ran instead of snapping to 00:00.
+            setEndReason(wasTimedOut ? "timeout" : "success");
+            setPhase("ended");
+          },
+          onError: (message) => setError(message || "The test call was interrupted."),
+          onReconnecting: () => setError("Connection interrupted. Reconnecting…"),
+          onReconnected: () => setError(null),
+          onTokenWillExpire: () => {},
+          onVolume: handleVolume,
+        },
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof DOMException && caught.name === "NotAllowedError"
+          ? "Microphone access is required to make a test call."
+          : caught instanceof Error
+            ? caught.message
+            : "The test call could not start.",
+      );
+      setPhase("idle");
+    }
+  }
+
+  function startTestCall() {
+    if (phase === "connecting" || phase === "speaker" || phase === "mic") return;
+    void connectTestCall(TEST_CALL_SPEAKER_SESSION_ID, "speaker");
+  }
+
+  function confirmHeardSpeaker() {
+    // Ends the speaker-test call outright rather than reusing it for the
+    // mic check -- listening and talking are opposite tasks, and doing both
+    // in the same call blurred which one was actually being tested.
+    advancingToMicRef.current = true;
+    voiceDevice.disconnect();
+  }
+
+  function retrySpeakerTest() {
+    retryingRef.current = true;
+    voiceDevice.disconnect();
+  }
+
+  function restartTestCall() {
+    // "Make another test call" is offered from the mic-check step onward,
+    // as an early exit for anyone who wants to bail before it finishes --
+    // hang up whatever's active first, then the disconnect handler restarts.
+    if (phase === "connecting" || phase === "speaker" || phase === "mic") {
+      restartingRef.current = true;
+      voiceDevice.disconnect();
+      return;
+    }
+    startTestCall();
+  }
+
+  return (
+    <div className="test-call">
+      {error ? (
+        <p className="call-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {phase === "idle" ? (
+        <button
+          className="button button--primary button--call button--soft"
+          type="button"
+          onClick={startTestCall}
+        >
+          Make a test call
+        </button>
+      ) : null}
+
+      {phase === "connecting" || phase === "speaker" || phase === "mic" || phase === "ended" ? (
+        <div className="test-call-active">
+          <div className="test-call-status-row">
+            <CallStatusRail
+              status={phase === "connecting" ? "connecting" : phase === "ended" ? "ended" : "active"}
+              elapsedSeconds={elapsedSeconds}
+              note=""
+            />
+            <div className="test-call-step">
+              {phase === "speaker" ? (
+                <p className="test-call-step-prompt">Did you hear the test message?</p>
+              ) : phase === "mic" ? (
+                <>
+                  <p className="test-call-step-done">✓ Heard the test message</p>
+                  <div
+                    className="mic-check-bars"
+                    role="meter"
+                    aria-label="Microphone input level"
+                    aria-valuemin={0}
+                    aria-valuemax={1}
+                    aria-valuenow={inputVolume}
+                  >
+                    {Array.from({ length: MIC_CHECK_SEGMENTS }, (_, index) => (
+                      <span
+                        key={index}
+                        aria-hidden="true"
+                        className={
+                          index < litMicCheckSegments(inputVolume)
+                            ? `mic-check-bar mic-check-bar--${micCheckZone(index)} mic-check-bar--lit`
+                            : "mic-check-bar"
+                        }
+                      />
+                    ))}
+                  </div>
+                  <p className="mic-check-hint">{micCheckHint(litMicCheckSegments(inputVolume), micConfirmed)}</p>
+                </>
+              ) : phase === "ended" && endReason === "timeout" ? (
+                <p className="test-call-step-prompt">
+                  Press &quot;Make another test call&quot; if you still need to test.
+                </p>
+              ) : phase === "ended" ? (
+                <p className="test-call-step-prompt">You&apos;re all set — your mic and speakers are working.</p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="step-nav">
+            <div className="step-nav-back">
+              {phase === "speaker" ? (
+                <button className="button button--outline button--call" type="button" onClick={retrySpeakerTest}>
+                  Didn&apos;t hear it — try again
+                </button>
+              ) : phase === "mic" || phase === "ended" ? (
+                <button className="button button--outline button--call" type="button" onClick={restartTestCall}>
+                  Make another test call
+                </button>
+              ) : null}
+            </div>
+            {phase === "speaker" ? (
+              <button className="step-nav-skip" type="button" onClick={confirmHeardSpeaker}>
+                Skip
+              </button>
+            ) : (
+              <span className="step-nav-skip" aria-hidden="true" />
+            )}
+            <div className="step-nav-forward">
+              {phase === "speaker" ? (
+                <button
+                  className="button button--primary button--call"
+                  type="button"
+                  onClick={confirmHeardSpeaker}
+                >
+                  Yes, I heard it
+                </button>
+              ) : phase === "mic" || (phase === "ended" && endReason === "success") ? (
+                <Link className="button button--primary button--call button--hero" href="/tutorial">
+                  Ready to get calling?
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

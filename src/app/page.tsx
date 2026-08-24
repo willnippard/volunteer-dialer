@@ -1,4 +1,4 @@
-import { Dialer } from "@/components/dialer";
+import { redirect } from "next/navigation";
 import { PasswordForm } from "@/components/password-form";
 import { getSession } from "@/lib/auth/session";
 import { hasPublicSupabaseConfig } from "@/lib/config";
@@ -19,16 +19,16 @@ export default async function HomePage() {
   }
 
   const session = await getSession();
-  if (session) return <Dialer />;
+  if (session) redirect("/test-call");
 
   return (
-    <main className="sign-in-page">
-      <section className="sign-in-intro">
+    <main className="split-page">
+      <section className="split-intro">
         <p className="eyebrow">Campaign call desk</p>
         <h1>One clear line to the next conversation.</h1>
-        <p>Enter the shared call desk password to continue.</p>
+        <p className="split-note">Enter the shared call desk password to continue.</p>
       </section>
-      <section className="sign-in-card">
+      <section className="split-card">
         <p className="eyebrow">Volunteer access</p>
         <h2>Sign in</h2>
         <PasswordForm />

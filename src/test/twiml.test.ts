@@ -3,6 +3,8 @@ import {
   browserConferenceTwiml,
   recipientConferenceTwiml,
   ringbackTwiml,
+  testCallMicTwiml,
+  testCallSpeakerTwiml,
   voicemailTwiml,
 } from "@/lib/twilio/twiml";
 
@@ -55,6 +57,29 @@ describe("Twilio voice instructions", () => {
     );
     expect(document.querySelector("Redirect")?.getAttribute("method")).toBe("POST");
     expect(document.querySelector("Redirect")?.textContent).toContain("voicemail-complete");
+    expect(document.querySelector("Record")).toBeNull();
+  });
+
+  it("says a speaker-test message then holds the line open for the volunteer to confirm or retry", () => {
+    const document = xmlDocument(testCallSpeakerTwiml());
+
+    expect(document.querySelector("Say")?.textContent).toMatch(/hear/i);
+    expect(document.querySelector("Say")?.textContent).not.toMatch(/microphone/i);
+    // Long enough that the volunteer's own Skip/Next hangs up the call --
+    // Twilio must never end it out from under them mid-flow.
+    expect(Number(document.querySelector("Pause")?.getAttribute("length"))).toBeGreaterThanOrEqual(3600);
+    expect(document.querySelector("Hangup")).toBeNull();
+    expect(document.querySelector("Dial")).toBeNull();
+    expect(document.querySelector("Record")).toBeNull();
+  });
+
+  it("prompts for the mic check then holds the line open until the volunteer's own Skip/finish hangs up", () => {
+    const document = xmlDocument(testCallMicTwiml());
+
+    expect(document.querySelector("Say")?.textContent).toMatch(/microphone/i);
+    expect(Number(document.querySelector("Pause")?.getAttribute("length"))).toBeGreaterThanOrEqual(3600);
+    expect(document.querySelector("Hangup")).toBeNull();
+    expect(document.querySelector("Dial")).toBeNull();
     expect(document.querySelector("Record")).toBeNull();
   });
 });

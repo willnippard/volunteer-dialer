@@ -22,12 +22,16 @@ function clock(seconds: number) {
   return `${minutes}:${remainder}`;
 }
 
+const DEFAULT_NOTE = "One call at a time. Listen for the voicemail beep before handing it off.";
+
 export function CallStatusRail({
   status,
   elapsedSeconds,
+  note = DEFAULT_NOTE,
 }: {
   status: CallStatus | "idle" | "ended";
   elapsedSeconds: number;
+  note?: string;
 }) {
   const moving = ["connecting", "ringing", "active", "voicemail_requested"].includes(status);
   const ringing = status === "ringing";
@@ -54,7 +58,7 @@ export function CallStatusRail({
           {labels[status]}
         </p>
       </div>
-      <p className="signal-note">One call at a time. Listen for the voicemail beep before handing it off.</p>
+      {note ? <p className="signal-note">{note}</p> : null}
       <time className="call-timer" dateTime={`PT${elapsedSeconds}S`}>
         {clock(elapsedSeconds)}
       </time>

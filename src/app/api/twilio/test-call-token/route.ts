@@ -1,0 +1,15 @@
+import { requireSession } from "@/lib/auth/session";
+import { safeErrorResponse } from "@/lib/http-error";
+import { createVoiceToken } from "@/lib/twilio/token";
+
+export async function POST() {
+  try {
+    const user = await requireSession();
+    return Response.json(
+      { token: createVoiceToken(user.id) },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    return safeErrorResponse(error);
+  }
+}

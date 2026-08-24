@@ -1,7 +1,13 @@
 import { SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { getServerConfig } from "@/lib/config";
+import { TEST_CALL_MIC_SESSION_ID, TEST_CALL_SPEAKER_SESSION_ID } from "@/lib/twilio/test-call";
 import { voiceIdentity } from "@/lib/twilio/token";
-import { browserConferenceTwiml, hangupTwiml } from "@/lib/twilio/twiml";
+import {
+  browserConferenceTwiml,
+  hangupTwiml,
+  testCallMicTwiml,
+  testCallSpeakerTwiml,
+} from "@/lib/twilio/twiml";
 import { parseAndValidateTwilioForm } from "@/lib/twilio/validate-webhook";
 
 function xmlResponse(xml: string, status = 200) {
@@ -13,6 +19,17 @@ export async function POST(request: Request) {
     const config = getServerConfig();
     const form = await parseAndValidateTwilioForm(request, config.twilioAuthToken, config.appBaseUrl);
     const id = form.get("CallSessionId") || "";
+
+    // The test-call flow never creates a call_audit row -- it exists purely
+    // to let a volunteer confirm their mic/speakers/Twilio connectivity, so
+    // it short-circuits before any of the real session lookups below.
+    if (id === TEST_CALL_SPEAKER_SESSION_ID) {
+      return xmlResponse(testCallSpeakerTwiml());
+    }
+    if (id === TEST_CALL_MIC_SESSION_ID) {
+      return xmlResponse(testCallMicTwiml());
+    }
+
     const from = form.get("From") || "";
     const callSid = form.get("CallSid") || "";
     const repository = new SupabaseCallRepository();

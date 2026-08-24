@@ -9,6 +9,7 @@ export interface BrowserCallHandlers {
   onReconnecting: () => void;
   onReconnected: () => void;
   onTokenWillExpire: () => void;
+  onVolume?: (inputVolume: number) => void;
 }
 
 export interface VoiceDeviceConnectInput {
@@ -57,6 +58,9 @@ export class TwilioVoiceDeviceAdapter implements VoiceDeviceAdapter {
     call.on("error", (error) => input.handlers.onError(error.message));
     call.on("reconnecting", input.handlers.onReconnecting);
     call.on("reconnected", input.handlers.onReconnected);
+    if (input.handlers.onVolume) {
+      call.on("volume", (inputVolume) => input.handlers.onVolume?.(inputVolume));
+    }
   }
 
   disconnect() {
