@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { loadScriptEnv } from "./lib/script-env";
 
 // admins is deliberately excluded -- it holds password hashes, which have no
 // business sitting in a local dump file.
@@ -16,18 +17,15 @@ const TABLES = [
 const PAGE_SIZE = 1000;
 
 async function main() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceRoleKey) {
-    console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in the environment.");
-    process.exit(1);
-  }
+  const { supabaseUrl, serviceRoleKey, projectRef } = loadScriptEnv();
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const outDir = join("dumps", new Date().toISOString().replace(/[:.]/g, "-"));
+  // Two projects' dumps sitting in indistinguishable timestamp directories is
+  // the same confusion the env guard exists to prevent, so name the ref.
+  const outDir = join("dumps", `${projectRef}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
   mkdirSync(outDir, { recursive: true });
 
   for (const table of TABLES) {

@@ -34,6 +34,24 @@ npm run dev
 
 Microphone access requires `localhost` or HTTPS. Fill in `.env.local` before testing authentication or calls.
 
+### Which database the scripts write to
+
+Every script in `scripts/` connects with the service-role key, so the target is chosen by a flag rather than by whatever is exported in your shell:
+
+```bash
+npm run create-admin -- "Full Name" "their-password"           # .env.local
+npm run create-admin -- --prod "Full Name" "their-password"    # .env.production
+```
+
+No flag means `.env.local`. `--prod` is the only way to reach production, and it can sit anywhere in the argument list. Each script prints its target before touching anything:
+
+```
+-> dev — .env.local, Supabase project abcdefgh
+!! PRODUCTION — .env.production, Supabase project ijklmnop
+```
+
+The values in the chosen file **override** anything already in the environment. That is deliberate: `node --env-file` leaves an inherited variable alone, so a `NEXT_PUBLIC_SUPABASE_URL` exported by your shell profile silently wins and the script writes to a database you never named. Exported credentials are ignored entirely — the file is the only source.
+
 ## 2. Auth and Supabase setup
 
 ### Set the session secret
@@ -98,7 +116,7 @@ Bootstrapping the very first super-admin needs a one-time script, since `/admin`
 npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"
 ```
 
-With `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DIALER_PASSWORD` set in the environment, this promotes the named admin to super-admin and owner, creates the campaign with `DIALER_PASSWORD` as its seed volunteer password, copies whatever voicemail already exists at `SUPABASE_VOICEMAIL_BUCKET`/`SUPABASE_VOICEMAIL_OBJECT` into the new campaign, and reassigns every existing `contacts`, `call_audit`, and `contact_interactions` row to it. Run it once; there's no need for `DIALER_PASSWORD` afterward.
+Reading `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DIALER_PASSWORD` from the target env file (add `--prod` for production), this promotes the named admin to super-admin and owner, creates the campaign with `DIALER_PASSWORD` as its seed volunteer password, copies whatever voicemail already exists at `SUPABASE_VOICEMAIL_BUCKET`/`SUPABASE_VOICEMAIL_OBJECT` into the new campaign, and reassigns every existing `contacts`, `call_audit`, and `contact_interactions` row to it. Run it once; there's no need for `DIALER_PASSWORD` afterward.
 
 Every campaign after that is created directly from `/admin` — no script involved. Each campaign's voicemail is uploaded from its own settings page at `/admin/campaigns/[id]`, not through Supabase Storage directly (see "Upload the voicemail" below). Each campaign's contact list is imported with its slug:
 
@@ -110,17 +128,19 @@ npm run import-contacts -- <campaign-slug> path/to/file.csv
 
 Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. An admin session gets an "Admin panel" link in the global nav (`src/components/global-nav.tsx`) on every page, and `/dialer` also redirects any non-volunteer session to `/admin`. `/admin` is where they change their own password and reach the campaigns they manage.
 
-To create (or reset) an admin locally, with `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set in the environment, run:
+To create (or reset) an admin locally, run:
 
 ```bash
 npm run create-admin -- "Full Name" "their-password"
 ```
 
+That writes to the `.env.local` database; add `--prod` to create an admin in production instead (see "Which database the scripts write to" above).
+
 Because the volunteer name field doubles as the admin lookup key, once a name is registered as an admin, a volunteer typing that same name (in any casing) is checked against the admin's password rather than any campaign's.
 
 ### Seed contacts
 
-Contacts are seeded from a CSV export, not synced live from Qomon (a future spec can add live sync). With `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set in the environment, run:
+Contacts are seeded from a CSV export, not synced live from Qomon (a future spec can add live sync). Run:
 
 ```bash
 npm run import-contacts -- <campaign-slug> path/to/file.csv

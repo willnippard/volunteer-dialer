@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { normalizeCanadianNumber } from "../src/lib/phone";
+import { loadScriptEnv, scriptArgs } from "./lib/script-env";
 
 interface ImportRow {
   qomon_id: string;
@@ -94,18 +95,13 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 async function main() {
-  const [campaignSlug, filePath] = process.argv.slice(2);
+  const [campaignSlug, filePath] = scriptArgs();
   if (!campaignSlug || !filePath) {
-    console.error("Usage: npm run import-contacts -- <campaign-slug> path/to/file.csv");
+    console.error("Usage: npm run import-contacts -- [--prod] <campaign-slug> path/to/file.csv");
     process.exit(1);
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceRoleKey) {
-    console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in the environment.");
-    process.exit(1);
-  }
+  const { supabaseUrl, serviceRoleKey } = loadScriptEnv();
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },

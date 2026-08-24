@@ -3,24 +3,23 @@ import { promoteToSuperAdmin } from "../src/lib/auth/admins";
 import { hashPassword } from "../src/lib/auth/password";
 import { CALL_SCRIPT } from "../src/lib/call-script";
 import { slugify } from "../src/lib/campaigns/domain";
+import { loadScriptEnv, scriptArgs } from "./lib/script-env";
 
 async function main() {
-  const [campaignName, adminName] = process.argv.slice(2);
+  const [campaignName, adminName] = scriptArgs();
   if (!campaignName || !adminName) {
-    console.error('Usage: npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"');
+    console.error(
+      'Usage: npm run backfill-campaign -- [--prod] "Campaign Name" "Existing Admin Name"',
+    );
     process.exit(1);
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const { supabaseUrl, serviceRoleKey, envFile } = loadScriptEnv();
+
   const dialerPassword = process.env.DIALER_PASSWORD;
-  if (!supabaseUrl || !serviceRoleKey) {
-    console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in the environment.");
-    process.exit(1);
-  }
   if (!dialerPassword) {
     console.error(
-      "Missing DIALER_PASSWORD in the environment — it becomes the new campaign's volunteer password.",
+      `Missing DIALER_PASSWORD in ${envFile} — it becomes the new campaign's volunteer password.`,
     );
     process.exit(1);
   }
