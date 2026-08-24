@@ -760,6 +760,92 @@ textarea:focus-visible {
   margin-top: 4px;
 }
 
+.admin-shell {
+  min-height: 100vh;
+  padding: clamp(20px, 4vw, 56px);
+}
+
+.admin-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: min(1180px, 100%);
+  margin: 0 auto 28px;
+  padding: 0 4px;
+  gap: 16px;
+}
+
+.admin-title {
+  margin: 8px 0 0;
+  font-size: clamp(1.7rem, 3vw, 2.7rem);
+  font-weight: 680;
+  letter-spacing: -0.04em;
+}
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 24px;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+}
+
+.admin-grid--sections {
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.admin-card {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  padding: clamp(24px, 4vw, 36px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 91%);
+  box-shadow: var(--shadow);
+}
+
+.admin-card h2 {
+  margin: 4px 0 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.admin-campaign-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-campaign-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--night-radio);
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.admin-campaign-list a:hover {
+  border-color: var(--field-green);
+  background: rgb(22 112 90 / 6%);
+}
+
+.admin-campaign-list a span {
+  color: var(--muted);
+}
+
 .checkbox-row {
   display: flex;
   align-items: center;
@@ -1243,10 +1329,16 @@ textarea:focus-visible {
     padding: 36px 24px;
   }
 
-  .desk-header {
+  .desk-header,
+  .admin-header {
     align-items: flex-start;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .admin-grid,
+  .admin-grid--sections {
+    grid-template-columns: 1fr;
   }
 
   .user-cluster {

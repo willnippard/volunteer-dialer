@@ -82,31 +82,46 @@ export default async function AdminPage() {
   ]);
 
   return (
-    <main className="centered-page">
-      <section className="notice-panel">
-        <p className="eyebrow">Admin</p>
-        <h1>Change password</h1>
-        <AdminPasswordForm />
+    <main className="admin-shell">
+      <div className="admin-header">
+        <div>
+          <p className="eyebrow">Admin</p>
+          <h1 className="admin-title">Campaigns</h1>
+        </div>
+        <Link href="/">Back to the call desk</Link>
+      </div>
 
-        <p className="eyebrow">Campaigns</p>
-        {campaigns.length > 0 ? (
-          <ul className="campaign-list">
-            {campaigns.map((campaign) => (
-              <li key={campaign.id}>
-                <Link href={`/admin/campaigns/${campaign.id}`}>{campaign.name}</Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>You don&rsquo;t manage any campaigns yet.</p>
-        )}
+      <div className="admin-grid">
+        <section className="admin-card">
+          <h2>Your campaigns</h2>
+          {campaigns.length > 0 ? (
+            <ul className="admin-campaign-list">
+              {campaigns.map((campaign) => (
+                <li key={campaign.id}>
+                  <Link href={`/admin/campaigns/${campaign.id}`}>
+                    {campaign.name}
+                    <span aria-hidden="true">&rarr;</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>You don&rsquo;t manage any campaigns yet.</p>
+          )}
 
-        {actor.isSuperAdmin ? <CreateCampaignForm admins={allAdmins} /> : null}
+          {actor.isSuperAdmin ? (
+            <>
+              <p className="eyebrow">Create a campaign</p>
+              <CreateCampaignForm admins={allAdmins} />
+            </>
+          ) : null}
+        </section>
 
-        <p>
-          <Link href="/">Back to the call desk</Link>
-        </p>
-      </section>
+        <section className="admin-card">
+          <h2>Your account</h2>
+          <AdminPasswordForm />
+        </section>
+      </div>
     </main>
   );
 }

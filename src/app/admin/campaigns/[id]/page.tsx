@@ -87,40 +87,54 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
   ]);
 
   return (
-    <main className="centered-page">
-      <section className="notice-panel">
-        <p className="eyebrow">Campaign</p>
-        <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
+    <main className="admin-shell">
+      <div className="admin-header">
+        <div>
+          <p className="eyebrow">Campaign</p>
+          <h1 className="admin-title">{campaign.name}</h1>
+        </div>
+        <Link href="/admin">Back to campaigns</Link>
+      </div>
 
-        <p className="eyebrow">Volunteer password</p>
-        <CampaignPasswordForm campaignId={campaign.id} />
+      <div className="admin-grid admin-grid--sections">
+        <section className="admin-card">
+          <h2>Details</h2>
+          <p className="eyebrow">Name</p>
+          <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
+          <p className="eyebrow">Volunteer password</p>
+          <CampaignPasswordForm campaignId={campaign.id} />
+        </section>
 
-        <p className="eyebrow">Call script</p>
-        <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
+        <section className="admin-card">
+          <h2>Call script</h2>
+          <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
+        </section>
 
-        <p className="eyebrow">Voicemail</p>
-        <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
+        <section className="admin-card">
+          <h2>Voicemail</h2>
+          <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
+        </section>
 
-        <p className="eyebrow">Contact list</p>
-        <p>
-          {stats.contacted} of {stats.total} contacted ({stats.total - stats.contacted} remaining). Import
-          more with <code>npm run import-contacts -- {campaign.slug} file.csv</code>.
-        </p>
+        <section className="admin-card">
+          <h2>Contacts</h2>
+          <p>
+            {stats.contacted} of {stats.total} contacted ({stats.total - stats.contacted} remaining). Import
+            more with <code>npm run import-contacts -- {campaign.slug} file.csv</code>.
+          </p>
+        </section>
 
-        <p className="eyebrow">Owners</p>
-        <ul className="campaign-list">
-          {owners.map((owner) => (
-            <li key={owner.adminId}>{owner.name}</li>
-          ))}
-        </ul>
-        {actor.isSuperAdmin ? (
-          <CampaignOwnersForm campaignId={campaign.id} owners={owners} admins={allAdmins} />
-        ) : null}
-
-        <p>
-          <Link href="/admin">Back to campaigns</Link>
-        </p>
-      </section>
+        <section className="admin-card">
+          <h2>Owners</h2>
+          <ul className="campaign-list">
+            {owners.map((owner) => (
+              <li key={owner.adminId}>{owner.name}</li>
+            ))}
+          </ul>
+          {actor.isSuperAdmin ? (
+            <CampaignOwnersForm campaignId={campaign.id} owners={owners} admins={allAdmins} />
+          ) : null}
+        </section>
+      </div>
     </main>
   );
 }
