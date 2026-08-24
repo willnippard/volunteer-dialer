@@ -68,7 +68,16 @@ The sign-in form itself also collects the volunteer's name. It is not a credenti
 
 ### Apply the database migrations
 
-Apply the migrations in `supabase/migrations/` in order, with the Supabase CLI or by pasting each into the project's SQL editor. Together they create:
+```bash
+npm run migrate                # .env.local
+npm run migrate -- --prod      # .env.production
+```
+
+This runs every not-yet-applied file in `supabase/migrations/` in order, over a direct Postgres connection (`SUPABASE_DB_URL` in the target env file — see "Which database the scripts write to" above; the service-role key can't execute arbitrary SQL). It tracks what it's applied in a `schema_migrations` table it creates on first use, and stops immediately if a migration fails rather than continuing past it. Add `--dry-run` to list pending migrations without applying them.
+
+The first time it runs against a database that already has tables from before this script existed (true for every environment as of the campaigns cutover), it records the current files as an already-applied baseline instead of re-running them — it detects this by checking whether `call_audit` already exists. A genuinely empty database instead runs every migration from scratch.
+
+Falling back to the Supabase CLI or pasting SQL into the project's SQL editor still works for a one-off or emergency change; `npm run migrate` just won't know about anything applied that way until its tracking table is created against that database. Together, the migrations create:
 
 - `call_audit`, atomic call reservation and callback-update functions, and a daily 90-day audit cleanup job
 - `contacts` and the atomic `claim_next_contact` function backing **Next Contact**
