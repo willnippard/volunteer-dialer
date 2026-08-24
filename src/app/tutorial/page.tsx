@@ -19,6 +19,7 @@ export default async function TutorialPage() {
 
   const session = await getSession();
   if (!session) redirect("/");
+  if (session.role === "admin") redirect("/admin");
 
   redirect("/tutorial/1");
 }

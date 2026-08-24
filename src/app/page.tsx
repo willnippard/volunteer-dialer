@@ -19,7 +19,7 @@ export default async function HomePage() {
   }
 
   const session = await getSession();
-  if (session) redirect("/welcome");
+  if (session) redirect(session.role === "admin" ? "/admin" : "/welcome");
 
   return (
     <main className="split-page">

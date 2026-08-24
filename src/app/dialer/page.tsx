@@ -41,7 +41,7 @@ export default async function DialerPage() {
             <h1>Not authorized.</h1>
             <p>{error.message} Ask an organizer for the current campaign password, then sign in again.</p>
             <p>
-              <Link href="/">Back to sign in</Link>
+              <Link className="back-link" href="/">Back to sign in</Link>
             </p>
           </section>
         </main>

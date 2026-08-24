@@ -20,6 +20,7 @@ export default async function WelcomePage() {
 
   const session = await getSession();
   if (!session) redirect("/");
+  if (session.role === "admin") redirect("/admin");
 
   return <Welcome />;
 }

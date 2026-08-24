@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AdminNameForm } from "@/components/admin-name-form";
 import { AdminPasswordForm } from "@/components/admin-password-form";
 import { CreateCampaignForm } from "@/components/create-campaign-form";
 import { PasswordForm } from "@/components/password-form";
@@ -10,7 +11,13 @@ import { hasPublicSupabaseConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPage() {
+type TabKey = "account" | "campaigns" | "create";
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   if (!hasPublicSupabaseConfig()) {
     return (
       <main className="centered-page">
@@ -45,7 +52,7 @@ export default async function AdminPage() {
           <h1>Not authorized.</h1>
           <p>This account isn&rsquo;t an admin.</p>
           <p>
-            <Link href="/">Back to the call desk</Link>
+            <Link className="back-link" href="/">Back to the call desk</Link>
           </p>
         </section>
       </main>
@@ -67,7 +74,7 @@ export default async function AdminPage() {
             <h1>Not authorized.</h1>
             <p>{error.message}</p>
             <p>
-              <Link href="/">Back to the call desk</Link>
+              <Link className="back-link" href="/">Back to the call desk</Link>
             </p>
           </section>
         </main>
@@ -81,46 +88,77 @@ export default async function AdminPage() {
     actor.isSuperAdmin ? listAdmins() : Promise.resolve([]),
   ]);
 
+  const tabs: { key: TabKey; label: string }[] = [
+    { key: "account", label: "Account Settings" },
+    { key: "campaigns", label: "Your campaigns" },
+    ...(actor.isSuperAdmin ? [{ key: "create" as const, label: "Create a campaign" }] : []),
+  ];
+
+  const { tab: requestedTab } = await searchParams;
+  const activeTab: TabKey = tabs.some((item) => item.key === requestedTab)
+    ? (requestedTab as TabKey)
+    : "account";
+
   return (
     <main className="admin-shell">
       <div className="admin-header">
         <div>
           <p className="eyebrow">Admin</p>
-          <h1 className="admin-title">Campaigns</h1>
+          <h1 className="admin-title">Dashboard</h1>
         </div>
-        <Link href="/">Back to the call desk</Link>
       </div>
 
-      <div className="admin-grid">
-        <section className="admin-card">
-          <h2>Your campaigns</h2>
-          {campaigns.length > 0 ? (
-            <ul className="admin-campaign-list">
-              {campaigns.map((campaign) => (
-                <li key={campaign.id}>
-                  <Link href={`/admin/campaigns/${campaign.id}`}>
-                    {campaign.name}
-                    <span aria-hidden="true">&rarr;</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>You don&rsquo;t manage any campaigns yet.</p>
-          )}
+      <div className="admin-console">
+        <nav className="admin-nav" aria-label="Admin sections">
+          {tabs.map((item) => (
+            <Link
+              key={item.key}
+              href={`/admin?tab=${item.key}`}
+              className={item.key === activeTab ? "is-active" : undefined}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
 
-          {actor.isSuperAdmin ? (
+        <div className="admin-workspace">
+          {activeTab === "account" ? (
             <>
-              <p className="eyebrow">Create a campaign</p>
+              <h2>Account Settings</h2>
+              <p className="eyebrow">Name</p>
+              <AdminNameForm name={actor.name} />
+              <p className="eyebrow">Password</p>
+              <AdminPasswordForm />
+            </>
+          ) : null}
+
+          {activeTab === "campaigns" ? (
+            <>
+              <h2>Your campaigns</h2>
+              {campaigns.length > 0 ? (
+                <ul className="admin-campaign-list">
+                  {campaigns.map((campaign) => (
+                    <li key={campaign.id}>
+                      <Link href={`/admin/campaigns/${campaign.id}`}>
+                        {campaign.name}
+                        <span aria-hidden="true">&rarr;</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>You don&rsquo;t manage any campaigns yet.</p>
+              )}
+            </>
+          ) : null}
+
+          {activeTab === "create" && actor.isSuperAdmin ? (
+            <>
+              <h2>Create a campaign</h2>
               <CreateCampaignForm admins={allAdmins} />
             </>
           ) : null}
-        </section>
-
-        <section className="admin-card">
-          <h2>Your account</h2>
-          <AdminPasswordForm />
-        </section>
+        </div>
       </div>
     </main>
   );

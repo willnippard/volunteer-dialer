@@ -46,6 +46,12 @@ export async function updateAdminPassword(id: string, passwordHash: string): Pro
   if (error) throw new Error(`Failed to update admin password: ${error.message}`);
 }
 
+export async function updateAdminName(id: string, name: string): Promise<void> {
+  const supabase = createAdminSupabaseClient();
+  const { error } = await supabase.from("admins").update({ name }).eq("id", id);
+  if (error) throw new Error(`Failed to update admin name: ${error.message}`);
+}
+
 export async function listAdmins(): Promise<AdminSummary[]> {
   const supabase = createAdminSupabaseClient();
   const { data, error } = await supabase.from("admins").select("id, name").order("name");

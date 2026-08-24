@@ -73,14 +73,16 @@ textarea:focus-visible {
   padding: 20px clamp(20px, 4vw, 56px) 0;
 }
 
-.global-nav a {
+.global-nav a,
+.back-link {
   color: var(--field-green);
   font: 600 0.78rem/1.4 "IBM Plex Mono", monospace;
   letter-spacing: 0.04em;
   text-decoration: none;
 }
 
-.global-nav a:hover {
+.global-nav a:hover,
+.back-link:hover {
   text-decoration: underline;
 }
 
@@ -806,11 +808,60 @@ textarea:focus-visible {
   box-shadow: var(--shadow);
 }
 
-.admin-card h2 {
+.admin-card h2,
+.admin-workspace h2 {
   margin: 4px 0 0;
   font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+}
+
+.admin-console {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 91%);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.admin-nav {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: clamp(24px, 4vw, 36px) 14px;
+  border-right: 1px solid var(--line);
+}
+
+.admin-nav a {
+  display: block;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: var(--night-radio);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.admin-nav a:hover {
+  background: rgb(22 112 90 / 8%);
+}
+
+.admin-nav a.is-active {
+  background: var(--field-green);
+  color: var(--white);
+}
+
+.admin-workspace {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  padding: clamp(24px, 4vw, 36px);
 }
 
 .admin-campaign-list {
@@ -1339,6 +1390,17 @@ textarea:focus-visible {
   .admin-grid,
   .admin-grid--sections {
     grid-template-columns: 1fr;
+  }
+
+  .admin-console {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-nav {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    grid-auto-flow: column;
+    justify-content: start;
   }
 
   .user-cluster {

@@ -31,7 +31,7 @@ function notAuthorized(message: string) {
         <h1>Not authorized.</h1>
         <p>{message}</p>
         <p>
-          <Link href="/admin">Back to campaigns</Link>
+          <Link className="back-link" href="/admin">Back to campaigns</Link>
         </p>
       </section>
     </main>
@@ -93,7 +93,7 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
           <p className="eyebrow">Campaign</p>
           <h1 className="admin-title">{campaign.name}</h1>
         </div>
-        <Link href="/admin">Back to campaigns</Link>
+        <Link className="back-link" href="/admin">Back to campaigns</Link>
       </div>
 
       <div className="admin-grid admin-grid--sections">

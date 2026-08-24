@@ -21,6 +21,7 @@ export default async function TutorialStepPage({ params }: { params: Promise<{ s
 
   const session = await getSession();
   if (!session) redirect("/");
+  if (session.role === "admin") redirect("/admin");
 
   const { step: stepParam } = await params;
   const step = Number(stepParam);
