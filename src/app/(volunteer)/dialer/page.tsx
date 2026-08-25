@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Dialer } from "@/components/dialer";
+import { SetupNeededNotice } from "@/components/setup-needed-notice";
+import { getServerDictionary } from "@/lib/i18n/server-dictionary";
 import { getSession } from "@/lib/auth/session";
 import { CampaignServiceError, getCampaignOrThrow } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
@@ -10,16 +12,10 @@ import { hasPublicSupabaseConfig } from "@/lib/config";
 export const dynamic = "force-dynamic";
 
 export default async function DialerPage() {
+  const dictionary = await getServerDictionary();
+
   if (!hasPublicSupabaseConfig()) {
-    return (
-      <main className="centered-page">
-        <section className="notice-panel">
-          <p className="eyebrow">Setup needed</p>
-          <h1>Connect the call desk.</h1>
-          <p>Add the Supabase and Twilio settings described in the README, then reload this page.</p>
-        </section>
-      </main>
-    );
+    return <SetupNeededNotice dictionary={dictionary.setupNeeded} />;
   }
 
   const session = await getSession();
@@ -34,14 +30,19 @@ export default async function DialerPage() {
     campaign = await getCampaignOrThrow(session.campaignId, new SupabaseCampaignRepository());
   } catch (error) {
     if (error instanceof CampaignServiceError) {
+      const strings = dictionary.dialer.campaignUnavailable;
       return (
         <main className="centered-page">
           <section className="notice-panel">
-            <p className="eyebrow">Call desk</p>
-            <h1>Not authorized.</h1>
-            <p>{error.message} Ask an organizer for the current campaign password, then sign in again.</p>
+            <p className="eyebrow">{strings.eyebrow}</p>
+            <h1>{strings.title}</h1>
             <p>
-              <Link className="back-link" href="/">Back to sign in</Link>
+              {error.message} {strings.instructions}
+            </p>
+            <p>
+              <Link className="back-link" href="/">
+                {strings.backToSignIn}
+              </Link>
             </p>
           </section>
         </main>
@@ -63,6 +64,7 @@ export default async function DialerPage() {
       today={today}
       callScript={campaign.callScript}
       voicemailAvailable={voicemailAvailable}
+      dictionary={dictionary}
     />
   );
 }

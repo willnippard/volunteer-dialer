@@ -7,6 +7,7 @@ import { CallStatusRail } from "@/components/call-status";
 import { ContactCard, ContactSummary, type PublicContact } from "@/components/contact-card";
 import { FeedbackForm } from "@/components/feedback-form";
 import type { CallStatus, VoicemailState } from "@/lib/calls/domain";
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import {
   createVoiceDeviceAdapter,
   type VoiceDeviceAdapter,
@@ -60,13 +61,16 @@ export function Dialer({
   today,
   callScript,
   voicemailAvailable,
+  dictionary = getDictionary(DEFAULT_LOCALE),
 }: {
   device?: VoiceDeviceAdapter;
   campaignName: string;
   today: string;
   callScript: string;
   voicemailAvailable: boolean;
+  dictionary?: Dictionary;
 }) {
+  const strings = dictionary.dialer;
   const [voiceDevice] = useState<VoiceDeviceAdapter>(() => device || createVoiceDeviceAdapter());
 
   const [phase, setPhase] = useState<Phase>("idle");
@@ -154,17 +158,15 @@ export function Dialer({
     try {
       const response = await fetch("/api/contacts/next", { method: "POST" });
       const result = await readJson(response);
-      if (!response.ok) throw new Error(result.error || "The next contact could not be loaded.");
+      if (!response.ok) throw new Error(result.error || strings.errors.nextContactFailed);
       if (!result.contact) {
-        setError(
-          "No contacts are available right now. Thanks so much for all your help and please return to the volunteer Zoom call when you're ready.",
-        );
+        setError(strings.errors.noContactsAvailable);
         return;
       }
       setContact(result.contact);
       setPhase("reviewing");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The next contact could not be loaded.");
+      setError(caught instanceof Error ? caught.message : strings.errors.nextContactFailed);
     } finally {
       claimInFlight.current = false;
       setClaiming(false);
@@ -179,11 +181,11 @@ export function Dialer({
       const response = await fetch(`/api/contacts/${contact.id}/skip`, { method: "POST" });
       if (!response.ok) {
         const result = await readJson(response);
-        throw new Error(result.error || "This contact could not be skipped.");
+        throw new Error(result.error || strings.errors.skipFailed);
       }
       reset();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "This contact could not be skipped.");
+      setError(caught instanceof Error ? caught.message : strings.errors.skipFailed);
     } finally {
       setSkipping(false);
     }
@@ -215,7 +217,7 @@ export function Dialer({
       });
       const result = await readJson(response);
       if (!response.ok || !result.call || !result.token) {
-        throw new Error(result.error || "The call could not start.");
+        throw new Error(result.error || strings.errors.callCouldNotStart);
       }
 
       setCall(result.call);
@@ -245,8 +247,8 @@ export function Dialer({
             );
             setPhase("feedback");
           },
-          onError: (message) => setError(message || "The browser call was interrupted."),
-          onReconnecting: () => setError("Connection interrupted. Reconnecting…"),
+          onError: (message) => setError(message || strings.errors.browserCallInterrupted),
+          onReconnecting: () => setError(dictionary.common.reconnecting),
           onReconnected: () => setError(null),
           onTokenWillExpire: () => void refreshToken(sessionId),
         },
@@ -255,10 +257,10 @@ export function Dialer({
       if (reservedSessionId) await cancelServerCall(reservedSessionId);
       setError(
         caught instanceof DOMException && caught.name === "NotAllowedError"
-          ? "Microphone and speaker access are required to make calls."
+          ? strings.errors.micRequired
           : caught instanceof Error
             ? caught.message
-            : "The call could not start.",
+            : strings.errors.callCouldNotStart,
       );
       setCall(null);
       setPhase("reviewing");
@@ -271,7 +273,7 @@ export function Dialer({
     const response = await fetch(`/api/calls/${sessionId}/dial`, { method: "POST" });
     const result = await readJson(response);
     if (!response.ok || !result.call) {
-      setError(result.error || "The number could not be dialed.");
+      setError(result.error || strings.errors.numberCouldNotBeDialed);
       void cancelServerCall(sessionId);
       voiceDevice.disconnect();
       setPhase("feedback");
@@ -300,7 +302,7 @@ export function Dialer({
     const result = await readJson(response);
     if (!response.ok || !result.call) {
       setCall({ ...call, status: "active", voicemailState: "failed" });
-      setError(result.error || "Voicemail could not start. Stay on the line or hang up.");
+      setError(result.error || strings.errors.voicemailCouldNotStart);
       return;
     }
     handedOffSessionIds.current.add(call.id);
@@ -346,7 +348,7 @@ export function Dialer({
     });
     const result = await readJson(response);
     if (!response.ok) {
-      throw new Error(result.error || "The feedback could not be submitted.");
+      throw new Error(result.error || strings.errors.feedbackCouldNotBeSubmitted);
     }
     reset();
   }
@@ -366,20 +368,20 @@ export function Dialer({
     <main className="desk-shell">
       <header className="desk-header">
         <div>
-          <p className="eyebrow">Campaign call desk</p>
-          <p className="desk-title">Make the next call count.</p>
+          <p className="eyebrow">{dictionary.common.eyebrow}</p>
+          <p className="desk-title">{strings.pageHeading}</p>
         </div>
         <div className="user-cluster">
           <form action="/api/auth/sign-out" method="post">
             <button className="text-button" type="submit" disabled={busy}>
-              Sign out
+              {strings.signOutButton}
             </button>
           </form>
         </div>
       </header>
 
       <section className="call-console">
-        <CallStatusRail status={displayStatus} elapsedSeconds={elapsedSeconds} />
+        <CallStatusRail status={displayStatus} elapsedSeconds={elapsedSeconds} dictionary={dictionary} />
         <div className="call-workspace">
           {error ? (
             <p className="call-error" role="alert">
@@ -390,7 +392,7 @@ export function Dialer({
           {phase === "idle" ? (
             <>
               <div className="campaign-banner">
-                <p className="eyebrow">You&apos;re calling for</p>
+                <p className="eyebrow">{strings.callingForEyebrow}</p>
                 <h2 className="campaign-banner-title">{campaignName}</h2>
                 <p className="campaign-banner-date">{today}</p>
               </div>
@@ -401,7 +403,7 @@ export function Dialer({
                   disabled={claiming}
                   onClick={nextContact}
                 >
-                  {claiming ? "Finding contact" : "Next Contact"}
+                  {claiming ? strings.findingContact : strings.nextContactButton}
                 </button>
               </div>
             </>
@@ -415,6 +417,7 @@ export function Dialer({
               onCall={startCall}
               onSkip={skipCurrentContact}
               callScript={callScript}
+              dictionary={dictionary}
             />
           ) : null}
 
@@ -422,24 +425,23 @@ export function Dialer({
             <div className="call-panel">
               <ContactSummary
                 contact={contact}
-                eyebrow={phase === "call" ? "On the line with" : "Call ended — wrap up"}
+                eyebrow={phase === "call" ? strings.onTheLineWithEyebrow : strings.callEndedWrapUpEyebrow}
+                dictionary={dictionary}
               />
               {phase === "call" ? (
                 <>
-                  <CallScript script={callScript} />
+                  <CallScript script={callScript} dictionary={dictionary} />
                   {!readyToDial ? (
                     <div className="dial-gate">
-                      <p className="dial-gate-status">Connecting your line…</p>
+                      <p className="dial-gate-status">{strings.connectingYourLine}</p>
                       <button className="button button--danger" type="button" onClick={hangUp}>
-                        Hang up
+                        {dictionary.callControls.hangUp}
                       </button>
                     </div>
                   ) : call.status === "voicemail_playing" ? (
                     <div className="handoff-complete">
-                      <p>Voicemail is playing</p>
-                      <span>
-                        You are free to move to the next person. Twilio will finish the message.
-                      </span>
+                      <p>{strings.voicemailPlayingTitle}</p>
+                      <span>{strings.voicemailPlayingBody}</span>
                     </div>
                   ) : (
                     <CallControls
@@ -449,11 +451,16 @@ export function Dialer({
                       onMute={toggleMute}
                       onVoicemail={leaveVoicemail}
                       onHangUp={hangUp}
+                      dictionary={dictionary}
                     />
                   )}
                 </>
               ) : null}
-              <FeedbackForm onSubmit={submitFeedback} canSubmit={phase === "feedback"} />
+              <FeedbackForm
+                onSubmit={submitFeedback}
+                canSubmit={phase === "feedback"}
+                dictionary={dictionary}
+              />
             </div>
           ) : null}
         </div>
