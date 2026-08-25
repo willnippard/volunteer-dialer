@@ -3,6 +3,7 @@ import { AdminNameForm } from "@/components/admin-name-form";
 import { AdminPasswordForm } from "@/components/admin-password-form";
 import { CreateCampaignForm } from "@/components/create-campaign-form";
 import { PasswordForm } from "@/components/password-form";
+import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { listAdmins, resolveAdminActor } from "@/lib/auth/admins";
 import { AuthorizationError, getSession } from "@/lib/auth/session";
 import { listAccessibleCampaigns } from "@/lib/campaigns/service";
@@ -19,15 +20,7 @@ export default async function AdminPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   if (!hasPublicSupabaseConfig()) {
-    return (
-      <main className="centered-page">
-        <section className="notice-panel">
-          <p className="eyebrow">Setup needed</p>
-          <h1>Connect the call desk.</h1>
-          <p>Add the Supabase and Twilio settings described in the README, then reload this page.</p>
-        </section>
-      </main>
-    );
+    return <SetupNeededNotice />;
   }
 
   const session = await getSession();
