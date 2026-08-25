@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CallStatusRail } from "@/components/call-status";
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import {
   createVoiceDeviceAdapter,
   type VoiceDeviceAdapter,
@@ -56,13 +57,6 @@ function micCheckZone(segmentIndex: number): "good" | "loud" | "hot" {
   return "good";
 }
 
-function micCheckHint(litSegments: number, confirmed: boolean): string {
-  if (litSegments >= MIC_CHECK_SEGMENTS) return "Too loud — pull back a little.";
-  if (confirmed) return "✓ You're coming through great.";
-  if (litSegments === 0) return "Can't see bars? Try talking louder.";
-  return "Keep talking until you see a checkmark here.";
-}
-
 async function readToken(response: Response) {
   return (await response.json().catch(() => ({}))) as { token?: string; error?: string };
 }
@@ -70,11 +64,22 @@ async function readToken(response: Response) {
 // Reported to the parent so it can show this as the page's own headline
 // instead of duplicating it inside the widget -- one clear title at a
 // time telling the volunteer exactly where they are, not two.
-function currentStepTitle(phase: TestCallPhase, endReason: "success" | "timeout"): string | null {
-  if (phase === "speaker") return "Step 1 of 2 — Speakers";
-  if (phase === "mic") return "Step 2 of 2 — Mic check";
-  if (phase === "ended") return endReason === "timeout" ? "Call auto-ended at 1 minute" : "✓ Test complete";
+function currentStepTitle(
+  phase: TestCallPhase,
+  endReason: "success" | "timeout",
+  dictionary: Dictionary,
+): string | null {
+  if (phase === "speaker") return dictionary.testCall.step1Title;
+  if (phase === "mic") return dictionary.testCall.step2Title;
+  if (phase === "ended") return endReason === "timeout" ? dictionary.testCall.autoEndedTitle : dictionary.testCall.completeTitle;
   return null;
+}
+
+function micCheckHint(litSegments: number, confirmed: boolean, dictionary: Dictionary): string {
+  if (litSegments >= MIC_CHECK_SEGMENTS) return dictionary.testCall.hints.tooLoud;
+  if (confirmed) return dictionary.testCall.hints.confirmed;
+  if (litSegments === 0) return dictionary.testCall.hints.cantSeeBars;
+  return dictionary.testCall.hints.keepTalking;
 }
 
 interface TestCallProps {
@@ -92,9 +97,17 @@ interface TestCallProps {
   // null while idle/connecting, when the parent should show its own
   // default title instead.
   onTitleChange?: (title: string | null) => void;
+  dictionary?: Dictionary;
 }
 
-export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: TestCallProps) {
+export function TestCall({
+  device,
+  autoStart,
+  onActiveChange,
+  onTitleChange,
+  dictionary = getDictionary(DEFAULT_LOCALE),
+}: TestCallProps) {
+  const strings = dictionary.testCall;
   const [voiceDevice] = useState<VoiceDeviceAdapter>(() => device || createVoiceDeviceAdapter());
   const [phase, setPhase] = useState<TestCallPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -145,8 +158,8 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
   }, [phase, onActiveChange]);
 
   useEffect(() => {
-    onTitleChange?.(currentStepTitle(phase, endReason));
-  }, [phase, endReason, onTitleChange]);
+    onTitleChange?.(currentStepTitle(phase, endReason, dictionary));
+  }, [phase, endReason, onTitleChange, dictionary]);
 
   useEffect(() => {
     if (phase !== "speaker" && phase !== "mic") return;
@@ -240,7 +253,7 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
       const response = await fetch("/api/twilio/test-call-token", { method: "POST" });
       const result = await readToken(response);
       if (!response.ok || !result.token) {
-        throw new Error(result.error || "The test call could not start.");
+        throw new Error(result.error || strings.errors.couldNotStart);
       }
 
       await voiceDevice.connect({
@@ -278,8 +291,8 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
             setEndReason(wasTimedOut ? "timeout" : "success");
             setPhase("ended");
           },
-          onError: (message) => setError(message || "The test call was interrupted."),
-          onReconnecting: () => setError("Connection interrupted. Reconnecting…"),
+          onError: (message) => setError(message || strings.errors.interrupted),
+          onReconnecting: () => setError(dictionary.common.reconnecting),
           onReconnected: () => setError(null),
           onTokenWillExpire: () => {},
           onVolume: handleVolume,
@@ -288,10 +301,10 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
     } catch (caught) {
       setError(
         caught instanceof DOMException && caught.name === "NotAllowedError"
-          ? "Microphone access is required to make a test call."
+          ? strings.errors.micRequired
           : caught instanceof Error
             ? caught.message
-            : "The test call could not start.",
+            : strings.errors.couldNotStart,
       );
       setPhase("idle");
     }
@@ -346,14 +359,14 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
           type="button"
           onClick={startTestCall}
         >
-          Make a test call
+          {strings.makeTestCallButton}
         </button>
       ) : null}
 
       {phase === "connecting" || phase === "speaker" || phase === "mic" || phase === "ended" ? (
         <div className="test-call-active">
           {phase !== "ended" ? (
-            <ol className="test-call-progress" aria-label="Setup progress">
+            <ol className="test-call-progress" aria-label={strings.setupProgressAriaLabel}>
               <li
                 className={
                   setupStep > 1
@@ -364,7 +377,7 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
                 <span className="test-call-progress-index" aria-hidden="true">
                   {setupStep > 1 ? "✓" : "1"}
                 </span>
-                Speakers
+                {strings.progressSpeakers}
               </li>
               <li
                 className={
@@ -376,7 +389,7 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
                 <span className="test-call-progress-index" aria-hidden="true">
                   2
                 </span>
-                Mic check
+                {strings.progressMicCheck}
               </li>
             </ol>
           ) : null}
@@ -385,17 +398,18 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
               status={phase === "connecting" ? "connecting" : phase === "ended" ? "ended" : "active"}
               elapsedSeconds={elapsedSeconds}
               note=""
+              dictionary={dictionary}
             />
             <div className="test-call-step">
               {phase === "speaker" ? (
-                <p className="test-call-step-prompt">Did you hear the test message?</p>
+                <p className="test-call-step-prompt">{strings.didYouHearPrompt}</p>
               ) : phase === "mic" ? (
                 <>
-                  <p className="test-call-step-prompt">Say a few words out loud.</p>
+                  <p className="test-call-step-prompt">{strings.sayAFewWordsPrompt}</p>
                   <div
                     className="mic-check-bars"
                     role="meter"
-                    aria-label="Microphone input level"
+                    aria-label={strings.micLevelAriaLabel}
                     aria-valuemin={0}
                     aria-valuemax={1}
                     aria-valuenow={inputVolume}
@@ -413,15 +427,15 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
                     ))}
                   </div>
                   <p className={micConfirmed ? "mic-check-hint mic-check-hint--confirmed" : "mic-check-hint"}>
-                    {micCheckHint(litMicCheckSegments(inputVolume), micConfirmed)}
+                    {micCheckHint(litMicCheckSegments(inputVolume), micConfirmed, dictionary)}
                   </p>
                 </>
               ) : phase === "ended" && endReason === "timeout" ? (
                 <p className="test-call-step-prompt">
-                  Press &quot;Make another test call&quot; if you still need to test.
+                  {strings.autoEndedPrompt.replace("{button}", strings.makeAnotherTestCall)}
                 </p>
               ) : phase === "ended" ? (
-                <p className="test-call-step-prompt">You&apos;re all set — your mic and speakers are working.</p>
+                <p className="test-call-step-prompt">{strings.allSetPrompt}</p>
               ) : null}
             </div>
           </div>
@@ -430,17 +444,17 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
             <div className="step-nav-back">
               {phase === "speaker" ? (
                 <button className="button button--outline button--call" type="button" onClick={retrySpeakerTest}>
-                  Didn&apos;t hear it — try again
+                  {strings.didntHearTryAgain}
                 </button>
               ) : phase === "mic" || phase === "ended" ? (
                 <button className="button button--outline button--call" type="button" onClick={restartTestCall}>
-                  Make another test call
+                  {strings.makeAnotherTestCall}
                 </button>
               ) : null}
             </div>
             {phase === "speaker" ? (
               <button className="step-nav-skip" type="button" onClick={confirmHeardSpeaker}>
-                Skip
+                {strings.skip}
               </button>
             ) : (
               <span className="step-nav-skip" aria-hidden="true" />
@@ -452,11 +466,11 @@ export function TestCall({ device, autoStart, onActiveChange, onTitleChange }: T
                   type="button"
                   onClick={confirmHeardSpeaker}
                 >
-                  Yes, I heard it
+                  {strings.yesIHeardIt}
                 </button>
               ) : phase === "mic" || (phase === "ended" && endReason === "success") ? (
                 <Link className="button button--primary button--call button--hero" href="/tutorial">
-                  Ready to get calling?
+                  {dictionary.common.readyToGetCalling}
                 </Link>
               ) : null}
             </div>

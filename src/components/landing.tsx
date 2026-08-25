@@ -2,20 +2,25 @@
 
 import { useState } from "react";
 import { TestCall } from "@/components/test-call";
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import type { VoiceDeviceAdapter } from "@/lib/twilio/browser-device";
 
-export function Landing({ device }: { device?: VoiceDeviceAdapter }) {
+export function Landing({
+  device,
+  dictionary = getDictionary(DEFAULT_LOCALE),
+}: {
+  device?: VoiceDeviceAdapter;
+  dictionary?: Dictionary;
+}) {
   const [stepTitle, setStepTitle] = useState<string | null>(null);
 
   return (
     <main className="desk-shell start-shell">
       <section className="start-card">
-        <p className="eyebrow">Campaign call desk</p>
-        <h1>{stepTitle ?? "Test your setup"}</h1>
-        <p className="start-note">
-          Make a test call to check your microphone and speakers before you start calling.
-        </p>
-        <TestCall device={device} autoStart onTitleChange={setStepTitle} />
+        <p className="eyebrow">{dictionary.common.eyebrow}</p>
+        <h1>{stepTitle ?? dictionary.landing.title}</h1>
+        <p className="start-note">{dictionary.landing.note}</p>
+        <TestCall device={device} autoStart onTitleChange={setStepTitle} dictionary={dictionary} />
       </section>
     </main>
   );
