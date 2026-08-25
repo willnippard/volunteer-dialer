@@ -2,24 +2,26 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 
-export function PasswordForm() {
+export function PasswordForm({ dictionary = getDictionary(DEFAULT_LOCALE) }: { dictionary?: Dictionary }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const strings = dictionary.passwordForm;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
 
     if (!name.trim()) {
-      setError("Enter your name.");
+      setError(strings.errors.nameRequired);
       return;
     }
     if (!password) {
-      setError("Enter the call desk password.");
+      setError(strings.errors.passwordRequired);
       return;
     }
 
@@ -35,12 +37,12 @@ export function PasswordForm() {
 
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
-        throw new Error(result.error || "Incorrect password.");
+        throw new Error(result.error || strings.errors.incorrectPassword);
       }
 
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Sign-in failed. Try again.");
+      setError(caught instanceof Error ? caught.message : strings.errors.signInFailed);
       setPending(false);
     }
   }
@@ -49,9 +51,9 @@ export function PasswordForm() {
     <form className="sign-in-form" noValidate onSubmit={handleSubmit}>
       <div className="field-group">
         <span className="field-label-row">
-          <label htmlFor="name">Name</label>
+          <label htmlFor="name">{strings.nameLabel}</label>
           <span className="field-hint" id="name-hint">
-            (this is just used for notes)
+            {strings.nameHint}
           </span>
         </span>
         <input
@@ -68,7 +70,7 @@ export function PasswordForm() {
         />
       </div>
       <div className="field-group">
-        <label htmlFor="password">Password</label>
+        <label htmlFor="password">{strings.passwordLabel}</label>
         <input
           id="password"
           name="password"
@@ -89,7 +91,7 @@ export function PasswordForm() {
         ) : null}
       </div>
       <button className="button button--primary" type="submit" disabled={pending}>
-        {pending ? "Signing in" : "Sign in"}
+        {pending ? strings.signingInButton : strings.signInButton}
       </button>
     </form>
   );

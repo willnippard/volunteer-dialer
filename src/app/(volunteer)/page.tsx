@@ -1,21 +1,17 @@
 import { redirect } from "next/navigation";
 import { PasswordForm } from "@/components/password-form";
+import { SetupNeededNotice } from "@/components/setup-needed-notice";
+import { getServerDictionary } from "@/lib/i18n/server-dictionary";
 import { getSession } from "@/lib/auth/session";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
+  const dictionary = await getServerDictionary();
+
   if (!hasPublicSupabaseConfig()) {
-    return (
-      <main className="centered-page">
-        <section className="notice-panel">
-          <p className="eyebrow">Setup needed</p>
-          <h1>Connect the call desk.</h1>
-          <p>Add the Supabase and Twilio settings described in the README, then reload this page.</p>
-        </section>
-      </main>
-    );
+    return <SetupNeededNotice dictionary={dictionary.setupNeeded} />;
   }
 
   const session = await getSession();
@@ -24,15 +20,15 @@ export default async function HomePage() {
   return (
     <main className="split-page">
       <section className="split-intro">
-        <p className="eyebrow">Campaign call desk</p>
-        <h1>One clear line to the next conversation.</h1>
-        <p className="split-note">Enter the shared call desk password to continue.</p>
+        <p className="eyebrow">{dictionary.common.eyebrow}</p>
+        <h1>{dictionary.signIn.heroTitle}</h1>
+        <p className="split-note">{dictionary.signIn.subtitle}</p>
       </section>
       <section className="split-card">
-        <p className="eyebrow">Volunteer access</p>
-        <h2>Sign in</h2>
-        <PasswordForm />
-        <p className="privacy-note">This desk logs the number called and call length. Conversations are never recorded.</p>
+        <p className="eyebrow">{dictionary.signIn.volunteerAccessEyebrow}</p>
+        <h2>{dictionary.signIn.signInHeading}</h2>
+        <PasswordForm dictionary={dictionary} />
+        <p className="privacy-note">{dictionary.signIn.privacyNote}</p>
       </section>
     </main>
   );
