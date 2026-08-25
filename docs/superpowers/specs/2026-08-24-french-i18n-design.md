@@ -37,9 +37,9 @@ in a second phase once the English dictionary is wired through and correct.
 
 Everything under the new `(volunteer)` route group (paths unchanged):
 
-- `/` (`page.tsx`, shared `PasswordForm` — also used from `/admin`'s sign-in
-  state, which is fine: it only shows French if that visitor's cookie is set
-  to French)
+- `/` (`page.tsx`, shared `PasswordForm` — also rendered from `/admin`'s
+  sign-in state, which passes it the fixed English dictionary directly, so
+  it's unaffected by whatever a volunteer's locale cookie says)
 - `/welcome` (`Welcome`)
 - `/tutorial`, `/tutorial/[step]` (`Tutorial`, `TutorialPreview`,
   `TUTORIAL_STEPS` data)
@@ -58,10 +58,13 @@ across five pages (`/`, `/welcome`, `/tutorial`, `/tutorial/[step]`,
 ### Dictionary
 
 - `src/lib/i18n/dictionaries/en.json` — one nested JSON file, keyed by
-  page/component (`signIn`, `setupNeeded`, `welcome`, `tutorial`, `dialer`,
-  `callControls`, `callStatus`, `contactCard`, `feedbackForm`, `landing`,
-  `testCall`, `languageToggle`, ...). `tutorial` includes the
-  `TUTORIAL_STEPS` copy (title/term/description per step).
+  page/component (`common`, `signIn`, `setupNeeded`, `passwordForm`,
+  `welcome`, `tutorial`, `dialer`, `callControls`, `callStatus`,
+  `contactCard`, `callScript`, `feedbackForm`, `landing`, `testCall`, ...).
+  `tutorial.steps` holds the translatable part of today's `TUTORIAL_STEPS`
+  copy (title/term/description per step) — see Tutorial data below.
+  `LanguageToggle`'s own labels ("EN"/"FR", its `aria-label`) are hardcoded,
+  not part of the dictionary.
 - `src/lib/i18n/dictionaries/fr.json` — same shape, added in phase 2.
 - `src/lib/i18n/dictionaries.ts` — `type Locale = "en" | "fr"`,
   `DEFAULT_LOCALE = "en"`, `hasLocale()`, `getDictionary(locale)` (static
@@ -80,42 +83,62 @@ across five pages (`/`, `/welcome`, `/tutorial`, `/tutorial/[step]`,
 
 ### Getting strings into components
 
-- Only `page.tsx` files (and the route group's `layout.tsx`) call the
-  server-side `getServerDictionary()` helper (`getDictionary(await
-  getLocale())`) — nothing lower in the tree reads cookies itself. Every
-  Server Component below that (`Welcome`, `Tutorial`, `TutorialPreview`,
-  `SetupNeededNotice`) is a plain synchronous function that receives the
-  already-resolved dictionary (or, for `SetupNeededNotice`, the three
-  strings it needs) as a prop. This isn't just style: these components have
-  existing unit tests that render them directly with React Testing
-  Library's synchronous `render()`, which cannot render an async Server
-  Component (that only works inside Next's own RSC pipeline) — so they must
-  stay synchronous and prop-driven to remain testable. Tests pass
-  `dictionary={getDictionary("en")}` directly, no cookie/request mocking
-  needed.
-- Client Components (`Dialer` and its render tree, `Landing`, `PasswordForm`,
-  `FeedbackForm`, `TestCall`) use a `useDictionary()` hook backed by
-  `src/lib/i18n/locale-context.tsx`'s `"use client"` `LocaleProvider`,
-  instead of a prop, since they're already spared the async-component
-  problem (hooks work fine in an ordinary synchronous client component).
-- One `LocaleProvider`, set up once in the route group's layout (below),
-  covers every client component in the tree regardless of how many Server
-  Component layers sit between the provider and a given client component —
-  this is the standard Next.js "client provider wrapping server children"
-  pattern, not something that needs re-establishing per page.
-- `useDictionary()` falls back to the English dictionary when there's no
-  `LocaleProvider` in the tree, rather than throwing. This matters for two
-  cases: existing component tests that render a client component with no
-  provider at all, and `PasswordForm`, which is shared between `/` (inside
-  the `(volunteer)` group's provider) and `/admin`'s signed-out state
-  (outside the group, no provider — admin stays English-only either way).
-- `SetupNeededNotice` (`src/components/setup-needed-notice.tsx`) is a plain
-  presentational component taking `eyebrow`/`title`/`body` as props — it has
-  no locale awareness of its own. Pages inside `(volunteer)` pass
-  `{...dictionary.setupNeeded}`; `/admin/page.tsx` passes the same three
-  English strings it hardcodes today. This keeps `/admin` fully decoupled
-  from the locale system rather than relying on it happening to read a
-  cookie that's always unset for admins.
+No Context, no Provider — every component that needs translated text takes
+`dictionary: Dictionary` (or, for `SetupNeededNotice`, just the three
+strings it needs) as a plain prop, threaded down from whichever `page.tsx`
+renders it. Two things ruled this in over a Context-based approach:
+
+- **A shared component can sit on both a server-only path and a
+  client-only path.** `CallStatusRail` (`call-status.tsx`) is rendered both
+  inside `Dialer` (a Client Component) and inside `TutorialPreview`, which
+  is rendered from `Tutorial` → `TutorialStepPage`, a plain Server
+  Component with no Client Component anywhere above it. A real React
+  Server Component cannot call a Context hook at all (`useContext` throws
+  outside client rendering) — so any shared leaf reachable from a pure
+  server path must take its strings as props, not read them from context.
+  Rather than deciding this case-by-case per component, every component in
+  scope follows the same rule.
+- **Existing unit tests render most of these components directly and
+  synchronously** with React Testing Library. A prop is trivial to supply
+  in a test (`dictionary={getDictionary("en")}`); no provider wrapper, no
+  mocking `next/headers`, and it also sidesteps the fact that an async
+  Server Component (one that calls `cookies()` itself) can't be rendered by
+  RTL's synchronous `render()` at all — that only works inside Next's own
+  RSC pipeline.
+
+So each `page.tsx` in scope independently calls the server-side
+`getServerDictionary()` helper (`getDictionary(await getLocale())`) —
+exactly the same pattern these pages already use for their own independent
+`getSession()`/`hasPublicSupabaseConfig()` calls — and passes `dictionary`
+into whatever it renders (`Welcome`, `Tutorial`, `Dialer`, `Landing`,
+`PasswordForm`). Components pass it further down to their own children
+(`Dialer` → `ContactCard`/`CallControls`/`CallStatusRail`/`CallScript`/
+`FeedbackForm`; `Tutorial` → `TutorialPreview`) exactly like any other prop.
+
+`SetupNeededNotice` (`src/components/setup-needed-notice.tsx`) takes
+`eyebrow`/`title`/`body` as props, not a `dictionary`, since it's also used
+by `/admin/page.tsx` (outside the `(volunteer)` group). Pages inside
+`(volunteer)` pass `{...dictionary.setupNeeded}`; `/admin/page.tsx` passes
+the same three English strings it hardcodes today, via
+`getDictionary("en")` called directly — no cookie read, fully decoupled
+from the locale system.
+
+### Tutorial data
+
+`src/lib/tutorial-steps.ts` currently mixes translatable copy (`title`,
+`term`, `description`) with layout-only metadata (`highlight`, `columns`,
+per-item `span`). Splitting these: `TUTORIAL_STEPS` keeps only the layout
+metadata (`highlight`, `columns`, and an `itemSpans: boolean[]` parallel to
+that step's items), and the text itself moves into
+`dictionary.tutorial.steps[stepIndex]` (`title`, `items[].term`,
+`items[].description`). `Tutorial` zips the two by index. `TutorialPreview`
+reuses several *other* namespaces' exact strings for the parts of its mockup
+that mirror real UI (`dialer.nextContactButton`, `contactCard.eyebrow`,
+`contactCard.callButton`, `callControls.mute`, `feedbackForm.submitButton`,
+etc.) rather than duplicating them, so the mockup can't drift from the real
+copy. Its handful of purely-decorative sample values (a placeholder name
+like "Jane D.", a placeholder city) stay hardcoded — they're example data,
+not app copy, and don't need translation.
 
 ### Route group & layout
 
@@ -123,14 +146,16 @@ across five pages (`/`, `/welcome`, `/tutorial`, `/tutorial/[step]`,
   `tutorial/`, `test-setup/`, `dialer/` exactly as they exist today (route
   groups don't affect the URL, so `/`, `/welcome`, `/tutorial/[step]`,
   `/test-setup`, `/dialer` are unchanged).
-- `src/app/(volunteer)/layout.tsx`: resolves `locale` and `dictionary` once,
-  renders `<LocaleProvider dictionary={dictionary}>{children}</LocaleProvider>`,
-  and renders `<LanguageToggle currentLocale={locale} />` so the toggle
-  appears consistently on every page in scope, including sign-in.
+- `src/app/(volunteer)/layout.tsx`: calls `getLocale()` (not the full
+  dictionary — it renders no translated text of its own) and renders
+  `<LanguageToggle currentLocale={locale} />` above `{children}`, so the
+  toggle appears consistently on every page in scope, including sign-in.
 - `LanguageToggle` (`src/components/language-toggle.tsx`, `"use client"`):
-  two small EN/FR controls; on click calls the `setLocale` server action,
-  then `router.refresh()` to re-render the current route with the new
-  cookie value — consistent with these pages already declaring `dynamic =
+  two small EN/FR controls (language codes and the group's `aria-label` are
+  hardcoded, not translated — a language switcher's own labels don't need
+  translating); on click calls the `setLocale` server action, then
+  `router.refresh()` to re-render the current route with the new cookie
+  value — consistent with these pages already declaring `dynamic =
   "force-dynamic"`.
 
 ## Phasing
@@ -147,23 +172,20 @@ across five pages (`/`, `/welcome`, `/tutorial`, `/tutorial/[step]`,
 
 ## Testing
 
-Because `useDictionary()` falls back to the English dictionary with no
-provider, and `Welcome`/`Tutorial`/`TutorialPreview`/`SetupNeededNotice` take
-the dictionary as an explicit prop rather than fetching it, most existing
-component tests (`dialer.test.tsx`, `feedback-form.test.tsx`,
+Every component in scope now requires a `dictionary` (or, for
+`SetupNeededNotice`, string) prop it didn't take before, so every existing
+test that renders one of them (`dialer.test.tsx`, `feedback-form.test.tsx`,
 `landing.test.tsx`, `password-form.test.tsx`, `test-call.test.tsx`,
-call-status/call-controls/contact-card tests) need **no changes** — the
-displayed text is byte-identical to today's hardcoded strings.
-
-The exceptions are the two prop-driven Server Components with existing
-tests: `welcome.test.tsx` and `tutorial.test.tsx` need to pass
-`dictionary={getDictionary("en")}` into `render(<Welcome ... />)` /
-`render(<Tutorial ... />)`, since that prop is now required.
+`welcome.test.tsx`, `tutorial.test.tsx`, `contact-card.test.tsx`,
+`call-status.test.tsx` if it exists) needs that call site updated to pass
+`dictionary={getDictionary("en")}` (or the specific slice a component
+takes). The displayed text itself is byte-identical to today's hardcoded
+strings, so no assertion text changes — only the render call sites gain a
+prop.
 
 New tests: `dictionaries.ts` (`hasLocale`/`getDictionary`), `locale.ts`
-(`getLocale` defaulting behavior), `locale-context.tsx` (fallback dictionary
-with no provider, override with a provider), and `LanguageToggle` (renders
-both options, calls the server action and refreshes on click).
+(`getLocale` defaulting behavior), and `LanguageToggle` (renders both
+options, calls the server action and refreshes on click).
 
 No test coverage for translation *content* correctness (that's a
 human-review concern for `fr.json` in phase 2, not something a unit test can
