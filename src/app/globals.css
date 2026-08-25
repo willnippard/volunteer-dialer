@@ -1009,6 +1009,41 @@ textarea:focus-visible {
   font-weight: 700;
 }
 
+.language-toggle {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 0.75rem/1.4 "IBM Plex Mono", monospace;
+}
+
+.language-toggle-option {
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  letter-spacing: 0.04em;
+}
+
+.language-toggle-option:hover {
+  color: var(--field-green);
+}
+
+.language-toggle-option.is-active {
+  color: var(--field-green);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.language-toggle-option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .call-console {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
