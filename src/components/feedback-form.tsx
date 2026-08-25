@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 
 interface FeedbackFormProps {
   onSubmit: (input: {
@@ -14,17 +15,22 @@ interface FeedbackFormProps {
   // submission is blocked until the call has actually ended so we never
   // reset the dialer out from under a still-connected browser call.
   canSubmit?: boolean;
+  dictionary?: Dictionary;
 }
 
-const OUTCOME_OPTIONS: { value: string; label: string }[] = [
-  { value: "reached", label: "Reached" },
-  { value: "voicemail", label: "Left voicemail" },
-  { value: "no_answer", label: "No answer" },
-  { value: "wrong_number", label: "Wrong number" },
-  { value: "do_not_call", label: "Do not call" },
-];
-
-export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) {
+export function FeedbackForm({
+  onSubmit,
+  canSubmit = true,
+  dictionary = getDictionary(DEFAULT_LOCALE),
+}: FeedbackFormProps) {
+  const strings = dictionary.feedbackForm;
+  const OUTCOME_OPTIONS: { value: string; label: string }[] = [
+    { value: "reached", label: strings.outcomeOptions.reached },
+    { value: "voicemail", label: strings.outcomeOptions.voicemail },
+    { value: "no_answer", label: strings.outcomeOptions.noAnswer },
+    { value: "wrong_number", label: strings.outcomeOptions.wrongNumber },
+    { value: "do_not_call", label: strings.outcomeOptions.doNotCall },
+  ];
   const [outcome, setOutcome] = useState("");
   const [notes, setNotes] = useState("");
   const [supportLevel, setSupportLevel] = useState("");
@@ -51,11 +57,11 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
     event.preventDefault();
     if (submitting) return;
     if (!canSubmit) {
-      setError("Finish the call before submitting feedback.");
+      setError(strings.errors.finishCallFirst);
       return;
     }
     if (!outcome) {
-      setError("Choose an outcome before submitting.");
+      setError(strings.errors.chooseOutcomeFirst);
       return;
     }
     setSubmitting(true);
@@ -63,7 +69,7 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
     try {
       await onSubmit({ outcome, notes, supportLevel, updateNeeded, updateNeededNotes });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The feedback could not be submitted.");
+      setError(caught instanceof Error ? caught.message : strings.errors.couldNotSubmit);
       setSubmitting(false);
     }
   }
@@ -71,7 +77,7 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
   return (
     <form className="feedback-form" noValidate onSubmit={handleSubmit}>
       <div className="field-group">
-        <label htmlFor="outcome">Outcome</label>
+        <label htmlFor="outcome">{strings.outcomeLabel}</label>
         <select
           id="outcome"
           name="outcome"
@@ -81,7 +87,7 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
             setError(null);
           }}
         >
-          <option value="">Choose an outcome</option>
+          <option value="">{strings.chooseOutcomeOption}</option>
           {OUTCOME_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -90,14 +96,14 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
         </select>
       </div>
       <div className="field-group">
-        <label htmlFor="support-level">Support level</label>
+        <label htmlFor="support-level">{strings.supportLevelLabel}</label>
         <select
           id="support-level"
           name="support-level"
           value={supportLevel}
           onChange={(event) => setSupportLevel(event.target.value)}
         >
-          <option value="">Not assessed</option>
+          <option value="">{strings.notAssessedOption}</option>
           {supportLevelOptions.map((label) => (
             <option key={label} value={label}>
               {label}
@@ -112,13 +118,13 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
             checked={updateNeeded}
             onChange={(event) => setUpdateNeeded(event.target.checked)}
           />
-          Update needed
+          {strings.updateNeededLabel}
         </label>
-        <p className="field-hint">Flag it if this contact&apos;s info needs fixing (number, address, name, etc.)</p>
+        <p className="field-hint">{strings.updateNeededHint}</p>
       </div>
       {updateNeeded ? (
         <div className="field-group">
-          <label htmlFor="update-needed-notes">What needs updating?</label>
+          <label htmlFor="update-needed-notes">{strings.updateNeededNotesLabel}</label>
           <textarea
             id="update-needed-notes"
             name="update-needed-notes"
@@ -128,7 +134,7 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
         </div>
       ) : null}
       <div className="field-group">
-        <label htmlFor="notes">Notes on call</label>
+        <label htmlFor="notes">{strings.notesLabel}</label>
         <textarea
           id="notes"
           name="notes"
@@ -141,9 +147,9 @@ export function FeedbackForm({ onSubmit, canSubmit = true }: FeedbackFormProps) 
           {error}
         </p>
       ) : null}
-      {!canSubmit && !error ? <p className="form-message">Available once the call ends.</p> : null}
+      {!canSubmit && !error ? <p className="form-message">{strings.availableOnceEnded}</p> : null}
       <button className="button button--primary" type="submit" disabled={submitting || !canSubmit}>
-        {submitting ? "Submitting" : "Submit and continue"}
+        {submitting ? strings.submittingButton : strings.submitButton}
       </button>
     </form>
   );
