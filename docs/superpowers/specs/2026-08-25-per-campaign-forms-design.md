@@ -189,6 +189,22 @@ values comma-joined), read directly from the stored
 `custom_field_answers` snapshot — no config lookup needed for that part,
 since the snapshot is already self-describing.
 
+There are two call sites for `syncInteractionToQomon`, not one: the
+immediate best-effort sync fired from `POST /api/contacts/[id]/interactions`
+(which has the submitting campaign already in hand), and the cron retry
+route (`/api/qomon/sync`) that re-attempts previously-failed syncs read back
+via `listUnsyncedInteractions()`. The retry route has no request-scoped
+campaign at all — it can be retrying interactions from many different
+campaigns in one run — so `ContactInteraction` gains a `campaignId` field
+(mirroring the `campaign_id` column the DB already stamps via trigger) and
+the retry route resolves each interaction's campaign's `formConfig`
+independently, caching lookups per campaign within one invocation to avoid
+re-querying the same campaign for every one of its pending interactions.
+This means a retried sync uses whatever `formConfig` is current at retry
+time, not a stale copy from when the interaction was originally submitted —
+appropriate for a retry, since a tag rename between submission and a later
+successful retry should use the corrected mapping.
+
 ## Migration
 
 No backfill script is needed — every existing campaign gets a
