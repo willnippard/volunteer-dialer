@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { Tutorial } from "@/components/tutorial";
+import { getServerDictionary } from "@/lib/i18n/server-dictionary";
 import { getSession } from "@/lib/auth/session";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { TUTORIAL_STEPS } from "@/lib/tutorial-steps";
@@ -7,16 +9,10 @@ import { TUTORIAL_STEPS } from "@/lib/tutorial-steps";
 export const dynamic = "force-dynamic";
 
 export default async function TutorialStepPage({ params }: { params: Promise<{ step: string }> }) {
+  const dictionary = await getServerDictionary();
+
   if (!hasPublicSupabaseConfig()) {
-    return (
-      <main className="centered-page">
-        <section className="notice-panel">
-          <p className="eyebrow">Setup needed</p>
-          <h1>Connect the call desk.</h1>
-          <p>Add the Supabase and Twilio settings described in the README, then reload this page.</p>
-        </section>
-      </main>
-    );
+    return <SetupNeededNotice dictionary={dictionary.setupNeeded} />;
   }
 
   const session = await getSession();
@@ -32,7 +28,7 @@ export default async function TutorialStepPage({ params }: { params: Promise<{ s
   return (
     <main className="desk-shell start-shell">
       <section className="start-card">
-        <Tutorial step={step} />
+        <Tutorial step={step} dictionary={dictionary} />
       </section>
     </main>
   );

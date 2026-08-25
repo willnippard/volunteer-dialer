@@ -1,4 +1,5 @@
 import { CallStatusRail } from "@/components/call-status";
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import type { CallStatus } from "@/lib/calls/domain";
 
 export type TutorialPreviewHighlight = "start" | "review" | "controls" | "feedback";
@@ -26,42 +27,51 @@ function Badge({ n }: { n: number }) {
 // built to match what each real screen actually shows, not an invented
 // approximation. The status rail is the one actual shared component (so
 // it's pixel-accurate, note text included); everything else reuses
-// .button classes to look authentic. Decorative (aria-hidden) so it never
-// competes with the real step text.
+// .button classes to look authentic, and reuses the exact same dictionary
+// strings as the real UI so the mockup can't drift out of sync with real
+// copy changes. Decorative (aria-hidden) so it never competes with the
+// real step text. A couple of sample values (a placeholder name/city) stay
+// hardcoded -- they're example data, not app copy.
 //
 // Only the one workspace state that matches the current step renders --
 // the real app never shows Next Contact, the contact card, call controls,
 // and the wrap-up form all at once, so neither should this.
-export function TutorialPreview({ highlight }: { highlight: TutorialPreviewHighlight }) {
+export function TutorialPreview({
+  highlight,
+  dictionary = getDictionary(DEFAULT_LOCALE),
+}: {
+  highlight: TutorialPreviewHighlight;
+  dictionary?: Dictionary;
+}) {
   const rail = RAIL_STATE[highlight];
 
   return (
     <div className="tutorial-preview" aria-hidden="true">
       <div className={highlight === "start" ? "tutorial-preview-rail tutorial-preview-rail--active" : "tutorial-preview-rail"}>
         {highlight === "start" && <Badge n={1} />}
-        <CallStatusRail status={rail.status} elapsedSeconds={rail.elapsedSeconds} />
+        <CallStatusRail status={rail.status} elapsedSeconds={rail.elapsedSeconds} dictionary={dictionary} />
       </div>
 
       <div className="tutorial-preview-workspace">
         {highlight === "start" ? (
           <div className="tutorial-preview-focus">
             <Badge n={2} />
-            <span className="button button--primary button--call">Next Contact</span>
+            <span className="button button--primary button--call">{dictionary.dialer.nextContactButton}</span>
           </div>
         ) : highlight === "review" ? (
           <div className="tutorial-preview-section">
             <div className="tutorial-preview-focus">
               <Badge n={1} />
               <div>
-                <p className="eyebrow">Next contact</p>
+                <p className="eyebrow">{dictionary.contactCard.eyebrow}</p>
                 <p className="tutorial-preview-name">Jane D.</p>
                 <dl className="tutorial-preview-details">
                   <div>
-                    <dt>Member status</dt>
+                    <dt>{dictionary.contactCard.memberStatusLabel}</dt>
                     <dd>Member</dd>
                   </div>
                   <div>
-                    <dt>Location</dt>
+                    <dt>{dictionary.contactCard.locationLabel}</dt>
                     <dd>Toronto, ON</dd>
                   </div>
                 </dl>
@@ -69,16 +79,16 @@ export function TutorialPreview({ highlight }: { highlight: TutorialPreviewHighl
             </div>
             <div className="tutorial-preview-focus">
               <Badge n={2} />
-              <span className="tutorial-preview-disclosure">▸ Call script</span>
+              <span className="tutorial-preview-disclosure">▸ {dictionary.callScript.summary}</span>
             </div>
             <div className="tutorial-preview-buttons">
               <div className="tutorial-preview-focus">
                 <Badge n={3} />
-                <span className="button button--primary button--call">Call</span>
+                <span className="button button--primary button--call">{dictionary.contactCard.callButton}</span>
               </div>
               <div className="tutorial-preview-focus">
                 <Badge n={4} />
-                <span className="button button--quiet">Skip — return to pool</span>
+                <span className="button button--quiet">{dictionary.contactCard.skipButton}</span>
               </div>
             </div>
           </div>
@@ -86,15 +96,15 @@ export function TutorialPreview({ highlight }: { highlight: TutorialPreviewHighl
           <div className="tutorial-preview-buttons tutorial-preview-buttons--stacked">
             <div className="tutorial-preview-focus">
               <Badge n={1} />
-              <span className="button button--quiet">Mute</span>
+              <span className="button button--quiet">{dictionary.callControls.mute}</span>
             </div>
             <div className="tutorial-preview-focus">
               <Badge n={2} />
-              <span className="button button--voicemail">Leave voicemail</span>
+              <span className="button button--voicemail">{dictionary.callControls.leaveVoicemail}</span>
             </div>
             <div className="tutorial-preview-focus">
               <Badge n={3} />
-              <span className="button button--danger">Hang up</span>
+              <span className="button button--danger">{dictionary.callControls.hangUp}</span>
             </div>
           </div>
         ) : (
@@ -102,20 +112,20 @@ export function TutorialPreview({ highlight }: { highlight: TutorialPreviewHighl
             <div className="tutorial-preview-focus">
               <Badge n={1} />
               <span className="tutorial-preview-field">
-                <span className="tutorial-preview-label">Outcome</span>
-                <span className="tutorial-preview-input">Reached</span>
+                <span className="tutorial-preview-label">{dictionary.feedbackForm.outcomeLabel}</span>
+                <span className="tutorial-preview-input">{dictionary.feedbackForm.outcomeOptions.reached}</span>
               </span>
             </div>
             <div className="tutorial-preview-focus">
               <Badge n={2} />
               <span className="tutorial-preview-field">
-                <span className="tutorial-preview-label">Notes</span>
+                <span className="tutorial-preview-label">{dictionary.tutorialPreview.notesShortLabel}</span>
                 <span className="tutorial-preview-input tutorial-preview-input--tall" />
               </span>
             </div>
             <div className="tutorial-preview-focus">
               <Badge n={3} />
-              <span className="button button--primary">Submit and continue</span>
+              <span className="button button--primary">{dictionary.feedbackForm.submitButton}</span>
             </div>
           </div>
         )}
