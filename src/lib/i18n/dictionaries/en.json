@@ -1,0 +1,243 @@
+{
+  "common": {
+    "eyebrow": "Campaign call desk",
+    "reconnecting": "Connection interrupted. Reconnecting…",
+    "readyToGetCalling": "Ready to get calling?"
+  },
+  "setupNeeded": {
+    "eyebrow": "Setup needed",
+    "title": "Connect the call desk.",
+    "body": "Add the Supabase and Twilio settings described in the README, then reload this page."
+  },
+  "signIn": {
+    "heroTitle": "One clear line to the next conversation.",
+    "subtitle": "Enter the shared call desk password to continue.",
+    "volunteerAccessEyebrow": "Volunteer access",
+    "signInHeading": "Sign in",
+    "privacyNote": "This desk logs the number called and call length. Conversations are never recorded."
+  },
+  "passwordForm": {
+    "nameLabel": "Name",
+    "nameHint": "(this is just used for notes)",
+    "passwordLabel": "Password",
+    "signInButton": "Sign in",
+    "signingInButton": "Signing in",
+    "errors": {
+      "nameRequired": "Enter your name.",
+      "passwordRequired": "Enter the call desk password.",
+      "incorrectPassword": "Incorrect password.",
+      "signInFailed": "Sign-in failed. Try again."
+    }
+  },
+  "welcome": {
+    "heading": "Welcome to the call desk.",
+    "note": "Make a test call to check your mic and speakers, or jump straight into calling.",
+    "testSetupLink": "Test your setup"
+  },
+  "tutorial": {
+    "stepOf": "Step {step} of {total}",
+    "back": "Back",
+    "return": "Return",
+    "skipTutorial": "Skip tutorial",
+    "openFirstCall": "Open up your first call",
+    "next": "Next",
+    "steps": [
+      {
+        "title": "Here's what your first screen looks like",
+        "items": [
+          {
+            "term": "Signal",
+            "description": "On the left — it stays right here the whole time you're on the desk, showing whether you're ready, connecting, or on an active call."
+          },
+          {
+            "term": "Next Contact",
+            "description": "On the right — tap this to load your first contact and get going."
+          }
+        ]
+      },
+      {
+        "title": "Call, or Skip",
+        "items": [
+          {
+            "term": "Contact information",
+            "description": "Their member status and location are shown here, so you know a bit about who you're calling."
+          },
+          {
+            "term": "Call script",
+            "description": "Tap to expand it and read from it while you talk."
+          },
+          { "term": "Call", "description": "Starts dialing once you're ready." },
+          {
+            "term": "Skip — return to pool",
+            "description": "If this isn't a good contact to call right now, puts them back in the pool for someone else — nothing is lost."
+          }
+        ]
+      },
+      {
+        "title": "While you're on the call",
+        "items": [
+          {
+            "term": "Mute / Unmute",
+            "description": "Turns your mic off. You can still hear them, they can't hear you."
+          },
+          {
+            "term": "Leave voicemail",
+            "description": "Plays our message automatically if you hit their voicemail, so you're free to move on right away."
+          },
+          { "term": "Hang up", "description": "Ends the call." }
+        ]
+      },
+      {
+        "title": "Wrap up, then go again",
+        "items": [
+          {
+            "term": "Outcome",
+            "description": "Record what happened: reached, left voicemail, no answer, wrong number, or do not call."
+          },
+          {
+            "term": "Notes",
+            "description": "Jot down anything worth remembering about the conversation."
+          },
+          {
+            "term": "Submit and continue",
+            "description": "Saves it, and takes you straight back to Next Contact — ready to do it again."
+          }
+        ]
+      }
+    ]
+  },
+  "tutorialPreview": {
+    "notesShortLabel": "Notes"
+  },
+  "landing": {
+    "title": "Test your setup",
+    "note": "Make a test call to check your microphone and speakers before you start calling."
+  },
+  "testCall": {
+    "makeTestCallButton": "Make a test call",
+    "setupProgressAriaLabel": "Setup progress",
+    "progressSpeakers": "Speakers",
+    "progressMicCheck": "Mic check",
+    "micLevelAriaLabel": "Microphone input level",
+    "didYouHearPrompt": "Did you hear the test message?",
+    "sayAFewWordsPrompt": "Say a few words out loud.",
+    "autoEndedPrompt": "Press \"{button}\" if you still need to test.",
+    "allSetPrompt": "You're all set — your mic and speakers are working.",
+    "didntHearTryAgain": "Didn't hear it — try again",
+    "makeAnotherTestCall": "Make another test call",
+    "skip": "Skip",
+    "yesIHeardIt": "Yes, I heard it",
+    "step1Title": "Step 1 of 2 — Speakers",
+    "step2Title": "Step 2 of 2 — Mic check",
+    "autoEndedTitle": "Call auto-ended at 1 minute",
+    "completeTitle": "✓ Test complete",
+    "hints": {
+      "tooLoud": "Too loud — pull back a little.",
+      "confirmed": "✓ You're coming through great.",
+      "cantSeeBars": "Can't see bars? Try talking louder.",
+      "keepTalking": "Keep talking until you see a checkmark here."
+    },
+    "errors": {
+      "micRequired": "Microphone access is required to make a test call.",
+      "couldNotStart": "The test call could not start.",
+      "interrupted": "The test call was interrupted."
+    }
+  },
+  "dialer": {
+    "pageHeading": "Make the next call count.",
+    "signOutButton": "Sign out",
+    "callingForEyebrow": "You're calling for",
+    "nextContactButton": "Next Contact",
+    "findingContact": "Finding contact",
+    "onTheLineWithEyebrow": "On the line with",
+    "callEndedWrapUpEyebrow": "Call ended — wrap up",
+    "connectingYourLine": "Connecting your line…",
+    "voicemailPlayingTitle": "Voicemail is playing",
+    "voicemailPlayingBody": "You are free to move to the next person. Twilio will finish the message.",
+    "campaignUnavailable": {
+      "eyebrow": "Call desk",
+      "title": "Not authorized.",
+      "instructions": "Ask an organizer for the current campaign password, then sign in again.",
+      "backToSignIn": "Back to sign in"
+    },
+    "errors": {
+      "nextContactFailed": "The next contact could not be loaded.",
+      "noContactsAvailable": "No contacts are available right now. Thanks so much for all your help and please return to the volunteer Zoom call when you're ready.",
+      "skipFailed": "This contact could not be skipped.",
+      "callCouldNotStart": "The call could not start.",
+      "micRequired": "Microphone and speaker access are required to make calls.",
+      "browserCallInterrupted": "The browser call was interrupted.",
+      "numberCouldNotBeDialed": "The number could not be dialed.",
+      "voicemailCouldNotStart": "Voicemail could not start. Stay on the line or hang up.",
+      "feedbackCouldNotBeSubmitted": "The feedback could not be submitted."
+    }
+  },
+  "callControls": {
+    "ariaLabel": "Call controls",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "leaveVoicemail": "Leave voicemail",
+    "startingVoicemail": "Starting voicemail",
+    "hangUp": "Hang up"
+  },
+  "callStatus": {
+    "ariaLabel": "Call status",
+    "eyebrow": "Signal",
+    "defaultNote": "One call at a time. Listen for the voicemail beep before handing it off.",
+    "labels": {
+      "idle": "Ready",
+      "preparing": "Preparing",
+      "connecting": "Connecting",
+      "ringing": "Ringing",
+      "active": "Call active",
+      "voicemail_requested": "Starting voicemail",
+      "voicemail_playing": "Voicemail is playing",
+      "completed": "Call ended",
+      "busy": "Line busy",
+      "no_answer": "No answer",
+      "failed": "Call failed",
+      "canceled": "Call canceled",
+      "ended": "Call ended"
+    }
+  },
+  "contactCard": {
+    "eyebrow": "Next contact",
+    "memberStatusLabel": "Member status",
+    "unknown": "Unknown",
+    "locationLabel": "Location",
+    "ridingLabel": "Riding",
+    "preferredLanguageLabel": "Preferred language",
+    "tagsEyebrow": "Tags",
+    "callButton": "Call",
+    "skipButton": "Skip — return to pool",
+    "skippingButton": "Skipping"
+  },
+  "callScript": {
+    "summary": "Call script"
+  },
+  "feedbackForm": {
+    "outcomeLabel": "Outcome",
+    "chooseOutcomeOption": "Choose an outcome",
+    "outcomeOptions": {
+      "reached": "Reached",
+      "voicemail": "Left voicemail",
+      "noAnswer": "No answer",
+      "wrongNumber": "Wrong number",
+      "doNotCall": "Do not call"
+    },
+    "supportLevelLabel": "Support level",
+    "notAssessedOption": "Not assessed",
+    "updateNeededLabel": "Update needed",
+    "updateNeededHint": "Flag it if this contact's info needs fixing (number, address, name, etc.)",
+    "updateNeededNotesLabel": "What needs updating?",
+    "notesLabel": "Notes on call",
+    "availableOnceEnded": "Available once the call ends.",
+    "submitButton": "Submit and continue",
+    "submittingButton": "Submitting",
+    "errors": {
+      "finishCallFirst": "Finish the call before submitting feedback.",
+      "chooseOutcomeFirst": "Choose an outcome before submitting.",
+      "couldNotSubmit": "The feedback could not be submitted."
+    }
+  }
+}
