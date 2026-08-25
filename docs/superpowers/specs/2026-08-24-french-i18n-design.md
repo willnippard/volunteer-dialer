@@ -4,8 +4,9 @@
 
 Add French as a second language for the volunteer-facing flow. All UI copy in
 scope moves into a JSON dictionary (`en.json`), with lookups replacing
-hardcoded strings. A `fr.json` translation and a visible EN/FR toggle follow
-in a second phase once the English dictionary is wired through and correct.
+hardcoded strings, and a visible EN/FR toggle ships in this same pass. A
+`fr.json` translation follows in a second phase — the toggle is fully wired
+end-to-end already, it just has nothing but English to show until then.
 
 ## Goals
 
@@ -38,8 +39,9 @@ in a second phase once the English dictionary is wired through and correct.
 Everything under the new `(volunteer)` route group (paths unchanged):
 
 - `/` (`page.tsx`, shared `PasswordForm` — also rendered from `/admin`'s
-  sign-in state, which passes it the fixed English dictionary directly, so
-  it's unaffected by whatever a volunteer's locale cookie says)
+  sign-in state with no `dictionary` prop at all, so it renders off the
+  same English default every component falls back to, unaffected by
+  whatever a volunteer's locale cookie says)
 - `/welcome` (`Welcome`)
 - `/tutorial`, `/tutorial/[step]` (`Tutorial`, `TutorialPreview`,
   `TUTORIAL_STEPS` data)
@@ -49,9 +51,9 @@ Everything under the new `(volunteer)` route group (paths unchanged):
 
 Included cleanup: the "Setup needed" notice panel
 (`hasPublicSupabaseConfig()` fallback) is currently duplicated verbatim
-across five pages (`/`, `/welcome`, `/tutorial`, `/tutorial/[step]`,
+across six pages (`/`, `/welcome`, `/tutorial`, `/tutorial/[step]`,
 `/test-setup`, and `/admin`). Extract it to one shared
-`SetupNeededNotice` component so it's translated once, not five times.
+`SetupNeededNotice` component so it's translated once, not six times.
 
 ## Architecture
 
@@ -156,6 +158,13 @@ not app copy, and don't need translation.
   dictionary — it renders no translated text of its own) and renders
   `<LanguageToggle currentLocale={locale} />` above `{children}`, so the
   toggle appears consistently on every page in scope, including sign-in.
+  The root `<html>` element (`src/app/layout.tsx`) stays hardcoded
+  `lang="en"` — it also wraps `/admin`, which never changes locale — so
+  this layout instead wraps `{children}` in a `<div lang={locale}>`,
+  correctly scoping the `lang` attribute to the volunteer-facing content
+  the cookie actually governs, without stamping `lang="fr"` on English
+  admin pages for a browser that happens to carry the cookie from a
+  previous volunteer session.
 - `LanguageToggle` (`src/components/language-toggle.tsx`, `"use client"`):
   two small EN/FR controls (language codes and the group's `aria-label` are
   hardcoded, not translated — a language switcher's own labels don't need
@@ -168,13 +177,54 @@ not app copy, and don't need translation.
 
 1. **This pass:** all of the above, with `en.json` as the only dictionary.
    Every in-scope string moves from hardcoded JSX/data into dictionary
-   lookups; visible behavior and copy are unchanged. `LanguageToggle` renders
-   but only "en" has real content yet (selecting "fr" would show the same
-   English strings until phase 2 — acceptable since phase 2 follows
-   immediately after, in the same effort).
+   lookups; visible behavior and copy are unchanged. `LanguageToggle` ships
+   fully wired (cookie, `router.refresh()`, persistence) but only "en" has
+   real content yet — selecting "fr" shows the same English strings until
+   phase 2 lands `fr.json`.
 2. **Follow-up:** write `fr.json` with real French translations (done
    directly, not machine-placeholder text), at which point the toggle
    becomes fully functional.
+
+## Known limitations (carried into phase 2)
+
+Found during this pass's final review — real gaps, but ones that can't
+actually manifest until `fr.json` exists, so they're recorded here rather
+than fixed now (fixing them would mean guessing at fr.json's shape early,
+or expanding this pass's scope past "wire the dictionary through with no
+visible change"):
+
+- **Server-supplied error strings shadow their dictionary fallback.**
+  Several error paths follow the shape `throw new Error(result.error ||
+  strings.errors.someKey)` (`PasswordForm`, several places in `Dialer`), but
+  the API routes they call (`/api/auth/login`, etc.) always return an
+  English `error` string, which wins the `||` every time. Once `fr.json`
+  translates `someKey`, that translation will never actually render for a
+  French volunteer — including for the single most common error in the
+  app, an incorrect sign-in password. Fixing this means either having the
+  affected API routes return stable error codes the client maps through
+  the dictionary itself, or (for sign-in specifically, where the client
+  already pre-validates name/password presence) dropping the `result.error
+  ||` fallback entirely. Same issue applies to `(volunteer)/dialer/page.tsx`'s
+  campaign-unavailable panel, which renders an untranslated
+  `{error.message}` from the service layer next to a translated
+  `{strings.instructions}`.
+- **`tutorial.steps` has no cross-locale shape guard.** `Tutorial` indexes
+  `dictionary.tutorial.steps[step - 1]` and trusts `TUTORIAL_STEPS.length`
+  (a separate, code-side source) for range validation. When `fr.json` is
+  written, a `steps` array with a different length or an `items` array
+  that doesn't match `itemSpans`' length for some step would ship green
+  (today's tests only check `"en"`) and crash `/tutorial/[step]` at
+  runtime. Phase 2 should add a test that asserts this shape across every
+  locale in `dictionaries.ts`, not just English.
+- **Tutorial prose repeats button copy as independent dictionary entries**
+  (`tutorial.steps[1].items[3].term` is the literal string
+  `"Skip — return to pool"`, matching `contactCard.skipButton` by
+  coincidence of authorship, not by reference). `TutorialPreview` was
+  deliberately built to reuse the real keys so its mockup can't drift: the
+  step-by-step instructions next to it were not, so a French translation
+  could describe a button using different wording than the button itself
+  shows. Worth a handful of equality assertions once `fr.json` exists to
+  catch this before it ships.
 
 ## Testing
 
