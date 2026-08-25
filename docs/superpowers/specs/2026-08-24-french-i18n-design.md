@@ -84,9 +84,16 @@ across five pages (`/`, `/welcome`, `/tutorial`, `/tutorial/[step]`,
 ### Getting strings into components
 
 No Context, no Provider — every component that needs translated text takes
-`dictionary: Dictionary` (or, for `SetupNeededNotice`, just the three
-strings it needs) as a plain prop, threaded down from whichever `page.tsx`
-renders it. Two things ruled this in over a Context-based approach:
+an **optional** `dictionary?: Dictionary` prop (or, for `SetupNeededNotice`,
+`dictionary?: Dictionary["setupNeeded"]`), defaulting via a plain
+destructuring default to `getDictionary(DEFAULT_LOCALE)` (English) when not
+passed. Real pages always pass their resolved dictionary explicitly; the
+default exists purely so every *existing* test call site — which renders
+these components with no dictionary prop at all — keeps compiling and
+passing unchanged, since a destructuring default is an ordinary synchronous
+function call, not a hook, so it's exactly as safe in a real Server
+Component as in a test. Two things ruled in prop-threading over a
+Context-based approach in the first place:
 
 - **A shared component can sit on both a server-only path and a
   client-only path.** `CallStatusRail` (`call-status.tsx`) is rendered both
@@ -115,13 +122,12 @@ into whatever it renders (`Welcome`, `Tutorial`, `Dialer`, `Landing`,
 (`Dialer` → `ContactCard`/`CallControls`/`CallStatusRail`/`CallScript`/
 `FeedbackForm`; `Tutorial` → `TutorialPreview`) exactly like any other prop.
 
-`SetupNeededNotice` (`src/components/setup-needed-notice.tsx`) takes
-`eyebrow`/`title`/`body` as props, not a `dictionary`, since it's also used
-by `/admin/page.tsx` (outside the `(volunteer)` group). Pages inside
-`(volunteer)` pass `{...dictionary.setupNeeded}`; `/admin/page.tsx` passes
-the same three English strings it hardcodes today, via
-`getDictionary("en")` called directly — no cookie read, fully decoupled
-from the locale system.
+`SetupNeededNotice` (`src/components/setup-needed-notice.tsx`) is used by
+`/admin/page.tsx` too (outside the `(volunteer)` group). Pages inside
+`(volunteer)` pass `dictionary={dictionary.setupNeeded}`; `/admin/page.tsx`
+renders `<SetupNeededNotice />` with no props at all, relying on the same
+English default every other component falls back to — no cookie read, no
+i18n import, fully decoupled from the locale system.
 
 ### Tutorial data
 
@@ -172,16 +178,14 @@ not app copy, and don't need translation.
 
 ## Testing
 
-Every component in scope now requires a `dictionary` (or, for
-`SetupNeededNotice`, string) prop it didn't take before, so every existing
-test that renders one of them (`dialer.test.tsx`, `feedback-form.test.tsx`,
-`landing.test.tsx`, `password-form.test.tsx`, `test-call.test.tsx`,
-`welcome.test.tsx`, `tutorial.test.tsx`, `contact-card.test.tsx`,
-`call-status.test.tsx` if it exists) needs that call site updated to pass
-`dictionary={getDictionary("en")}` (or the specific slice a component
-takes). The displayed text itself is byte-identical to today's hardcoded
-strings, so no assertion text changes — only the render call sites gain a
-prop.
+Because `dictionary` defaults to English on every component, every existing
+test (`dialer.test.tsx`, `feedback-form.test.tsx`, `landing.test.tsx`,
+`password-form.test.tsx`, `test-call.test.tsx`, `welcome.test.tsx`,
+`tutorial.test.tsx`, `contact-card.test.tsx`, and any others rendering an
+in-scope component) needs **no changes at all** — the displayed text is
+byte-identical to today's hardcoded strings, and none of them pass a
+`dictionary` prop, so they all fall through to the same default a real
+English-locale request would resolve to.
 
 New tests: `dictionaries.ts` (`hasLocale`/`getDictionary`), `locale.ts`
 (`getLocale` defaulting behavior), and `LanguageToggle` (renders both
