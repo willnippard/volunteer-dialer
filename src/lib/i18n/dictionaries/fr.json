@@ -1,0 +1,243 @@
+{
+  "common": {
+    "eyebrow": "Bureau d’appels de campagne",
+    "reconnecting": "Connexion interrompue. Reconnexion en cours…",
+    "readyToGetCalling": "Prêt à commencer à appeler?"
+  },
+  "setupNeeded": {
+    "eyebrow": "Configuration requise",
+    "title": "Connectez le bureau d’appels.",
+    "body": "Ajoutez les paramètres Supabase et Twilio décrits dans le README, puis rechargez cette page."
+  },
+  "signIn": {
+    "heroTitle": "Une ligne claire vers la prochaine conversation.",
+    "subtitle": "Entrez le mot de passe partagé du bureau d’appels pour continuer.",
+    "volunteerAccessEyebrow": "Accès bénévole",
+    "signInHeading": "Se connecter",
+    "privacyNote": "Ce bureau enregistre le numéro composé et la durée de l’appel. Les conversations ne sont jamais enregistrées."
+  },
+  "passwordForm": {
+    "nameLabel": "Nom",
+    "nameHint": "(utilisé seulement pour les notes)",
+    "passwordLabel": "Mot de passe",
+    "signInButton": "Se connecter",
+    "signingInButton": "Connexion en cours",
+    "errors": {
+      "nameRequired": "Entrez votre nom.",
+      "passwordRequired": "Entrez le mot de passe du bureau d’appels.",
+      "incorrectPassword": "Mot de passe incorrect.",
+      "signInFailed": "Échec de la connexion. Réessayez."
+    }
+  },
+  "welcome": {
+    "heading": "Bienvenue au bureau d’appels.",
+    "note": "Effectuez un appel test pour vérifier votre micro et vos haut-parleurs, ou commencez à appeler tout de suite.",
+    "testSetupLink": "Testez votre configuration"
+  },
+  "tutorial": {
+    "stepOf": "Étape {step} sur {total}",
+    "back": "Précédent",
+    "return": "Retour",
+    "skipTutorial": "Passer le tutoriel",
+    "openFirstCall": "Ouvrez votre premier appel",
+    "next": "Suivant",
+    "steps": [
+      {
+        "title": "Voici à quoi ressemble votre premier écran",
+        "items": [
+          {
+            "term": "Signal",
+            "description": "À gauche — il reste ici tout le temps que vous êtes au bureau d’appels, indiquant si vous êtes prêt, en train de vous connecter ou en plein appel."
+          },
+          {
+            "term": "Prochain contact",
+            "description": "À droite — touchez ceci pour charger votre premier contact et commencer."
+          }
+        ]
+      },
+      {
+        "title": "Appeler ou passer",
+        "items": [
+          {
+            "term": "Renseignements sur le contact",
+            "description": "Leur statut de membre et leur emplacement sont affichés ici, pour que vous en sachiez un peu plus sur la personne que vous appelez."
+          },
+          {
+            "term": "Scénario d’appel",
+            "description": "Touchez pour le déplier et le lire pendant que vous parlez."
+          },
+          { "term": "Appeler", "description": "Lance la composition dès que vous êtes prêt." },
+          {
+            "term": "Passer — remettre dans le bassin",
+            "description": "Si ce n’est pas un bon moment pour appeler ce contact, il est remis dans le bassin pour quelqu’un d’autre — rien n’est perdu."
+          }
+        ]
+      },
+      {
+        "title": "Pendant l’appel",
+        "items": [
+          {
+            "term": "Sourdine / Rétablir le son",
+            "description": "Coupe votre micro. Vous pouvez toujours les entendre, mais ils ne peuvent pas vous entendre."
+          },
+          {
+            "term": "Laisser un message vocal",
+            "description": "Joue automatiquement notre message si vous tombez sur leur boîte vocale, pour que vous puissiez passer au suivant tout de suite."
+          },
+          { "term": "Raccrocher", "description": "Met fin à l’appel." }
+        ]
+      },
+      {
+        "title": "Terminez, puis recommencez",
+        "items": [
+          {
+            "term": "Résultat",
+            "description": "Notez ce qui s’est passé : rejoint, message vocal laissé, pas de réponse, mauvais numéro ou ne pas appeler."
+          },
+          {
+            "term": "Notes",
+            "description": "Notez tout ce qui vaut la peine d’être retenu au sujet de la conversation."
+          },
+          {
+            "term": "Soumettre et continuer",
+            "description": "Enregistre le tout et vous ramène directement à Prochain contact — prêt à recommencer."
+          }
+        ]
+      }
+    ]
+  },
+  "tutorialPreview": {
+    "notesShortLabel": "Notes"
+  },
+  "landing": {
+    "title": "Testez votre configuration",
+    "note": "Effectuez un appel test pour vérifier votre microphone et vos haut-parleurs avant de commencer à appeler."
+  },
+  "testCall": {
+    "makeTestCallButton": "Effectuer un appel test",
+    "setupProgressAriaLabel": "Progression de la configuration",
+    "progressSpeakers": "Haut-parleurs",
+    "progressMicCheck": "Vérification du micro",
+    "micLevelAriaLabel": "Niveau d’entrée du microphone",
+    "didYouHearPrompt": "Avez-vous entendu le message test?",
+    "sayAFewWordsPrompt": "Dites quelques mots à voix haute.",
+    "autoEndedPrompt": "Appuyez sur « {button} » si vous devez encore faire le test.",
+    "allSetPrompt": "Tout est prêt — votre micro et vos haut-parleurs fonctionnent.",
+    "didntHearTryAgain": "Pas entendu — réessayez",
+    "makeAnotherTestCall": "Effectuer un autre appel test",
+    "skip": "Passer",
+    "yesIHeardIt": "Oui, je l’ai entendu",
+    "step1Title": "Étape 1 sur 2 — Haut-parleurs",
+    "step2Title": "Étape 2 sur 2 — Vérification du micro",
+    "autoEndedTitle": "L’appel s’est terminé automatiquement après 1 minute",
+    "completeTitle": "✓ Test terminé",
+    "hints": {
+      "tooLoud": "Trop fort — reculez un peu.",
+      "confirmed": "✓ On vous entend très bien.",
+      "cantSeeBars": "Vous ne voyez pas de barres? Essayez de parler plus fort.",
+      "keepTalking": "Continuez à parler jusqu’à ce qu’une coche apparaisse ici."
+    },
+    "errors": {
+      "micRequired": "L’accès au microphone est requis pour effectuer un appel test.",
+      "couldNotStart": "L’appel test n’a pas pu démarrer.",
+      "interrupted": "L’appel test a été interrompu."
+    }
+  },
+  "dialer": {
+    "pageHeading": "Faites compter le prochain appel.",
+    "signOutButton": "Se déconnecter",
+    "callingForEyebrow": "Vous appelez pour",
+    "nextContactButton": "Prochain contact",
+    "findingContact": "Recherche d’un contact",
+    "onTheLineWithEyebrow": "En ligne avec",
+    "callEndedWrapUpEyebrow": "Appel terminé — bilan",
+    "connectingYourLine": "Connexion de votre ligne…",
+    "voicemailPlayingTitle": "La boîte vocale est en cours de lecture",
+    "voicemailPlayingBody": "Vous pouvez passer à la prochaine personne. Twilio terminera le message.",
+    "campaignUnavailable": {
+      "eyebrow": "Bureau d’appels",
+      "title": "Non autorisé.",
+      "instructions": "Demandez le mot de passe de la campagne actuelle à l’organisation, puis reconnectez-vous.",
+      "backToSignIn": "Retour à la connexion"
+    },
+    "errors": {
+      "nextContactFailed": "Le prochain contact n’a pas pu être chargé.",
+      "noContactsAvailable": "Aucun contact n’est disponible en ce moment. Merci beaucoup pour votre aide et veuillez retourner à l’appel Zoom des bénévoles quand vous serez prêt.",
+      "skipFailed": "Ce contact n’a pas pu être passé.",
+      "callCouldNotStart": "L’appel n’a pas pu démarrer.",
+      "micRequired": "L’accès au microphone et aux haut-parleurs est requis pour effectuer des appels.",
+      "browserCallInterrupted": "L’appel dans le navigateur a été interrompu.",
+      "numberCouldNotBeDialed": "Le numéro n’a pas pu être composé.",
+      "voicemailCouldNotStart": "La boîte vocale n’a pas pu démarrer. Restez en ligne ou raccrochez.",
+      "feedbackCouldNotBeSubmitted": "La rétroaction n’a pas pu être soumise."
+    }
+  },
+  "callControls": {
+    "ariaLabel": "Commandes d’appel",
+    "mute": "Sourdine",
+    "unmute": "Rétablir le son",
+    "leaveVoicemail": "Laisser un message vocal",
+    "startingVoicemail": "Démarrage de la boîte vocale",
+    "hangUp": "Raccrocher"
+  },
+  "callStatus": {
+    "ariaLabel": "État de l’appel",
+    "eyebrow": "Signal",
+    "defaultNote": "Un appel à la fois. Attendez le bip de la boîte vocale avant de démarrer le message.",
+    "labels": {
+      "idle": "Prêt",
+      "preparing": "Préparation",
+      "connecting": "Connexion",
+      "ringing": "Sonnerie",
+      "active": "Appel en cours",
+      "voicemail_requested": "Démarrage de la boîte vocale",
+      "voicemail_playing": "La boîte vocale est en cours de lecture",
+      "completed": "Appel terminé",
+      "busy": "Ligne occupée",
+      "no_answer": "Pas de réponse",
+      "failed": "Échec de l’appel",
+      "canceled": "Appel annulé",
+      "ended": "Appel terminé"
+    }
+  },
+  "contactCard": {
+    "eyebrow": "Prochain contact",
+    "memberStatusLabel": "Statut de membre",
+    "unknown": "Inconnu",
+    "locationLabel": "Emplacement",
+    "ridingLabel": "Circonscription",
+    "preferredLanguageLabel": "Langue préférée",
+    "tagsEyebrow": "Étiquettes",
+    "callButton": "Appeler",
+    "skipButton": "Passer — remettre dans le bassin",
+    "skippingButton": "Passage en cours"
+  },
+  "callScript": {
+    "summary": "Scénario d’appel"
+  },
+  "feedbackForm": {
+    "outcomeLabel": "Résultat",
+    "chooseOutcomeOption": "Choisissez un résultat",
+    "outcomeOptions": {
+      "reached": "Rejoint",
+      "voicemail": "Message vocal laissé",
+      "noAnswer": "Pas de réponse",
+      "wrongNumber": "Mauvais numéro",
+      "doNotCall": "Ne pas appeler"
+    },
+    "supportLevelLabel": "Niveau d’appui",
+    "notAssessedOption": "Non évalué",
+    "updateNeededLabel": "Mise à jour requise",
+    "updateNeededHint": "Signalez-le si les renseignements de ce contact doivent être corrigés (numéro, adresse, nom, etc.)",
+    "updateNeededNotesLabel": "Qu’est-ce qui doit être mis à jour?",
+    "notesLabel": "Notes sur l’appel",
+    "availableOnceEnded": "Disponible une fois l’appel terminé.",
+    "submitButton": "Soumettre et continuer",
+    "submittingButton": "Soumission en cours",
+    "errors": {
+      "finishCallFirst": "Terminez l’appel avant de soumettre la rétroaction.",
+      "chooseOutcomeFirst": "Choisissez un résultat avant de soumettre.",
+      "couldNotSubmit": "La rétroaction n’a pas pu être soumise."
+    }
+  }
+}

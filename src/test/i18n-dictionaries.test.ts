@@ -22,7 +22,9 @@ describe("dictionaries", () => {
     expect(dictionary.tutorial.steps).toHaveLength(4);
   });
 
-  it("temporarily resolves fr to the same content as en, until fr.json exists", () => {
-    expect(getDictionary("fr")).toBe(getDictionary("en"));
+  it("returns the French dictionary's content", () => {
+    const dictionary = getDictionary("fr");
+    expect(dictionary.common.eyebrow).toBe("Bureau d’appels de campagne");
+    expect(dictionary.tutorial.steps).toHaveLength(4);
   });
 });

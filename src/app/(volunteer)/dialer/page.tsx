@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Dialer } from "@/components/dialer";
 import { SetupNeededNotice } from "@/components/setup-needed-notice";
+import { toIntlLocale } from "@/lib/i18n/dictionaries";
+import { getLocale } from "@/lib/i18n/locale";
 import { getServerDictionary } from "@/lib/i18n/server-dictionary";
 import { getSession } from "@/lib/auth/session";
 import { CampaignServiceError, getCampaignOrThrow } from "@/lib/campaigns/service";
@@ -52,7 +54,7 @@ export default async function DialerPage() {
   }
 
   const voicemailAvailable = await hasCampaignVoicemail(session.campaignId);
-  const today = new Date().toLocaleDateString("en-US", {
+  const today = new Date().toLocaleDateString(toIntlLocale(await getLocale()), {
     weekday: "long",
     month: "long",
     day: "numeric",
