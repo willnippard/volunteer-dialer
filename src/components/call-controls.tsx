@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
+
 interface CallControlsProps {
   muted: boolean;
   voicemailPending: boolean;
@@ -5,6 +7,7 @@ interface CallControlsProps {
   onMute: () => void;
   onVoicemail: () => void;
   onHangUp: () => void;
+  dictionary?: Dictionary;
 }
 
 export function CallControls({
@@ -14,11 +17,13 @@ export function CallControls({
   onMute,
   onVoicemail,
   onHangUp,
+  dictionary = getDictionary(DEFAULT_LOCALE),
 }: CallControlsProps) {
+  const strings = dictionary.callControls;
   return (
-    <div className="call-controls" aria-label="Call controls">
+    <div className="call-controls" aria-label={strings.ariaLabel}>
       <button className="button button--quiet" type="button" onClick={onMute}>
-        {muted ? "Unmute" : "Mute"}
+        {muted ? strings.unmute : strings.mute}
       </button>
       <button
         className="button button--voicemail"
@@ -26,10 +31,10 @@ export function CallControls({
         disabled={!voicemailEnabled || voicemailPending}
         onClick={onVoicemail}
       >
-        {voicemailPending ? "Starting voicemail" : "Leave voicemail"}
+        {voicemailPending ? strings.startingVoicemail : strings.leaveVoicemail}
       </button>
       <button className="button button--danger" type="button" onClick={onHangUp}>
-        Hang up
+        {strings.hangUp}
       </button>
     </div>
   );
