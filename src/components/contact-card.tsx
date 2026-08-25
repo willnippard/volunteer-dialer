@@ -1,4 +1,5 @@
 import { CallScript } from "@/components/call-script";
+import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 
 export interface PublicContact {
   id: string;
@@ -19,11 +20,12 @@ interface ContactCardProps {
   onCall: () => void;
   onSkip: () => void;
   callScript: string;
+  dictionary?: Dictionary;
 }
 
-function formatLocation(city: string | null, province: string | null): string {
+function formatLocation(city: string | null, province: string | null, unknown: string): string {
   if (city && province) return `${city}, ${province}`;
-  return city || province || "Unknown";
+  return city || province || unknown;
 }
 
 // Donor info is hidden from the UI entirely for now (org-wide decision,
@@ -44,11 +46,17 @@ function displayTags(tags: string[]): string[] {
 interface ContactSummaryProps {
   contact: PublicContact;
   eyebrow: string;
+  dictionary?: Dictionary;
 }
 
 // Shared with the in-call and post-call views (Dialer) so the volunteer never
 // loses sight of who they're talking to once a call starts.
-export function ContactSummary({ contact, eyebrow }: ContactSummaryProps) {
+export function ContactSummary({
+  contact,
+  eyebrow,
+  dictionary = getDictionary(DEFAULT_LOCALE),
+}: ContactSummaryProps) {
+  const strings = dictionary.contactCard;
   const tags = displayTags(contact.tags);
   return (
     <div className="contact-summary">
@@ -58,25 +66,25 @@ export function ContactSummary({ contact, eyebrow }: ContactSummaryProps) {
       </h2>
       <dl className="contact-card-details">
         <div>
-          <dt>Member status</dt>
-          <dd>{contact.memberStatus || "Unknown"}</dd>
+          <dt>{strings.memberStatusLabel}</dt>
+          <dd>{contact.memberStatus || strings.unknown}</dd>
         </div>
         <div>
-          <dt>Location</dt>
-          <dd>{formatLocation(contact.city, contact.province)}</dd>
+          <dt>{strings.locationLabel}</dt>
+          <dd>{formatLocation(contact.city, contact.province, strings.unknown)}</dd>
         </div>
         <div>
-          <dt>Riding</dt>
-          <dd>{contact.riding || "Unknown"}</dd>
+          <dt>{strings.ridingLabel}</dt>
+          <dd>{contact.riding || strings.unknown}</dd>
         </div>
         <div>
-          <dt>Preferred language</dt>
-          <dd>{contact.preferredLanguage || "Unknown"}</dd>
+          <dt>{strings.preferredLanguageLabel}</dt>
+          <dd>{contact.preferredLanguage || strings.unknown}</dd>
         </div>
       </dl>
       {tags.length > 0 ? (
         <div className="contact-tags">
-          <p className="eyebrow">Tags</p>
+          <p className="eyebrow">{strings.tagsEyebrow}</p>
           <ul className="tag-list">
             {tags.map((tag) => (
               <li key={tag} className="tag-pill">
@@ -97,11 +105,13 @@ export function ContactCard({
   onCall,
   onSkip,
   callScript,
+  dictionary = getDictionary(DEFAULT_LOCALE),
 }: ContactCardProps) {
+  const strings = dictionary.contactCard;
   return (
     <div className="contact-card">
-      <ContactSummary contact={contact} eyebrow="Next contact" />
-      <CallScript script={callScript} />
+      <ContactSummary contact={contact} eyebrow={strings.eyebrow} dictionary={dictionary} />
+      <CallScript script={callScript} dictionary={dictionary} />
       <div className="contact-card-actions">
         <button
           className="button button--primary button--call"
@@ -109,10 +119,10 @@ export function ContactCard({
           disabled={disabled}
           onClick={onCall}
         >
-          Call
+          {strings.callButton}
         </button>
         <button className="button button--quiet" type="button" disabled={disabled} onClick={onSkip}>
-          {skipping ? "Skipping" : "Skip — return to pool"}
+          {skipping ? strings.skippingButton : strings.skipButton}
         </button>
       </div>
     </div>
