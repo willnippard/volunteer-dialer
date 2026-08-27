@@ -22,9 +22,15 @@ export async function POST(
           callId?: unknown;
           updateNeeded?: unknown;
           updateNeededNotes?: unknown;
+          callbackRequested?: unknown;
+          callbackDays?: unknown;
+          callbackTimes?: unknown;
           dataTeamNotes?: unknown;
         }
       | null;
+
+    const stringArray = (value: unknown): string[] | undefined =>
+      Array.isArray(value) && value.every((item) => typeof item === "string") ? value : undefined;
 
     const interaction = await submitInteraction(
       {
@@ -38,6 +44,9 @@ export async function POST(
         updateNeeded: body?.updateNeeded === true,
         updateNeededNotes:
           typeof body?.updateNeededNotes === "string" ? body.updateNeededNotes : undefined,
+        callbackRequested: body?.callbackRequested === true,
+        callbackDays: stringArray(body?.callbackDays),
+        callbackTimes: stringArray(body?.callbackTimes),
         dataTeamNotes: typeof body?.dataTeamNotes === "string" ? body.dataTeamNotes : undefined,
       },
       new SupabaseContactRepository(),

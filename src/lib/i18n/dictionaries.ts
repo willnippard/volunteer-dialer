@@ -19,11 +19,6 @@ export function getDictionary(locale: Locale): Dictionary {
   return dictionaries[locale];
 }
 
-const intlTags: Record<Locale, string> = {
-  en: "en-CA",
-  fr: "fr-CA",
-};
-
 export function toIntlLocale(locale: Locale): string {
-  return intlTags[locale];
+  return dictionaries[locale].common.intlLocale;
 }

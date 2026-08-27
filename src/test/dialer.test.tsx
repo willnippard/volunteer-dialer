@@ -280,7 +280,12 @@ describe("Dialer", () => {
       `/api/contacts/${contactId}/interactions`,
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ outcome: "reached", callId, updateNeeded: false }),
+        body: JSON.stringify({
+          outcome: "reached",
+          callId,
+          updateNeeded: false,
+          callbackRequested: false,
+        }),
       }),
     );
     expect(await screen.findByRole("button", { name: "Next Contact" })).toBeEnabled();

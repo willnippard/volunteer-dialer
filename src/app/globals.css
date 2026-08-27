@@ -938,6 +938,12 @@ textarea:focus-visible {
   cursor: pointer;
 }
 
+.checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
 .field-group input:not([type="checkbox"]) {
   width: 100%;
   min-height: 56px;

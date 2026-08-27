@@ -13,6 +13,9 @@ const baseInteraction: ContactInteraction = {
   supportLevel: "Strong supporter",
   updateNeeded: false,
   updateNeededNotes: null,
+  callbackRequested: false,
+  callbackDays: [],
+  callbackTimes: [],
   dataTeamNotes: null,
   createdAt: "2026-08-18T12:00:00.000Z",
 };
@@ -106,6 +109,68 @@ describe("syncInteractionToQomon", () => {
     expect(client.loggedInput?.notes).toBe(
       "Great chat\n\nSupport level: Strong supporter\n\nUpdate needed: Wrong number",
     );
+  });
+
+  it("adds a callback tag and note with the requested days/times", async () => {
+    const client = new FakeQomonClient();
+    const tagCache = new FakeTagCache();
+
+    await syncInteractionToQomon(
+      {
+        ...baseInteraction,
+        callbackRequested: true,
+        callbackDays: ["monday", "wednesday"],
+        callbackTimes: ["morning"],
+      },
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      tagCache,
+      null,
+      new FakeLog(),
+    );
+
+    expect(tagCache.calls).toEqual(["contacted", "callback requested"]);
+    expect(client.loggedInput?.tagIds).toEqual([42, 42]);
+    expect(client.loggedInput?.notes).toBe(
+      "Great chat\n\nSupport level: Strong supporter\n\nCallback requested: Mon, Wed mornings",
+    );
+  });
+
+  it("notes the callback as 'any time' when requested with no days/times picked", async () => {
+    const client = new FakeQomonClient();
+
+    await syncInteractionToQomon(
+      { ...baseInteraction, callbackRequested: true },
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      new FakeTagCache(),
+      null,
+      new FakeLog(),
+    );
+
+    expect(client.loggedInput?.notes).toBe(
+      "Great chat\n\nSupport level: Strong supporter\n\nCallback requested: any time",
+    );
+  });
+
+  it("does not add the callback tag or note when the flag isn't set", async () => {
+    const client = new FakeQomonClient();
+    const tagCache = new FakeTagCache();
+
+    await syncInteractionToQomon(
+      { ...baseInteraction, callbackDays: ["monday"], callbackTimes: ["morning"] },
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      tagCache,
+      null,
+      new FakeLog(),
+    );
+
+    expect(tagCache.calls).toEqual(["contacted"]);
+    expect(client.loggedInput?.notes).toBe("Great chat\n\nSupport level: Strong supporter");
   });
 
   it("does not add the update-needed tag or note when the flag isn't set", async () => {

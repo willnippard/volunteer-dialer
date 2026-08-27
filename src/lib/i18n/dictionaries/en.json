@@ -2,7 +2,8 @@
   "common": {
     "eyebrow": "Campaign call desk",
     "reconnecting": "Connection interrupted. Reconnecting…",
-    "readyToGetCalling": "Ready to get calling?"
+    "readyToGetCalling": "Ready to get calling?",
+    "intlLocale": "en-CA"
   },
   "setupNeeded": {
     "eyebrow": "Setup needed",
@@ -207,6 +208,7 @@
     "locationLabel": "Location",
     "ridingLabel": "Riding",
     "preferredLanguageLabel": "Preferred language",
+    "currentLocalTimeLabel": "Current local time",
     "tagsEyebrow": "Tags",
     "callButton": "Call",
     "skipButton": "Skip — return to pool",
@@ -230,6 +232,24 @@
     "updateNeededLabel": "Update needed",
     "updateNeededHint": "Flag it if this contact's info needs fixing (number, address, name, etc.)",
     "updateNeededNotesLabel": "What needs updating?",
+    "callbackRequestedLabel": "Callback requested",
+    "callbackAnyTimeLabel": "Any time works",
+    "callbackDaysLabel": "Which day(s)?",
+    "callbackTimesLabel": "Which time(s) of day?",
+    "callbackDayOptions": {
+      "monday": "Mon",
+      "tuesday": "Tue",
+      "wednesday": "Wed",
+      "thursday": "Thu",
+      "friday": "Fri",
+      "saturday": "Sat",
+      "sunday": "Sun"
+    },
+    "callbackTimeOptions": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening"
+    },
     "notesLabel": "Notes on call",
     "availableOnceEnded": "Available once the call ends.",
     "submitButton": "Submit and continue",
@@ -237,7 +257,8 @@
     "errors": {
       "finishCallFirst": "Finish the call before submitting feedback.",
       "chooseOutcomeFirst": "Choose an outcome before submitting.",
-      "couldNotSubmit": "The feedback could not be submitted."
+      "couldNotSubmit": "The feedback could not be submitted.",
+      "chooseCallbackWindow": "Choose at least one day and one time of day, or leave \"Any time works\" checked."
     }
   }
 }

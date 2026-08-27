@@ -31,6 +31,9 @@ interface InteractionRow {
   support_level: string | null;
   update_needed: boolean;
   update_needed_notes: string | null;
+  callback_requested: boolean;
+  callback_days: string[];
+  callback_times: string[];
   data_team_notes: string | null;
   created_at: string;
 }
@@ -72,6 +75,9 @@ function toInteraction(row: InteractionRow): ContactInteraction {
     supportLevel: row.support_level,
     updateNeeded: row.update_needed,
     updateNeededNotes: row.update_needed_notes,
+    callbackRequested: row.callback_requested,
+    callbackDays: row.callback_days as ContactInteraction["callbackDays"],
+    callbackTimes: row.callback_times as ContactInteraction["callbackTimes"],
     dataTeamNotes: row.data_team_notes,
     createdAt: row.created_at,
   };
@@ -138,6 +144,9 @@ export class SupabaseContactRepository implements ContactRepository {
     callId: string | null;
     updateNeeded: boolean;
     updateNeededNotes: string | null;
+    callbackRequested: boolean;
+    callbackDays: string[];
+    callbackTimes: string[];
     dataTeamNotes: string | null;
   }): Promise<ContactInteraction> {
     const { data, error } = await this.admin
@@ -151,6 +160,9 @@ export class SupabaseContactRepository implements ContactRepository {
         support_level: input.supportLevel,
         update_needed: input.updateNeeded,
         update_needed_notes: input.updateNeededNotes,
+        callback_requested: input.callbackRequested,
+        callback_days: input.callbackDays,
+        callback_times: input.callbackTimes,
         data_team_notes: input.dataTeamNotes,
       })
       .select("*")

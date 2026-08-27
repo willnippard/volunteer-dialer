@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContactCard } from "@/components/contact-card";
 
 const contact = {
@@ -190,6 +190,84 @@ describe("ContactCard", () => {
     );
 
     expect(screen.getByRole("button", { name: "Call" })).toBeDisabled();
+  });
+
+  describe("current local time", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-08-27T18:30:00.000Z"));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("shows the contact's current local time derived from their province", () => {
+      render(
+        <ContactCard
+          contact={{ ...contact, province: "ON" }}
+          disabled={false}
+          skipping={false}
+          onCall={vi.fn()}
+          onSkip={vi.fn()}
+          callScript="Say hello."
+        />,
+      );
+
+      expect(screen.getByText("Current local time")).toBeInTheDocument();
+      expect(screen.getByText("2:30 p.m. EDT")).toBeInTheDocument();
+    });
+
+    it("ticks the displayed local time forward once a minute", () => {
+      render(
+        <ContactCard
+          contact={{ ...contact, province: "ON" }}
+          disabled={false}
+          skipping={false}
+          onCall={vi.fn()}
+          onSkip={vi.fn()}
+          callScript="Say hello."
+        />,
+      );
+
+      expect(screen.getByText("2:30 p.m. EDT")).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+
+      expect(screen.getByText("2:31 p.m. EDT")).toBeInTheDocument();
+    });
+
+    it("omits the local time row when the province can't be resolved to a timezone", () => {
+      render(
+        <ContactCard
+          contact={{ ...contact, province: "Narnia" }}
+          disabled={false}
+          skipping={false}
+          onCall={vi.fn()}
+          onSkip={vi.fn()}
+          callScript="Say hello."
+        />,
+      );
+
+      expect(screen.queryByText("Current local time")).not.toBeInTheDocument();
+    });
+
+    it("omits the local time row when the province is unknown", () => {
+      render(
+        <ContactCard
+          contact={{ ...contact, province: null }}
+          disabled={false}
+          skipping={false}
+          onCall={vi.fn()}
+          onSkip={vi.fn()}
+          callScript="Say hello."
+        />,
+      );
+
+      expect(screen.queryByText("Current local time")).not.toBeInTheDocument();
+    });
   });
 
   it("calls onSkip when the skip button is clicked", async () => {

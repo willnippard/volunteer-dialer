@@ -16,6 +16,9 @@ export interface InteractionRow {
   support_level: string | null;
   update_needed: boolean;
   update_needed_notes: string | null;
+  callback_requested: boolean;
+  callback_days: string[];
+  callback_times: string[];
   data_team_notes: string | null;
   created_at: string;
 }
@@ -37,6 +40,9 @@ function toInteraction(row: InteractionRow): ContactInteraction {
     supportLevel: row.support_level,
     updateNeeded: row.update_needed,
     updateNeededNotes: row.update_needed_notes,
+    callbackRequested: row.callback_requested,
+    callbackDays: row.callback_days as ContactInteraction["callbackDays"],
+    callbackTimes: row.callback_times as ContactInteraction["callbackTimes"],
     dataTeamNotes: row.data_team_notes,
     createdAt: row.created_at,
   };

@@ -68,6 +68,9 @@ class FakeContactRepository implements ContactRepository {
     callId: string | null;
     updateNeeded: boolean;
     updateNeededNotes: string | null;
+    callbackRequested: boolean;
+    callbackDays: string[];
+    callbackTimes: string[];
     dataTeamNotes: string | null;
   }): Promise<ContactInteraction> {
     this.inserted.push(input);
@@ -81,6 +84,9 @@ class FakeContactRepository implements ContactRepository {
       supportLevel: input.supportLevel,
       updateNeeded: input.updateNeeded,
       updateNeededNotes: input.updateNeededNotes,
+      callbackRequested: input.callbackRequested,
+      callbackDays: input.callbackDays as ContactInteraction["callbackDays"],
+      callbackTimes: input.callbackTimes as ContactInteraction["callbackTimes"],
       dataTeamNotes: input.dataTeamNotes,
       createdAt: "2026-08-18T12:05:00.000Z",
     };
@@ -213,6 +219,9 @@ describe("submitInteraction", () => {
         callId: "77777777-7777-4777-8777-777777777777",
         updateNeeded: false,
         updateNeededNotes: null,
+        callbackRequested: false,
+        callbackDays: [],
+        callbackTimes: [],
         dataTeamNotes: null,
       },
     ]);
@@ -236,6 +245,9 @@ describe("submitInteraction", () => {
         callId: null,
         updateNeeded: false,
         updateNeededNotes: null,
+        callbackRequested: false,
+        callbackDays: [],
+        callbackTimes: [],
         dataTeamNotes: null,
       },
     ]);
@@ -281,6 +293,106 @@ describe("submitInteraction", () => {
       updateNeeded: false,
       updateNeededNotes: null,
     });
+  });
+
+  it("keeps the requested callback days and times when the flag is set", async () => {
+    const repository = new FakeContactRepository();
+    await submitInteraction(
+      {
+        contactId,
+        campaignId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        callbackRequested: true,
+        callbackDays: ["monday", "wednesday"],
+        callbackTimes: ["morning"],
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      callbackRequested: true,
+      callbackDays: ["monday", "wednesday"],
+      callbackTimes: ["morning"],
+    });
+  });
+
+  it("stores empty days/times as 'any time' when the callback flag is set with none picked", async () => {
+    const repository = new FakeContactRepository();
+    await submitInteraction(
+      {
+        contactId,
+        campaignId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        callbackRequested: true,
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      callbackRequested: true,
+      callbackDays: [],
+      callbackTimes: [],
+    });
+  });
+
+  it("drops any submitted days/times when the callback flag is not set", async () => {
+    const repository = new FakeContactRepository();
+    await submitInteraction(
+      {
+        contactId,
+        campaignId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        callbackRequested: false,
+        callbackDays: ["monday"],
+        callbackTimes: ["morning"],
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      callbackRequested: false,
+      callbackDays: [],
+      callbackTimes: [],
+    });
+  });
+
+  it("rejects an unrecognized callback day", async () => {
+    const repository = new FakeContactRepository();
+    await expect(
+      submitInteraction(
+        {
+          contactId,
+          campaignId,
+          volunteerName: "Jamie Rivera",
+          outcome: "reached",
+          callbackRequested: true,
+          callbackDays: ["someday"],
+        },
+        repository,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_CALLBACK_WINDOW" });
+    expect(repository.inserted).toEqual([]);
+  });
+
+  it("rejects an unrecognized callback time of day", async () => {
+    const repository = new FakeContactRepository();
+    await expect(
+      submitInteraction(
+        {
+          contactId,
+          campaignId,
+          volunteerName: "Jamie Rivera",
+          outcome: "reached",
+          callbackRequested: true,
+          callbackTimes: ["midnight"],
+        },
+        repository,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_CALLBACK_WINDOW" });
+    expect(repository.inserted).toEqual([]);
   });
 });
 

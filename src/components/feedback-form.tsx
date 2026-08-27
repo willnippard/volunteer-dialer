@@ -10,12 +10,19 @@ interface FeedbackFormProps {
     supportLevel: string;
     updateNeeded: boolean;
     updateNeededNotes: string;
+    callbackRequested: boolean;
+    callbackDays: string[];
+    callbackTimes: string[];
   }) => Promise<void>;
   // Fields can be filled in while the call is still in progress, but
   // submission is blocked until the call has actually ended so we never
   // reset the dialer out from under a still-connected browser call.
   canSubmit?: boolean;
   dictionary?: Dictionary;
+}
+
+function toggle(list: string[], value: string): string[] {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 }
 
 export function FeedbackForm({
@@ -31,14 +38,43 @@ export function FeedbackForm({
     { value: "wrong_number", label: strings.outcomeOptions.wrongNumber },
     { value: "do_not_call", label: strings.outcomeOptions.doNotCall },
   ];
+  const CALLBACK_DAY_OPTIONS: { value: string; label: string }[] = [
+    { value: "monday", label: strings.callbackDayOptions.monday },
+    { value: "tuesday", label: strings.callbackDayOptions.tuesday },
+    { value: "wednesday", label: strings.callbackDayOptions.wednesday },
+    { value: "thursday", label: strings.callbackDayOptions.thursday },
+    { value: "friday", label: strings.callbackDayOptions.friday },
+    { value: "saturday", label: strings.callbackDayOptions.saturday },
+    { value: "sunday", label: strings.callbackDayOptions.sunday },
+  ];
+  const CALLBACK_TIME_OPTIONS: { value: string; label: string }[] = [
+    { value: "morning", label: strings.callbackTimeOptions.morning },
+    { value: "afternoon", label: strings.callbackTimeOptions.afternoon },
+    { value: "evening", label: strings.callbackTimeOptions.evening },
+  ];
   const [outcome, setOutcome] = useState("");
   const [notes, setNotes] = useState("");
   const [supportLevel, setSupportLevel] = useState("");
   const [supportLevelOptions, setSupportLevelOptions] = useState<string[]>([]);
   const [updateNeeded, setUpdateNeeded] = useState(false);
   const [updateNeededNotes, setUpdateNeededNotes] = useState("");
+  const [callbackRequested, setCallbackRequested] = useState(false);
+  const [callbackAnyTime, setCallbackAnyTime] = useState(true);
+  const [callbackDays, setCallbackDays] = useState<string[]>([]);
+  const [callbackTimes, setCallbackTimes] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function handleCallbackRequestedChange(checked: boolean) {
+    setCallbackRequested(checked);
+    if (!checked) {
+      // Reset the detail fields so a later re-check starts clean instead of
+      // resurfacing a stale day/time selection from an earlier toggle.
+      setCallbackAnyTime(true);
+      setCallbackDays([]);
+      setCallbackTimes([]);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -64,10 +100,24 @@ export function FeedbackForm({
       setError(strings.errors.chooseOutcomeFirst);
       return;
     }
+    const requiresSpecificWindow = callbackRequested && !callbackAnyTime;
+    if (requiresSpecificWindow && (callbackDays.length === 0 || callbackTimes.length === 0)) {
+      setError(strings.errors.chooseCallbackWindow);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit({ outcome, notes, supportLevel, updateNeeded, updateNeededNotes });
+      await onSubmit({
+        outcome,
+        notes,
+        supportLevel,
+        updateNeeded,
+        updateNeededNotes,
+        callbackRequested,
+        callbackDays: requiresSpecificWindow ? callbackDays : [],
+        callbackTimes: requiresSpecificWindow ? callbackTimes : [],
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : strings.errors.couldNotSubmit);
       setSubmitting(false);
@@ -131,6 +181,62 @@ export function FeedbackForm({
             value={updateNeededNotes}
             onChange={(event) => setUpdateNeededNotes(event.target.value)}
           />
+        </div>
+      ) : null}
+      <div className="field-group checkbox-field">
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={callbackRequested}
+            onChange={(event) => handleCallbackRequestedChange(event.target.checked)}
+          />
+          {strings.callbackRequestedLabel}
+        </label>
+      </div>
+      {callbackRequested ? (
+        <div className="field-group">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={callbackAnyTime}
+              onChange={(event) => setCallbackAnyTime(event.target.checked)}
+            />
+            {strings.callbackAnyTimeLabel}
+          </label>
+          {!callbackAnyTime ? (
+            <>
+              <div className="field-group">
+                <p>{strings.callbackDaysLabel}</p>
+                <div className="checkbox-row">
+                  {CALLBACK_DAY_OPTIONS.map((option) => (
+                    <label key={option.value} className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={callbackDays.includes(option.value)}
+                        onChange={() => setCallbackDays((current) => toggle(current, option.value))}
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="field-group">
+                <p>{strings.callbackTimesLabel}</p>
+                <div className="checkbox-row">
+                  {CALLBACK_TIME_OPTIONS.map((option) => (
+                    <label key={option.value} className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={callbackTimes.includes(option.value)}
+                        onChange={() => setCallbackTimes((current) => toggle(current, option.value))}
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : null}
         </div>
       ) : null}
       <div className="field-group">

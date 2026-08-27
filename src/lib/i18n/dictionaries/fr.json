@@ -2,7 +2,8 @@
   "common": {
     "eyebrow": "Bureau d’appels de campagne",
     "reconnecting": "Connexion interrompue. Reconnexion en cours…",
-    "readyToGetCalling": "Prêt à commencer à appeler?"
+    "readyToGetCalling": "Prêt à commencer à appeler?",
+    "intlLocale": "fr-CA"
   },
   "setupNeeded": {
     "eyebrow": "Configuration requise",
@@ -207,6 +208,7 @@
     "locationLabel": "Emplacement",
     "ridingLabel": "Circonscription",
     "preferredLanguageLabel": "Langue préférée",
+    "currentLocalTimeLabel": "Heure locale actuelle",
     "tagsEyebrow": "Étiquettes",
     "callButton": "Appeler",
     "skipButton": "Passer — remettre dans le bassin",
@@ -230,6 +232,24 @@
     "updateNeededLabel": "Mise à jour requise",
     "updateNeededHint": "Signalez-le si les renseignements de ce contact doivent être corrigés (numéro, adresse, nom, etc.)",
     "updateNeededNotesLabel": "Qu’est-ce qui doit être mis à jour?",
+    "callbackRequestedLabel": "Rappel demandé",
+    "callbackAnyTimeLabel": "N’importe quand convient",
+    "callbackDaysLabel": "Quel(s) jour(s)?",
+    "callbackTimesLabel": "Quel(s) moment(s) de la journée?",
+    "callbackDayOptions": {
+      "monday": "lun",
+      "tuesday": "mar",
+      "wednesday": "mer",
+      "thursday": "jeu",
+      "friday": "ven",
+      "saturday": "sam",
+      "sunday": "dim"
+    },
+    "callbackTimeOptions": {
+      "morning": "Matin",
+      "afternoon": "Après-midi",
+      "evening": "Soirée"
+    },
     "notesLabel": "Notes sur l’appel",
     "availableOnceEnded": "Disponible une fois l’appel terminé.",
     "submitButton": "Soumettre et continuer",
@@ -237,7 +257,8 @@
     "errors": {
       "finishCallFirst": "Terminez l’appel avant de soumettre la rétroaction.",
       "chooseOutcomeFirst": "Choisissez un résultat avant de soumettre.",
-      "couldNotSubmit": "La rétroaction n’a pas pu être soumise."
+      "couldNotSubmit": "La rétroaction n’a pas pu être soumise.",
+      "chooseCallbackWindow": "Choisissez au moins un jour et un moment de la journée, ou laissez « N’importe quand convient » coché."
     }
   }
 }

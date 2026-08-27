@@ -1,3 +1,4 @@
+import { CALLBACK_DAYS, CALLBACK_TIMES } from "@/lib/contacts/domain";
 import type { ContactInteraction } from "@/lib/contacts/domain";
 import { QomonApiError, type QomonClient } from "@/lib/qomon/client";
 
@@ -10,6 +11,38 @@ export const OUTCOME_TAG_LABELS: Record<ContactInteraction["outcome"], string> =
 };
 
 export const UPDATE_NEEDED_TAG_LABEL = "update needed";
+export const CALLBACK_REQUESTED_TAG_LABEL = "callback requested";
+
+const CALLBACK_DAY_LABELS: Record<(typeof CALLBACK_DAYS)[number], string> = {
+  monday: "Mon",
+  tuesday: "Tue",
+  wednesday: "Wed",
+  thursday: "Thu",
+  friday: "Fri",
+  saturday: "Sat",
+  sunday: "Sun",
+};
+
+const CALLBACK_TIME_LABELS: Record<(typeof CALLBACK_TIMES)[number], string> = {
+  morning: "mornings",
+  afternoon: "afternoons",
+  evening: "evenings",
+};
+
+// Canonicalizes to week/day order regardless of the order the volunteer
+// checked the boxes in, so the Qomon note always reads naturally.
+function buildCallbackSummary(interaction: ContactInteraction): string {
+  if (interaction.callbackDays.length === 0 && interaction.callbackTimes.length === 0) {
+    return "Callback requested: any time";
+  }
+  const days = CALLBACK_DAYS.filter((day) => interaction.callbackDays.includes(day)).map(
+    (day) => CALLBACK_DAY_LABELS[day],
+  );
+  const times = CALLBACK_TIMES.filter((time) => interaction.callbackTimes.includes(time)).map(
+    (time) => CALLBACK_TIME_LABELS[time],
+  );
+  return `Callback requested: ${[days.join(", "), times.join(", ")].filter(Boolean).join(" ")}`;
+}
 
 export interface SyncTargets {
   interaction: boolean;
@@ -46,6 +79,7 @@ function buildInteractionNotes(interaction: ContactInteraction): string | null {
         ? `Update needed: ${interaction.updateNeededNotes}`
         : "Update needed"
       : null,
+    interaction.callbackRequested ? buildCallbackSummary(interaction) : null,
   ].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join("\n\n") : null;
 }
@@ -64,6 +98,9 @@ export async function syncInteractionToQomon(
       const tagIds = [await tagCache.getTagId(OUTCOME_TAG_LABELS[interaction.outcome])];
       if (interaction.updateNeeded) {
         tagIds.push(await tagCache.getTagId(UPDATE_NEEDED_TAG_LABEL));
+      }
+      if (interaction.callbackRequested) {
+        tagIds.push(await tagCache.getTagId(CALLBACK_REQUESTED_TAG_LABEL));
       }
       await client.logInteraction(qomonContactId, {
         outcome: interaction.outcome,

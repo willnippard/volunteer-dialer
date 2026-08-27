@@ -1,5 +1,5 @@
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
-import { isContactOutcome } from "@/lib/contacts/domain";
+import { isCallbackDay, isCallbackTime, isContactOutcome } from "@/lib/contacts/domain";
 
 export interface SupportLevelOption {
   label: string;
@@ -16,6 +16,9 @@ export interface SubmitInteractionInput {
   callId?: string;
   updateNeeded?: boolean;
   updateNeededNotes?: string;
+  callbackRequested?: boolean;
+  callbackDays?: string[];
+  callbackTimes?: string[];
   dataTeamNotes?: string;
 }
 
@@ -30,6 +33,9 @@ export interface ContactRepository {
     callId: string | null;
     updateNeeded: boolean;
     updateNeededNotes: string | null;
+    callbackRequested: boolean;
+    callbackDays: string[];
+    callbackTimes: string[];
     dataTeamNotes: string | null;
   }): Promise<ContactInteraction>;
   listActiveSupportLevels(): Promise<SupportLevelOption[]>;
@@ -38,7 +44,11 @@ export interface ContactRepository {
   getCampaignId(contactId: string): Promise<string | null>;
 }
 
-export type ContactServiceErrorCode = "INVALID_OUTCOME" | "INVALID_SUPPORT_LEVEL" | "INVALID_CONTACT_ID";
+export type ContactServiceErrorCode =
+  | "INVALID_OUTCOME"
+  | "INVALID_SUPPORT_LEVEL"
+  | "INVALID_CONTACT_ID"
+  | "INVALID_CALLBACK_WINDOW";
 
 export class ContactServiceError extends Error {
   constructor(
@@ -97,6 +107,27 @@ export async function submitInteraction(
   }
 
   const updateNeeded = Boolean(input.updateNeeded);
+  const callbackRequested = Boolean(input.callbackRequested);
+
+  let callbackDays: string[] = [];
+  let callbackTimes: string[] = [];
+  if (callbackRequested) {
+    callbackDays = input.callbackDays || [];
+    for (const day of callbackDays) {
+      if (!isCallbackDay(day)) {
+        throw new ContactServiceError("INVALID_CALLBACK_WINDOW", "That callback day isn't recognized.");
+      }
+    }
+    callbackTimes = input.callbackTimes || [];
+    for (const time of callbackTimes) {
+      if (!isCallbackTime(time)) {
+        throw new ContactServiceError(
+          "INVALID_CALLBACK_WINDOW",
+          "That callback time of day isn't recognized.",
+        );
+      }
+    }
+  }
 
   return repository.insertInteraction({
     contactId: input.contactId,
@@ -109,6 +140,12 @@ export async function submitInteraction(
     // Only keep the detail if the flag is actually set, so a stray value
     // left over from an unchecked box never gets persisted or synced.
     updateNeededNotes: updateNeeded ? input.updateNeededNotes?.trim() || null : null,
+    callbackRequested,
+    // Empty here (with callbackRequested true) means "any day/time works",
+    // not "not yet answered" -- discarded entirely when the flag is unset,
+    // same as updateNeededNotes above.
+    callbackDays,
+    callbackTimes,
     dataTeamNotes: input.dataTeamNotes?.trim() || null,
   });
 }

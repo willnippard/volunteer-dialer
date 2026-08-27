@@ -42,6 +42,9 @@ describe("FeedbackForm", () => {
       supportLevel: "Strong supporter",
       updateNeeded: false,
       updateNeededNotes: "",
+      callbackRequested: false,
+      callbackDays: [],
+      callbackTimes: [],
     });
   });
 
@@ -62,6 +65,96 @@ describe("FeedbackForm", () => {
       expect.objectContaining({
         updateNeeded: true,
         updateNeededNotes: "New phone number",
+      }),
+    );
+  });
+
+  it("defaults a requested callback to 'any time' with no days/times required", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<FeedbackForm onSubmit={onSubmit} />);
+
+    await screen.findByRole("option", { name: "Strong supporter" });
+    expect(screen.queryByText("Which day(s)?")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
+    expect(screen.getByRole("checkbox", { name: "Any time works" })).toBeChecked();
+    expect(screen.queryByText("Which day(s)?")).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
+    await user.click(screen.getByRole("button", { name: "Submit and continue" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        callbackRequested: true,
+        callbackDays: [],
+        callbackTimes: [],
+      }),
+    );
+  });
+
+  it("shows and submits specific days/times once 'any time' is unchecked", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<FeedbackForm onSubmit={onSubmit} />);
+
+    await screen.findByRole("option", { name: "Strong supporter" });
+    await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
+    await user.click(screen.getByRole("checkbox", { name: "Any time works" }));
+
+    await user.click(screen.getByRole("checkbox", { name: "Mon" }));
+    await user.click(screen.getByRole("checkbox", { name: "Wed" }));
+    await user.click(screen.getByRole("checkbox", { name: "Morning" }));
+
+    await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
+    await user.click(screen.getByRole("button", { name: "Submit and continue" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        callbackRequested: true,
+        callbackDays: ["monday", "wednesday"],
+        callbackTimes: ["morning"],
+      }),
+    );
+  });
+
+  it("blocks submission when 'any time' is unchecked but no day or time is picked", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<FeedbackForm onSubmit={onSubmit} />);
+
+    await screen.findByRole("option", { name: "Strong supporter" });
+    await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
+    await user.click(screen.getByRole("checkbox", { name: "Any time works" }));
+    await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
+    await user.click(screen.getByRole("button", { name: "Submit and continue" }));
+
+    expect(
+      screen.getByText("Choose at least one day and one time of day, or leave \"Any time works\" checked."),
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("drops days/times when the callback checkbox is unchecked, even if some were already picked", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<FeedbackForm onSubmit={onSubmit} />);
+
+    await screen.findByRole("option", { name: "Strong supporter" });
+    await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
+    await user.click(screen.getByRole("checkbox", { name: "Any time works" }));
+    await user.click(screen.getByRole("checkbox", { name: "Mon" }));
+    await user.click(screen.getByRole("checkbox", { name: "Morning" }));
+    await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
+
+    await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
+    await user.click(screen.getByRole("button", { name: "Submit and continue" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        callbackRequested: false,
+        callbackDays: [],
+        callbackTimes: [],
       }),
     );
   });

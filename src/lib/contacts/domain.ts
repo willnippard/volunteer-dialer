@@ -1,3 +1,27 @@
+export const CALLBACK_DAYS = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+] as const;
+
+export type CallbackDay = (typeof CALLBACK_DAYS)[number];
+
+export function isCallbackDay(value: string): value is CallbackDay {
+  return (CALLBACK_DAYS as readonly string[]).includes(value);
+}
+
+export const CALLBACK_TIMES = ["morning", "afternoon", "evening"] as const;
+
+export type CallbackTime = (typeof CALLBACK_TIMES)[number];
+
+export function isCallbackTime(value: string): value is CallbackTime {
+  return (CALLBACK_TIMES as readonly string[]).includes(value);
+}
+
 export const CONTACT_OUTCOMES = [
   "reached",
   "voicemail",
@@ -41,6 +65,11 @@ export interface ContactInteraction {
   supportLevel: string | null;
   updateNeeded: boolean;
   updateNeededNotes: string | null;
+  callbackRequested: boolean;
+  // Empty arrays with callbackRequested = true means "any day/time works" --
+  // there's no separate anytime flag, see the migration that added these.
+  callbackDays: CallbackDay[];
+  callbackTimes: CallbackTime[];
   // Internal-only: this org's data team, never synced to Qomon (see
   // src/lib/qomon/sync.ts's buildInteractionNotes, which deliberately does
   // not reference this field).

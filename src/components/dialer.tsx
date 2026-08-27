@@ -332,6 +332,9 @@ export function Dialer({
     supportLevel: string;
     updateNeeded: boolean;
     updateNeededNotes: string;
+    callbackRequested: boolean;
+    callbackDays: string[];
+    callbackTimes: string[];
   }) {
     if (!contact) return;
     const response = await fetch(`/api/contacts/${contact.id}/interactions`, {
@@ -344,6 +347,9 @@ export function Dialer({
         callId: call?.id,
         updateNeeded: input.updateNeeded,
         updateNeededNotes: input.updateNeededNotes || undefined,
+        callbackRequested: input.callbackRequested,
+        callbackDays: input.callbackDays.length > 0 ? input.callbackDays : undefined,
+        callbackTimes: input.callbackTimes.length > 0 ? input.callbackTimes : undefined,
       }),
     });
     const result = await readJson(response);

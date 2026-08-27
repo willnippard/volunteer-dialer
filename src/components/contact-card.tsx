@@ -1,4 +1,8 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { CallScript } from "@/components/call-script";
+import { resolveTimezone } from "@/lib/contacts/timezone";
 import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 
 export interface PublicContact {
@@ -49,6 +53,28 @@ interface ContactSummaryProps {
   dictionary?: Dictionary;
 }
 
+const LOCAL_TIME_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+};
+
+// Ticks once a minute so the displayed time stays current for as long as the
+// card is on screen (through review, an active call, and the feedback step),
+// without re-rendering the whole tree every second like the in-call timer.
+function useLocalTime(timezone: string | null, intlLocale: string): string | null {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!timezone) return;
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [timezone]);
+
+  if (!timezone) return null;
+  return new Intl.DateTimeFormat(intlLocale, { timeZone: timezone, ...LOCAL_TIME_FORMAT_OPTIONS }).format(now);
+}
+
 // Shared with the in-call and post-call views (Dialer) so the volunteer never
 // loses sight of who they're talking to once a call starts.
 export function ContactSummary({
@@ -58,6 +84,7 @@ export function ContactSummary({
 }: ContactSummaryProps) {
   const strings = dictionary.contactCard;
   const tags = displayTags(contact.tags);
+  const localTime = useLocalTime(resolveTimezone(contact.province), dictionary.common.intlLocale);
   return (
     <div className="contact-summary">
       <p className="eyebrow">{eyebrow}</p>
@@ -81,6 +108,12 @@ export function ContactSummary({
           <dt>{strings.preferredLanguageLabel}</dt>
           <dd>{contact.preferredLanguage || strings.unknown}</dd>
         </div>
+        {localTime ? (
+          <div>
+            <dt>{strings.currentLocalTimeLabel}</dt>
+            <dd>{localTime}</dd>
+          </div>
+        ) : null}
       </dl>
       {tags.length > 0 ? (
         <div className="contact-tags">
