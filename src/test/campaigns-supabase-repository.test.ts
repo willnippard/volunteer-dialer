@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_FORM_CONFIG } from "@/lib/campaigns/form-config";
+
 const single = vi.fn();
 const maybeSingle = vi.fn();
 const order = vi.fn();
@@ -25,6 +27,7 @@ const campaignRow = {
   name: "Spring Canvass",
   slug: "spring-canvass",
   call_script: "Hi, I'm calling on behalf of...",
+  form_config: DEFAULT_FORM_CONFIG,
   is_active: true,
   created_at: "2026-08-18T12:00:00.000Z",
   updated_at: "2026-08-18T12:00:00.000Z",
@@ -35,6 +38,7 @@ const expectedCampaign = {
   name: "Spring Canvass",
   slug: "spring-canvass",
   callScript: "Hi, I'm calling on behalf of...",
+  formConfig: DEFAULT_FORM_CONFIG,
   isActive: true,
   createdAt: "2026-08-18T12:00:00.000Z",
   updatedAt: "2026-08-18T12:00:00.000Z",
@@ -146,5 +150,26 @@ describe("SupabaseCampaignRepository owners", () => {
 
     expect(from).toHaveBeenCalledWith("campaign_owners");
     expect(del).toHaveBeenCalled();
+  });
+});
+
+describe("SupabaseCampaignRepository.updateFormConfig", () => {
+  it("updates the form_config column", async () => {
+    eq.mockResolvedValue({ error: null });
+    const repository = new SupabaseCampaignRepository();
+
+    await repository.updateFormConfig("campaign-1", DEFAULT_FORM_CONFIG);
+
+    expect(from).toHaveBeenCalledWith("campaigns");
+    expect(update).toHaveBeenCalledWith({ form_config: DEFAULT_FORM_CONFIG });
+    expect(eq).toHaveBeenCalledWith("id", "campaign-1");
+  });
+
+  it("throws when the update fails", async () => {
+    const dbError = new Error("boom");
+    eq.mockResolvedValue({ error: dbError });
+    const repository = new SupabaseCampaignRepository();
+
+    await expect(repository.updateFormConfig("campaign-1", DEFAULT_FORM_CONFIG)).rejects.toBe(dbError);
   });
 });

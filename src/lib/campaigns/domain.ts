@@ -1,8 +1,11 @@
+import type { CampaignFormConfig } from "@/lib/campaigns/form-config";
+
 export interface Campaign {
   id: string;
   name: string;
   slug: string;
   callScript: string;
+  formConfig: CampaignFormConfig;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

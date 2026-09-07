@@ -1,6 +1,7 @@
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { Campaign, CampaignOwner } from "@/lib/campaigns/domain";
 import { slugify } from "@/lib/campaigns/domain";
+import type { CampaignFormConfig } from "@/lib/campaigns/form-config";
 
 export interface CampaignRepository {
   create(input: { name: string; slug: string; passwordHash: string }): Promise<Campaign>;
@@ -14,6 +15,7 @@ export interface CampaignRepository {
   removeOwner(campaignId: string, adminId: string): Promise<void>;
   updateName(campaignId: string, name: string): Promise<void>;
   updateCallScript(campaignId: string, callScript: string): Promise<void>;
+  updateFormConfig(campaignId: string, formConfig: CampaignFormConfig): Promise<void>;
   updatePasswordHash(campaignId: string, passwordHash: string): Promise<void>;
   listActivePasswordHashes(): Promise<Array<{ campaignId: string; passwordHash: string }>>;
 }
