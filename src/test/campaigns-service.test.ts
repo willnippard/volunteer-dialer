@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword } from "@/lib/auth/password";
 import type { Campaign, CampaignOwner } from "@/lib/campaigns/domain";
+import { DEFAULT_FORM_CONFIG, type CampaignFormConfig } from "@/lib/campaigns/form-config";
 import {
   addCampaignOwner,
   createCampaign,
@@ -11,6 +12,7 @@ import {
   removeCampaignOwner,
   renameCampaign,
   setCampaignCallScript,
+  setCampaignFormConfig,
   setCampaignPassword,
   type CampaignRepository,
 } from "@/lib/campaigns/service";
@@ -25,6 +27,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     name: "Spring Canvass",
     slug: "spring-canvass",
     callScript: "Hi, I'm calling on behalf of...",
+    formConfig: DEFAULT_FORM_CONFIG,
     isActive: true,
     createdAt: "2026-08-18T12:00:00.000Z",
     updatedAt: "2026-08-18T12:00:00.000Z",
@@ -101,6 +104,14 @@ class FakeCampaignRepository implements CampaignRepository {
   async updateCallScript(campaignId: string, callScript: string): Promise<void> {
     const campaign = this.campaigns.get(campaignId);
     if (campaign) this.campaigns.set(campaignId, { ...campaign, callScript });
+  }
+
+  formConfigUpdates: Array<{ campaignId: string; formConfig: CampaignFormConfig }> = [];
+
+  async updateFormConfig(campaignId: string, formConfig: CampaignFormConfig): Promise<void> {
+    this.formConfigUpdates.push({ campaignId, formConfig });
+    const campaign = this.campaigns.get(campaignId);
+    if (campaign) this.campaigns.set(campaignId, { ...campaign, formConfig });
   }
 
   passwordHashes = new Map<string, string>();
@@ -322,6 +333,40 @@ describe("setCampaignPassword", () => {
     const stored = repository.passwordHashes.get(campaign.id);
     expect(stored).toMatch(/^scrypt:/);
     expect(stored).not.toBe("scrypt:aa:bb");
+  });
+});
+
+describe("setCampaignFormConfig", () => {
+  it("updates a valid form config", async () => {
+    const repository = new FakeCampaignRepository();
+    repository.campaigns.set("campaign-1", makeCampaign());
+    repository.ownersByCampaign.set("campaign-1", new Set(["admin-owner"]));
+
+    await setCampaignFormConfig("campaign-1", DEFAULT_FORM_CONFIG, owner, repository);
+
+    expect(repository.formConfigUpdates).toEqual([
+      { campaignId: "campaign-1", formConfig: DEFAULT_FORM_CONFIG },
+    ]);
+  });
+
+  it("rejects an invalid form config", async () => {
+    const repository = new FakeCampaignRepository();
+    repository.campaigns.set("campaign-1", makeCampaign());
+    repository.ownersByCampaign.set("campaign-1", new Set(["admin-owner"]));
+
+    await expect(
+      setCampaignFormConfig("campaign-1", { ...DEFAULT_FORM_CONFIG, outcomeOptions: [] }, owner, repository),
+    ).rejects.toMatchObject({ code: "INVALID_FORM_CONFIG" });
+    expect(repository.formConfigUpdates).toEqual([]);
+  });
+
+  it("rejects an admin who doesn't own the campaign", async () => {
+    const repository = new FakeCampaignRepository();
+    repository.campaigns.set("campaign-1", makeCampaign());
+
+    await expect(
+      setCampaignFormConfig("campaign-1", DEFAULT_FORM_CONFIG, stranger, repository),
+    ).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
   });
 });
 

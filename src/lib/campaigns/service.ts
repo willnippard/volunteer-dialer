@@ -1,7 +1,7 @@
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { Campaign, CampaignOwner } from "@/lib/campaigns/domain";
 import { slugify } from "@/lib/campaigns/domain";
-import type { CampaignFormConfig } from "@/lib/campaigns/form-config";
+import { isValidFormConfig, type CampaignFormConfig } from "@/lib/campaigns/form-config";
 
 export interface CampaignRepository {
   create(input: { name: string; slug: string; passwordHash: string }): Promise<Campaign>;
@@ -30,7 +30,8 @@ export type CampaignServiceErrorCode =
   | "PASSWORD_TOO_SHORT"
   | "PASSWORD_NOT_UNIQUE"
   | "CAMPAIGN_NOT_FOUND"
-  | "NOT_AUTHORIZED";
+  | "NOT_AUTHORIZED"
+  | "INVALID_FORM_CONFIG";
 
 export class CampaignServiceError extends Error {
   constructor(
@@ -182,6 +183,19 @@ export async function setCampaignCallScript(
 ): Promise<void> {
   await assertCanManage(campaignId, actor, repository);
   await repository.updateCallScript(campaignId, callScript);
+}
+
+export async function setCampaignFormConfig(
+  campaignId: string,
+  formConfig: CampaignFormConfig,
+  actor: AdminActor,
+  repository: CampaignRepository,
+): Promise<void> {
+  await assertCanManage(campaignId, actor, repository);
+  if (!isValidFormConfig(formConfig)) {
+    throw new CampaignServiceError("INVALID_FORM_CONFIG", "That form isn't set up correctly.");
+  }
+  await repository.updateFormConfig(campaignId, formConfig);
 }
 
 export async function setCampaignPassword(
