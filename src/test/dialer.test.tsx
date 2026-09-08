@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialer } from "@/components/dialer";
+import { DEFAULT_FORM_CONFIG } from "@/lib/campaigns/form-config";
 import type {
   BrowserCallHandlers,
   VoiceDeviceAdapter,
@@ -94,6 +95,7 @@ const defaultDialerProps = {
   today: "Sunday, August 23",
   callScript: "Hi, this is {your name} calling.",
   voicemailAvailable: true,
+  formConfig: DEFAULT_FORM_CONFIG,
 };
 
 function defaultFetchHandler(url: string): Response | null {
@@ -280,7 +282,12 @@ describe("Dialer", () => {
       `/api/contacts/${contactId}/interactions`,
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ outcome: "reached", callId, updateNeeded: false }),
+        body: JSON.stringify({
+          outcome: "reached",
+          callId,
+          updateNeeded: false,
+          customAnswers: [],
+        }),
       }),
     );
     expect(await screen.findByRole("button", { name: "Next Contact" })).toBeEnabled();
@@ -442,6 +449,7 @@ describe("Dialer", () => {
         today="Sunday, August 23"
         callScript="**Say hi** to {first name}."
         voicemailAvailable={false}
+        formConfig={DEFAULT_FORM_CONFIG}
       />,
     );
 

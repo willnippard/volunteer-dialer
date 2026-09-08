@@ -7,6 +7,7 @@ import { CallStatusRail } from "@/components/call-status";
 import { ContactCard, ContactSummary, type PublicContact } from "@/components/contact-card";
 import { FeedbackForm } from "@/components/feedback-form";
 import type { CallStatus, VoicemailState } from "@/lib/calls/domain";
+import type { CampaignFormConfig } from "@/lib/campaigns/form-config";
 import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import {
   createVoiceDeviceAdapter,
@@ -61,6 +62,7 @@ export function Dialer({
   today,
   callScript,
   voicemailAvailable,
+  formConfig,
   dictionary = getDictionary(DEFAULT_LOCALE),
 }: {
   device?: VoiceDeviceAdapter;
@@ -68,6 +70,7 @@ export function Dialer({
   today: string;
   callScript: string;
   voicemailAvailable: boolean;
+  formConfig: CampaignFormConfig;
   dictionary?: Dictionary;
 }) {
   const strings = dictionary.dialer;
@@ -332,6 +335,7 @@ export function Dialer({
     supportLevel: string;
     updateNeeded: boolean;
     updateNeededNotes: string;
+    customAnswers: Array<{ fieldId: string; value: boolean | string | string[] }>;
   }) {
     if (!contact) return;
     const response = await fetch(`/api/contacts/${contact.id}/interactions`, {
@@ -344,6 +348,7 @@ export function Dialer({
         callId: call?.id,
         updateNeeded: input.updateNeeded,
         updateNeededNotes: input.updateNeededNotes || undefined,
+        customAnswers: input.customAnswers,
       }),
     });
     const result = await readJson(response);
@@ -460,6 +465,7 @@ export function Dialer({
                 onSubmit={submitFeedback}
                 canSubmit={phase === "feedback"}
                 dictionary={dictionary}
+                formConfig={formConfig}
               />
             </div>
           ) : null}
