@@ -248,3 +248,72 @@ describe("publicContact", () => {
     expect(JSON.stringify(result)).not.toContain(fullContact.phoneE164);
   });
 });
+
+describe("SupabaseContactRepository.insertInteraction", () => {
+  it("inserts custom_field_answers and maps campaign_id and custom_field_answers back onto the ContactInteraction", async () => {
+    const interactionRow = {
+      id: "77777777-7777-4777-8777-777777777777",
+      contact_id: "44444444-4444-4444-8444-444444444444",
+      campaign_id: "campaign-1",
+      call_id: null,
+      volunteer_name: "Jamie Rivera",
+      outcome: "reached",
+      notes: "Great chat",
+      support_level: "Strong supporter",
+      update_needed: false,
+      update_needed_notes: null,
+      data_team_notes: null,
+      custom_field_answers: [
+        { fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true },
+      ],
+      created_at: "2026-08-18T12:05:00.000Z",
+    };
+    const single = vi.fn().mockResolvedValue({ data: interactionRow, error: null });
+    const insertSelect = vi.fn().mockReturnValue({ single });
+    const insert = vi.fn().mockReturnValue({ select: insertSelect });
+    from.mockReturnValue({ select, insert });
+
+    const repository = new SupabaseContactRepository();
+    const result = await repository.insertInteraction({
+      contactId: "44444444-4444-4444-8444-444444444444",
+      volunteerName: "Jamie Rivera",
+      outcome: "reached",
+      notes: "Great chat",
+      supportLevel: "Strong supporter",
+      callId: null,
+      updateNeeded: false,
+      updateNeededNotes: null,
+      dataTeamNotes: null,
+      customFieldAnswers: [{ fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true }],
+    });
+
+    expect(from).toHaveBeenCalledWith("contact_interactions");
+    expect(insert).toHaveBeenCalledWith({
+      contact_id: "44444444-4444-4444-8444-444444444444",
+      call_id: null,
+      volunteer_name: "Jamie Rivera",
+      outcome: "reached",
+      notes: "Great chat",
+      support_level: "Strong supporter",
+      update_needed: false,
+      update_needed_notes: null,
+      data_team_notes: null,
+      custom_field_answers: [{ fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true }],
+    });
+    expect(result).toEqual({
+      id: "77777777-7777-4777-8777-777777777777",
+      contactId: "44444444-4444-4444-8444-444444444444",
+      campaignId: "campaign-1",
+      callId: null,
+      volunteerName: "Jamie Rivera",
+      outcome: "reached",
+      notes: "Great chat",
+      supportLevel: "Strong supporter",
+      updateNeeded: false,
+      updateNeededNotes: null,
+      dataTeamNotes: null,
+      customFieldAnswers: [{ fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true }],
+      createdAt: "2026-08-18T12:05:00.000Z",
+    });
+  });
+});

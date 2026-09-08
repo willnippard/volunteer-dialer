@@ -1,16 +1,4 @@
-export const CONTACT_OUTCOMES = [
-  "reached",
-  "voicemail",
-  "no_answer",
-  "wrong_number",
-  "do_not_call",
-] as const;
-
-export type ContactOutcome = (typeof CONTACT_OUTCOMES)[number];
-
-export function isContactOutcome(value: string): value is ContactOutcome {
-  return (CONTACT_OUTCOMES as readonly string[]).includes(value);
-}
+import type { CustomFieldAnswer } from "@/lib/campaigns/form-config";
 
 export interface Contact {
   id: string;
@@ -34,9 +22,10 @@ export interface Contact {
 export interface ContactInteraction {
   id: string;
   contactId: string;
+  campaignId: string;
   callId: string | null;
   volunteerName: string;
-  outcome: ContactOutcome;
+  outcome: string;
   notes: string | null;
   supportLevel: string | null;
   updateNeeded: boolean;
@@ -45,5 +34,6 @@ export interface ContactInteraction {
   // src/lib/qomon/sync.ts's buildInteractionNotes, which deliberately does
   // not reference this field).
   dataTeamNotes: string | null;
+  customFieldAnswers: CustomFieldAnswer[];
   createdAt: string;
 }

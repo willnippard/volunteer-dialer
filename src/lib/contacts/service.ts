@@ -1,5 +1,5 @@
-import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
-import { isContactOutcome } from "@/lib/contacts/domain";
+import { validateCustomAnswers, type CampaignFormConfig, type CustomFieldAnswer } from "@/lib/campaigns/form-config";
+import type { Contact, ContactInteraction } from "@/lib/contacts/domain";
 
 export interface SupportLevelOption {
   label: string;
@@ -11,12 +11,14 @@ export interface SubmitInteractionInput {
   campaignId: string;
   volunteerName: string;
   outcome: string;
+  formConfig: CampaignFormConfig;
   notes?: string;
   supportLevel?: string;
   callId?: string;
   updateNeeded?: boolean;
   updateNeededNotes?: string;
   dataTeamNotes?: string;
+  customAnswers?: Array<{ fieldId: unknown; value: unknown }>;
 }
 
 export interface ContactRepository {
@@ -24,13 +26,14 @@ export interface ContactRepository {
   insertInteraction(input: {
     contactId: string;
     volunteerName: string;
-    outcome: ContactOutcome;
+    outcome: string;
     notes: string | null;
     supportLevel: string | null;
     callId: string | null;
     updateNeeded: boolean;
     updateNeededNotes: string | null;
     dataTeamNotes: string | null;
+    customFieldAnswers: CustomFieldAnswer[];
   }): Promise<ContactInteraction>;
   listActiveSupportLevels(): Promise<SupportLevelOption[]>;
   releaseContact(contactId: string, volunteerName: string): Promise<void>;
@@ -38,7 +41,11 @@ export interface ContactRepository {
   getCampaignId(contactId: string): Promise<string | null>;
 }
 
-export type ContactServiceErrorCode = "INVALID_OUTCOME" | "INVALID_SUPPORT_LEVEL" | "INVALID_CONTACT_ID";
+export type ContactServiceErrorCode =
+  | "INVALID_OUTCOME"
+  | "INVALID_SUPPORT_LEVEL"
+  | "INVALID_CONTACT_ID"
+  | "INVALID_CUSTOM_ANSWER";
 
 export class ContactServiceError extends Error {
   constructor(
@@ -79,12 +86,12 @@ export async function submitInteraction(
     throw new ContactServiceError("INVALID_CONTACT_ID", "That contact could not be found.");
   }
 
-  if (!isContactOutcome(input.outcome)) {
+  if (!input.formConfig.outcomeOptions.some((option) => option.value === input.outcome)) {
     throw new ContactServiceError("INVALID_OUTCOME", "Choose a call outcome before submitting.");
   }
 
   let supportLevel: string | null = null;
-  if (input.supportLevel) {
+  if (input.formConfig.showSupportLevel && input.supportLevel) {
     const activeLevels = await repository.listActiveSupportLevels();
     const match = activeLevels.find((level) => level.label === input.supportLevel);
     if (!match) {
@@ -96,13 +103,18 @@ export async function submitInteraction(
     supportLevel = match.label;
   }
 
-  const updateNeeded = Boolean(input.updateNeeded);
+  const updateNeeded = input.formConfig.showUpdateNeeded ? Boolean(input.updateNeeded) : false;
+
+  const customAnswers = validateCustomAnswers(input.customAnswers || [], input.formConfig);
+  if (!customAnswers.ok) {
+    throw new ContactServiceError("INVALID_CUSTOM_ANSWER", customAnswers.reason);
+  }
 
   return repository.insertInteraction({
     contactId: input.contactId,
     volunteerName: input.volunteerName,
     outcome: input.outcome,
-    notes: input.notes?.trim() || null,
+    notes: input.formConfig.showNotes ? input.notes?.trim() || null : null,
     supportLevel,
     callId: input.callId || null,
     updateNeeded,
@@ -110,6 +122,7 @@ export async function submitInteraction(
     // left over from an unchecked box never gets persisted or synced.
     updateNeededNotes: updateNeeded ? input.updateNeededNotes?.trim() || null : null,
     dataTeamNotes: input.dataTeamNotes?.trim() || null,
+    customFieldAnswers: customAnswers.answers,
   });
 }
 

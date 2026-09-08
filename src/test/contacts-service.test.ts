@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_FORM_CONFIG, type CampaignFormConfig } from "@/lib/campaigns/form-config";
 import {
   claimNextContact,
   getContactStats,
@@ -8,7 +9,7 @@ import {
   type ContactRepository,
   type SupportLevelOption,
 } from "@/lib/contacts/service";
-import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
+import type { Contact, ContactInteraction } from "@/lib/contacts/domain";
 
 const contactId = "44444444-4444-4444-8444-444444444444";
 const campaignId = "campaign-1";
@@ -40,10 +41,6 @@ class FakeContactRepository implements ContactRepository {
   released: Array<{ contactId: string; volunteerName: string }> = [];
   releaseError: Error | null = null;
   stats = { total: 0, contacted: 0 };
-  // The campaign the fake's contact belongs to. Tests that exercise the
-  // cross-campaign guard override this (or set it to null for "no such
-  // contact"); everything else leaves it matching the campaign id the
-  // submitInteraction inputs below use.
   contactCampaignId: string | null = campaignId;
 
   async claimNext(volunteerName: string, campaignId: string): Promise<Contact | null> {
@@ -62,18 +59,20 @@ class FakeContactRepository implements ContactRepository {
   async insertInteraction(input: {
     contactId: string;
     volunteerName: string;
-    outcome: ContactOutcome;
+    outcome: string;
     notes: string | null;
     supportLevel: string | null;
     callId: string | null;
     updateNeeded: boolean;
     updateNeededNotes: string | null;
     dataTeamNotes: string | null;
+    customFieldAnswers: ContactInteraction["customFieldAnswers"];
   }): Promise<ContactInteraction> {
     this.inserted.push(input);
     return {
       id: "66666666-6666-4666-8666-666666666666",
       contactId: input.contactId,
+      campaignId,
       callId: input.callId,
       volunteerName: input.volunteerName,
       outcome: input.outcome,
@@ -82,6 +81,7 @@ class FakeContactRepository implements ContactRepository {
       updateNeeded: input.updateNeeded,
       updateNeededNotes: input.updateNeededNotes,
       dataTeamNotes: input.dataTeamNotes,
+      customFieldAnswers: input.customFieldAnswers,
       createdAt: "2026-08-18T12:05:00.000Z",
     };
   }
@@ -125,7 +125,13 @@ describe("submitInteraction", () => {
     const repository = new FakeContactRepository();
     await expect(
       submitInteraction(
-        { contactId: "not-a-uuid", campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        {
+          contactId: "not-a-uuid",
+          campaignId,
+          volunteerName: "Jamie Rivera",
+          outcome: "reached",
+          formConfig: DEFAULT_FORM_CONFIG,
+        },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
@@ -137,13 +143,11 @@ describe("submitInteraction", () => {
 
     await expect(
       submitInteraction(
-        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached", formConfig: DEFAULT_FORM_CONFIG },
         repository,
       ),
     ).rejects.toMatchObject({
       code: "INVALID_CONTACT_ID",
-      // Deliberately the same message as a contact that doesn't exist, so a
-      // cross-campaign probe can't tell the two apart.
       message: "That contact could not be found.",
     });
     expect(repository.inserted).toEqual([]);
@@ -155,18 +159,24 @@ describe("submitInteraction", () => {
 
     await expect(
       submitInteraction(
-        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached", formConfig: DEFAULT_FORM_CONFIG },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
     expect(repository.inserted).toEqual([]);
   });
 
-  it("rejects an invalid outcome", async () => {
+  it("rejects an outcome that isn't one of the campaign's configured options", async () => {
     const repository = new FakeContactRepository();
     await expect(
       submitInteraction(
-        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "not-a-real-outcome" },
+        {
+          contactId,
+          campaignId,
+          volunteerName: "Jamie Rivera",
+          outcome: "not-a-real-outcome",
+          formConfig: DEFAULT_FORM_CONFIG,
+        },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_OUTCOME" });
@@ -181,6 +191,7 @@ describe("submitInteraction", () => {
           campaignId,
           volunteerName: "Jamie Rivera",
           outcome: "reached",
+          formConfig: DEFAULT_FORM_CONFIG,
           supportLevel: "Not a real level",
         },
         repository,
@@ -196,6 +207,7 @@ describe("submitInteraction", () => {
         campaignId,
         volunteerName: "Jamie Rivera",
         outcome: "reached",
+        formConfig: DEFAULT_FORM_CONFIG,
         notes: "  Great chat  ",
         supportLevel: "Strong supporter",
         callId: "77777777-7777-4777-8777-777777777777",
@@ -214,6 +226,7 @@ describe("submitInteraction", () => {
         updateNeeded: false,
         updateNeededNotes: null,
         dataTeamNotes: null,
+        customFieldAnswers: [],
       },
     ]);
     expect(result.outcome).toBe("reached");
@@ -222,7 +235,7 @@ describe("submitInteraction", () => {
   it("stores null notes and support level when omitted", async () => {
     const repository = new FakeContactRepository();
     await submitInteraction(
-      { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "no_answer" },
+      { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "no_answer", formConfig: DEFAULT_FORM_CONFIG },
       repository,
     );
 
@@ -237,6 +250,7 @@ describe("submitInteraction", () => {
         updateNeeded: false,
         updateNeededNotes: null,
         dataTeamNotes: null,
+        customFieldAnswers: [],
       },
     ]);
   });
@@ -249,6 +263,7 @@ describe("submitInteraction", () => {
         campaignId,
         volunteerName: "Jamie Rivera",
         outcome: "reached",
+        formConfig: DEFAULT_FORM_CONFIG,
         updateNeeded: true,
         updateNeededNotes: "  Wrong phone number, they gave a new one  ",
         dataTeamNotes: "  Duplicate of another record  ",
@@ -271,6 +286,7 @@ describe("submitInteraction", () => {
         campaignId,
         volunteerName: "Jamie Rivera",
         outcome: "reached",
+        formConfig: DEFAULT_FORM_CONFIG,
         updateNeeded: false,
         updateNeededNotes: "Leftover text from an unchecked box",
       },
@@ -280,6 +296,80 @@ describe("submitInteraction", () => {
     expect(repository.inserted[0]).toMatchObject({
       updateNeeded: false,
       updateNeededNotes: null,
+    });
+  });
+
+  it("nulls the support level, update-needed detail, and notes when their form toggles are off, even if the client sent values", async () => {
+    const repository = new FakeContactRepository();
+    const formConfig: CampaignFormConfig = {
+      ...DEFAULT_FORM_CONFIG,
+      showSupportLevel: false,
+      showUpdateNeeded: false,
+      showNotes: false,
+    };
+
+    await submitInteraction(
+      {
+        contactId,
+        campaignId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        formConfig,
+        notes: "Great chat",
+        supportLevel: "Strong supporter",
+        updateNeeded: true,
+        updateNeededNotes: "New phone number",
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      notes: null,
+      supportLevel: null,
+      updateNeeded: false,
+      updateNeededNotes: null,
+    });
+  });
+
+  it("rejects a custom answer for a field the campaign doesn't define", async () => {
+    const repository = new FakeContactRepository();
+    await expect(
+      submitInteraction(
+        {
+          contactId,
+          campaignId,
+          volunteerName: "Jamie Rivera",
+          outcome: "reached",
+          formConfig: DEFAULT_FORM_CONFIG,
+          customAnswers: [{ fieldId: "nope", value: true }],
+        },
+        repository,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_CUSTOM_ANSWER" });
+    expect(repository.inserted).toEqual([]);
+  });
+
+  it("stores a validated snapshot for each custom answer", async () => {
+    const repository = new FakeContactRepository();
+    const formConfig: CampaignFormConfig = {
+      ...DEFAULT_FORM_CONFIG,
+      customFields: [{ id: "petition", type: "checkbox", label: "Signed petition?" }],
+    };
+
+    await submitInteraction(
+      {
+        contactId,
+        campaignId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        formConfig,
+        customAnswers: [{ fieldId: "petition", value: true }],
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      customFieldAnswers: [{ fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true }],
     });
   });
 });

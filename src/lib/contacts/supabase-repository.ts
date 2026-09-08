@@ -1,5 +1,6 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
+import type { CustomFieldAnswer } from "@/lib/campaigns/form-config";
+import type { Contact, ContactInteraction } from "@/lib/contacts/domain";
 import type { ContactRepository, SupportLevelOption } from "@/lib/contacts/service";
 
 interface ContactRow {
@@ -24,14 +25,16 @@ interface ContactRow {
 interface InteractionRow {
   id: string;
   contact_id: string;
+  campaign_id: string;
   call_id: string | null;
   volunteer_name: string;
-  outcome: ContactOutcome;
+  outcome: string;
   notes: string | null;
   support_level: string | null;
   update_needed: boolean;
   update_needed_notes: string | null;
   data_team_notes: string | null;
+  custom_field_answers: CustomFieldAnswer[];
   created_at: string;
 }
 
@@ -65,6 +68,7 @@ function toInteraction(row: InteractionRow): ContactInteraction {
   return {
     id: row.id,
     contactId: row.contact_id,
+    campaignId: row.campaign_id,
     callId: row.call_id,
     volunteerName: row.volunteer_name,
     outcome: row.outcome,
@@ -73,6 +77,7 @@ function toInteraction(row: InteractionRow): ContactInteraction {
     updateNeeded: row.update_needed,
     updateNeededNotes: row.update_needed_notes,
     dataTeamNotes: row.data_team_notes,
+    customFieldAnswers: row.custom_field_answers,
     createdAt: row.created_at,
   };
 }
@@ -132,13 +137,14 @@ export class SupabaseContactRepository implements ContactRepository {
   async insertInteraction(input: {
     contactId: string;
     volunteerName: string;
-    outcome: ContactOutcome;
+    outcome: string;
     notes: string | null;
     supportLevel: string | null;
     callId: string | null;
     updateNeeded: boolean;
     updateNeededNotes: string | null;
     dataTeamNotes: string | null;
+    customFieldAnswers: CustomFieldAnswer[];
   }): Promise<ContactInteraction> {
     const { data, error } = await this.admin
       .from("contact_interactions")
@@ -152,6 +158,7 @@ export class SupabaseContactRepository implements ContactRepository {
         update_needed: input.updateNeeded,
         update_needed_notes: input.updateNeededNotes,
         data_team_notes: input.dataTeamNotes,
+        custom_field_answers: input.customFieldAnswers,
       })
       .select("*")
       .single();

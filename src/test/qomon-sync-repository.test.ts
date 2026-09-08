@@ -10,6 +10,7 @@ function makeRow(id: string, createdAt: string, overrides: Partial<InteractionRo
   return {
     id,
     contact_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    campaign_id: "campaign-1",
     call_id: null,
     volunteer_name: "Jamie",
     outcome: "reached",
@@ -18,6 +19,7 @@ function makeRow(id: string, createdAt: string, overrides: Partial<InteractionRo
     update_needed: false,
     update_needed_notes: null,
     data_team_notes: null,
+    custom_field_answers: [],
     created_at: createdAt,
     ...overrides,
   };
@@ -131,5 +133,19 @@ describe("selectUnsyncedInteractions", () => {
     expect(result[result.length - 1].interaction.id).toBe(
       `unsynced-${UNSYNCED_INTERACTIONS_LIMIT - 1}`,
     );
+  });
+
+  it("maps campaign_id and custom_field_answers through to the interaction", () => {
+    const row = makeRow("interaction-1", "2026-08-18T12:00:00.000Z", {
+      campaign_id: "campaign-2",
+      custom_field_answers: [{ fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true }],
+    });
+
+    const result = selectUnsyncedInteractions([row], []);
+
+    expect(result[0].interaction.campaignId).toBe("campaign-2");
+    expect(result[0].interaction.customFieldAnswers).toEqual([
+      { fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true },
+    ]);
   });
 });

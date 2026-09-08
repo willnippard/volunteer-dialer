@@ -1,5 +1,6 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import type { ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
+import type { CustomFieldAnswer } from "@/lib/campaigns/form-config";
+import type { ContactInteraction } from "@/lib/contacts/domain";
 import type { QomonClient, QomonSupportLevelOption } from "@/lib/qomon/client";
 import type { QomonSyncLogWriter, TagCache } from "@/lib/qomon/sync";
 
@@ -9,14 +10,16 @@ import type { QomonSyncLogWriter, TagCache } from "@/lib/qomon/sync";
 export interface InteractionRow {
   id: string;
   contact_id: string;
+  campaign_id: string;
   call_id: string | null;
   volunteer_name: string;
-  outcome: ContactOutcome;
+  outcome: string;
   notes: string | null;
   support_level: string | null;
   update_needed: boolean;
   update_needed_notes: string | null;
   data_team_notes: string | null;
+  custom_field_answers: CustomFieldAnswer[];
   created_at: string;
 }
 
@@ -30,6 +33,7 @@ function toInteraction(row: InteractionRow): ContactInteraction {
   return {
     id: row.id,
     contactId: row.contact_id,
+    campaignId: row.campaign_id,
     callId: row.call_id,
     volunteerName: row.volunteer_name,
     outcome: row.outcome,
@@ -38,6 +42,7 @@ function toInteraction(row: InteractionRow): ContactInteraction {
     updateNeeded: row.update_needed,
     updateNeededNotes: row.update_needed_notes,
     dataTeamNotes: row.data_team_notes,
+    customFieldAnswers: row.custom_field_answers,
     createdAt: row.created_at,
   };
 }
