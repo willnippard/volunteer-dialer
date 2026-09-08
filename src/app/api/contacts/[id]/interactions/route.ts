@@ -1,5 +1,7 @@
 import { after } from "next/server";
 import { requireVolunteerSession } from "@/lib/auth/session";
+import { getCampaignOrThrow } from "@/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { submitInteraction } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -23,8 +25,11 @@ export async function POST(
           updateNeeded?: unknown;
           updateNeededNotes?: unknown;
           dataTeamNotes?: unknown;
+          customAnswers?: unknown;
         }
       | null;
+
+    const campaign = await getCampaignOrThrow(user.campaignId, new SupabaseCampaignRepository());
 
     const interaction = await submitInteraction(
       {
@@ -32,6 +37,7 @@ export async function POST(
         campaignId: user.campaignId,
         volunteerName: user.name,
         outcome: typeof body?.outcome === "string" ? body.outcome : "",
+        formConfig: campaign.formConfig,
         notes: typeof body?.notes === "string" ? body.notes : undefined,
         supportLevel: typeof body?.supportLevel === "string" ? body.supportLevel : undefined,
         callId: typeof body?.callId === "string" ? body.callId : undefined,
@@ -39,6 +45,12 @@ export async function POST(
         updateNeededNotes:
           typeof body?.updateNeededNotes === "string" ? body.updateNeededNotes : undefined,
         dataTeamNotes: typeof body?.dataTeamNotes === "string" ? body.dataTeamNotes : undefined,
+        customAnswers: Array.isArray(body?.customAnswers)
+          ? body.customAnswers.filter(
+              (entry): entry is { fieldId: unknown; value: unknown } =>
+                typeof entry === "object" && entry !== null,
+            )
+          : undefined,
       },
       new SupabaseContactRepository(),
     );
@@ -64,25 +76,14 @@ export async function POST(
             syncRepository,
             supportLevelOptionId,
             syncRepository,
+            campaign.formConfig,
           );
         } else {
-          // No Qomon contact resolved for this contact yet. Not an error by
-          // itself (the contact may simply not be synced from Qomon), but
-          // logged so a contact that should have a qomon_id doesn't silently
-          // never sync. The cron retry route will keep retrying this on its
-          // own schedule.
           console.error(
             `[qomon-sync] no qomon contact id for contact ${interaction.contactId} (interaction ${interaction.id}); skipping sync`,
           );
         }
       } catch (error) {
-        // The cron retry route will pick this interaction back up via
-        // SupabaseQomonSyncRepository.listUnsyncedInteractions, but log here
-        // too: this can catch failures outside syncInteractionToQomon's own
-        // per-target error handling (e.g. createQomonClient() throwing
-        // because QOMON_API_KEY isn't configured, or a DB error inside
-        // getQomonContactId/getSupportLevelOptionId), which would otherwise
-        // leave no trace anywhere.
         console.error(
           `[qomon-sync] background sync failed for interaction ${interaction.id} (contact ${interaction.contactId})`,
           error,

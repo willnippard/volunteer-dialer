@@ -1,4 +1,6 @@
+import type { Campaign } from "@/lib/campaigns/domain";
 import { getCronConfig } from "@/lib/config";
+import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { createQomonClient } from "@/lib/qomon/client";
 import { syncInteractionToQomon } from "@/lib/qomon/sync";
 import { SupabaseQomonSyncRepository } from "@/lib/qomon/supabase-sync-repository";
@@ -11,9 +13,26 @@ async function retryUnsyncedInteractions(request: Request) {
 
   const client = createQomonClient();
   const syncRepository = new SupabaseQomonSyncRepository(client);
+  const campaignRepository = new SupabaseCampaignRepository();
+  const campaignCache = new Map<string, Campaign | null>();
+
+  async function getCampaign(campaignId: string): Promise<Campaign | null> {
+    if (!campaignCache.has(campaignId)) {
+      campaignCache.set(campaignId, await campaignRepository.findById(campaignId));
+    }
+    return campaignCache.get(campaignId) ?? null;
+  }
+
   const pending = await syncRepository.listUnsyncedInteractions();
 
   for (const entry of pending) {
+    const campaign = await getCampaign(entry.interaction.campaignId);
+    if (!campaign) {
+      console.error(
+        `[qomon-sync] no campaign found for interaction ${entry.interaction.id} (campaign ${entry.interaction.campaignId}); skipping`,
+      );
+      continue;
+    }
     const qomonContactId = await syncRepository.getQomonContactId(entry.interaction.contactId);
     if (qomonContactId === null) continue;
     const supportLevelOptionId = entry.interaction.supportLevel
@@ -27,6 +46,7 @@ async function retryUnsyncedInteractions(request: Request) {
       syncRepository,
       supportLevelOptionId,
       syncRepository,
+      campaign.formConfig,
     );
   }
 
