@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CampaignFormEditor } from "@/components/campaign-form-editor";
 import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignOwnersForm } from "@/components/campaign-owners-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
@@ -113,6 +114,11 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
         <section className="admin-card">
           <h2>Voicemail</h2>
           <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
+        </section>
+
+        <section className="admin-card">
+          <h2>Form</h2>
+          <CampaignFormEditor campaignId={campaign.id} formConfig={campaign.formConfig} />
         </section>
 
         <section className="admin-card">
