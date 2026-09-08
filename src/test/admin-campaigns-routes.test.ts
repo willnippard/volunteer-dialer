@@ -5,6 +5,7 @@ const resolveAdminActor = vi.fn();
 const createCampaign = vi.fn();
 const renameCampaign = vi.fn();
 const setCampaignCallScript = vi.fn();
+const setCampaignFormConfig = vi.fn();
 const setCampaignPassword = vi.fn();
 const addCampaignOwner = vi.fn();
 const removeCampaignOwner = vi.fn();
@@ -17,6 +18,7 @@ vi.mock("@/lib/campaigns/service", () => ({
   createCampaign,
   renameCampaign,
   setCampaignCallScript,
+  setCampaignFormConfig,
   setCampaignPassword,
   addCampaignOwner,
   removeCampaignOwner,
@@ -114,6 +116,25 @@ describe("admin campaign routes", () => {
     expect(response.status).toBe(200);
     expect(renameCampaign).toHaveBeenCalledWith("campaign-1", "New name", actor, expect.anything());
     expect(setCampaignCallScript).toHaveBeenCalledWith("campaign-1", "New script", actor, expect.anything());
+  });
+
+  it("PATCH /api/admin/campaigns/[id] updates the form config", async () => {
+    getManagedCampaign.mockResolvedValue({ id: "campaign-1" });
+    const formConfig = {
+      outcomeOptions: [{ value: "reached", label: "Reached", qomonTag: "contacted" }],
+      showSupportLevel: true,
+      showUpdateNeeded: true,
+      showNotes: true,
+      customFields: [],
+    };
+
+    const response = await patchCampaignRoute(
+      jsonRequest("http://localhost/api/admin/campaigns/campaign-1", { formConfig }),
+      { params: Promise.resolve({ id: "campaign-1" }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(setCampaignFormConfig).toHaveBeenCalledWith("campaign-1", formConfig, actor, expect.anything());
   });
 
   it("POST /api/admin/campaigns/[id]/password updates the password", async () => {
