@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { syncInteractionToQomon, type QomonSyncLogWriter, type TagCache } from "@/lib/qomon/sync";
 import type { QomonClient, QomonLogInteractionInput } from "@/lib/qomon/client";
 import type { ContactInteraction } from "@/lib/contacts/domain";
+import { DEFAULT_FORM_CONFIG } from "@/lib/campaigns/form-config";
 
 const baseInteraction: ContactInteraction = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   contactId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  campaignId: "campaign-1",
   callId: null,
   volunteerName: "Jamie",
   outcome: "reached",
@@ -14,6 +16,7 @@ const baseInteraction: ContactInteraction = {
   updateNeeded: false,
   updateNeededNotes: null,
   dataTeamNotes: null,
+  customFieldAnswers: [],
   createdAt: "2026-08-18T12:00:00.000Z",
 };
 
@@ -76,6 +79,7 @@ describe("syncInteractionToQomon", () => {
       tagCache,
       7,
       log,
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(tagCache.calls).toEqual(["contacted"]);
@@ -99,6 +103,7 @@ describe("syncInteractionToQomon", () => {
       tagCache,
       null,
       new FakeLog(),
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(tagCache.calls).toEqual(["contacted", "update needed"]);
@@ -120,6 +125,7 @@ describe("syncInteractionToQomon", () => {
       tagCache,
       null,
       new FakeLog(),
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(tagCache.calls).toEqual(["contacted"]);
@@ -137,6 +143,7 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       null,
       new FakeLog(),
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(client.loggedInput?.notes).toBe("Great chat\n\nSupport level: Strong supporter");
@@ -153,6 +160,7 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       null,
       new FakeLog(),
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(client.loggedInput?.notes).toBe("Great chat");
@@ -169,6 +177,7 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       null,
       new FakeLog(),
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(client.loggedInput?.notes).toBe("Support level: Strong supporter");
@@ -186,6 +195,7 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       7,
       log,
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(client.supportLevelUpdated).toBe(false);
@@ -205,6 +215,7 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       null,
       log,
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(log.attempts).toEqual([{ target: "interaction", success: false, errorMessage: "boom" }]);
@@ -222,6 +233,7 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       null,
       log,
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(client.supportLevelUpdated).toBe(false);
@@ -243,6 +255,7 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       null,
       log,
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(client.supportLevelUpdated).toBe(false);
@@ -267,8 +280,84 @@ describe("syncInteractionToQomon", () => {
       new FakeTagCache(),
       null,
       log,
+      DEFAULT_FORM_CONFIG,
     );
 
     expect(log.attempts).toEqual([]);
+  });
+
+  it("resolves the outcome tag from the given form config instead of a fixed default", async () => {
+    const client = new FakeQomonClient();
+    const tagCache = new FakeTagCache();
+    const customConfig = {
+      ...DEFAULT_FORM_CONFIG,
+      outcomeOptions: [{ value: "reached", label: "Reached", qomonTag: "custom-tag" }],
+    };
+
+    await syncInteractionToQomon(
+      baseInteraction,
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      tagCache,
+      null,
+      new FakeLog(),
+      customConfig,
+    );
+
+    expect(tagCache.calls).toEqual(["custom-tag"]);
+  });
+
+  it("records a failed attempt when no outcome option matches the interaction's outcome", async () => {
+    const client = new FakeQomonClient();
+    const log = new FakeLog();
+    const emptyConfig = {
+      ...DEFAULT_FORM_CONFIG,
+      outcomeOptions: [{ value: "something-else", label: "X", qomonTag: "x" }],
+    };
+
+    await syncInteractionToQomon(
+      baseInteraction,
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      new FakeTagCache(),
+      null,
+      log,
+      emptyConfig,
+    );
+
+    expect(log.attempts).toEqual([
+      {
+        target: "interaction",
+        success: false,
+        errorMessage: 'No outcome option configured for value "reached".',
+      },
+    ]);
+  });
+
+  it("appends custom field answers to the synced note", async () => {
+    const client = new FakeQomonClient();
+
+    await syncInteractionToQomon(
+      {
+        ...baseInteraction,
+        customFieldAnswers: [
+          { fieldId: "petition", label: "Signed petition?", type: "checkbox", value: true },
+          { fieldId: "issues", label: "Issues", type: "multi_select", value: ["Housing", "Transit"] },
+        ],
+      },
+      999,
+      { interaction: true, supportLevel: false },
+      client,
+      new FakeTagCache(),
+      null,
+      new FakeLog(),
+      DEFAULT_FORM_CONFIG,
+    );
+
+    expect(client.loggedInput?.notes).toBe(
+      "Great chat\n\nSupport level: Strong supporter\n\nSigned petition?: Yes\n\nIssues: Housing, Transit",
+    );
   });
 });

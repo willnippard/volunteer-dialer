@@ -1,13 +1,6 @@
+import { getOutcomeTag, type CampaignFormConfig, type CustomFieldAnswer } from "@/lib/campaigns/form-config";
 import type { ContactInteraction } from "@/lib/contacts/domain";
 import { QomonApiError, type QomonClient } from "@/lib/qomon/client";
-
-export const OUTCOME_TAG_LABELS: Record<ContactInteraction["outcome"], string> = {
-  reached: "contacted",
-  voicemail: "left voicemail",
-  no_answer: "contacted - no response",
-  wrong_number: "wrong number",
-  do_not_call: "do not call",
-};
 
 export const UPDATE_NEEDED_TAG_LABEL = "update needed";
 
@@ -30,13 +23,16 @@ export interface TagCache {
   getTagId(label: string): Promise<number>;
 }
 
+function formatCustomAnswerValue(answer: CustomFieldAnswer): string {
+  if (typeof answer.value === "boolean") return answer.value ? "Yes" : "No";
+  if (Array.isArray(answer.value)) return answer.value.join(", ");
+  return answer.value;
+}
+
 // The interaction comment is the only place a Qomon reviewer sees this
-// call's context, so fold in what the volunteer assessed during it (right
-// now, just the support level) rather than leaving that as a silent field
-// change with no note explaining it. Phrased as "Support level: X" (not
-// "updated to X") because this only reports what the volunteer selected --
-// it says nothing about whether the separate updateSupportLevel sync below
-// actually succeeded, which can fail or retry independently.
+// call's context, so fold in what the volunteer assessed during it (support
+// level, update-needed, and any campaign-defined custom questions) rather
+// than leaving those as silent field changes with no note explaining them.
 function buildInteractionNotes(interaction: ContactInteraction): string | null {
   const parts = [
     interaction.notes,
@@ -46,6 +42,9 @@ function buildInteractionNotes(interaction: ContactInteraction): string | null {
         ? `Update needed: ${interaction.updateNeededNotes}`
         : "Update needed"
       : null,
+    ...interaction.customFieldAnswers.map(
+      (answer) => `${answer.label}: ${formatCustomAnswerValue(answer)}`,
+    ),
   ].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join("\n\n") : null;
 }
@@ -58,10 +57,11 @@ export async function syncInteractionToQomon(
   tagCache: TagCache,
   supportLevelOptionId: number | null,
   log: QomonSyncLogWriter,
+  formConfig: CampaignFormConfig,
 ): Promise<void> {
   if (targets.interaction) {
     try {
-      const tagIds = [await tagCache.getTagId(OUTCOME_TAG_LABELS[interaction.outcome])];
+      const tagIds = [await tagCache.getTagId(getOutcomeTag(interaction.outcome, formConfig))];
       if (interaction.updateNeeded) {
         tagIds.push(await tagCache.getTagId(UPDATE_NEEDED_TAG_LABEL));
       }
@@ -111,11 +111,6 @@ export async function syncInteractionToQomon(
         });
       }
     } else {
-      // The volunteer's submitted support-level label has no matching row
-      // in qomon_support_levels, so there's no Qomon option id to send.
-      // Record this as a failed attempt (rather than doing nothing) so it
-      // shows up in qomon_sync_log instead of being a silent, invisible
-      // gap — see Task 12 review Finding 1.
       await log.recordAttempt({
         contactInteractionId: interaction.id,
         target: "support_level",
