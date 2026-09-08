@@ -30,6 +30,24 @@ existing call-script textarea (one config, one save button).
 - No translation of campaign-authored labels/options through the EN/FR
   toggle — same tier as today's support-level labels and call script, which
   are already an explicit i18n non-goal (`2026-08-24-french-i18n-design.md`).
+  **Known consequence, accepted rather than silently regressed:** before this
+  design, the five outcome options were static app copy pulled from the
+  dictionary, so a French-locale volunteer saw translated labels
+  ("Rejoint", "Message vocal laissé", ...) on every campaign. Once outcomes
+  become campaign-authored data (the whole point of this feature), every
+  campaign — including ones an owner never touches — inherits the English
+  `DEFAULT_FORM_CONFIG` seed, so an unedited campaign's outcome dropdown
+  shows English text inside otherwise-French chrome. This is a real, if
+  narrow, regression for FR volunteers on existing/default-config
+  campaigns specifically, and it is a direct consequence of this Non-goal,
+  not an oversight caught after the fact. No fallback (e.g. matching a
+  legacy value against its old dictionary translation) is implemented,
+  since it would only help while a label happens to still equal the
+  English default, and would silently stop applying the moment an admin
+  edits anything — a fragile, hard-to-explain half-measure. If this
+  matters in practice, the fix is for someone to set French outcome labels
+  on the relevant campaign(s) via the new admin editor; a code-level
+  fallback is possible future work if that's not sufficient.
 - No `required` flag on custom fields — all custom fields are optional to
   fill in; only outcome stays a hard requirement to submit, as today.
 - No drag-and-drop reordering in the admin editor — simple ▲/▼ buttons only.
