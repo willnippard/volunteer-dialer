@@ -80,7 +80,7 @@ declare
   v_other_id uuid;
   v_other_position integer;
 begin
-  select campaign_id, position into v_campaign, v_position
+  select campaign_id into v_campaign
   from public.campaign_voicemails
   where id = p_id and match_field is not null;
 
@@ -89,6 +89,14 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtext('campaign-voicemail-order-' || v_campaign::text));
+
+  -- Read position under the lock. campaign_id never changes, so it is safe to read
+  -- above; position is volatile and must be read here to ensure we pick the correct
+  -- neighbour even if a concurrent transaction swaps positions between our first read
+  -- and our lock acquisition.
+  select position into v_position
+  from public.campaign_voicemails
+  where id = p_id;
 
   if p_direction = 'up' then
     select id, position into v_other_id, v_other_position
