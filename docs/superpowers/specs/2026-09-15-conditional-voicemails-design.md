@@ -82,7 +82,7 @@ create table public.campaign_voicemails (
   constraint campaign_voicemails_rule_complete check (
     (match_field is null and match_operator is null and match_values is null)
     or (match_field is not null and match_operator is not null
-        and match_values is not null and array_length(match_values, 1) > 0)
+        and match_values is not null and cardinality(match_values) > 0)
   ),
 
   constraint campaign_voicemails_field_allowed check (
@@ -105,9 +105,6 @@ create table public.campaign_voicemails (
 create unique index campaign_voicemails_one_default_idx
   on public.campaign_voicemails (campaign_id)
   where match_field is null;
-
-create index campaign_voicemails_campaign_idx
-  on public.campaign_voicemails (campaign_id, position);
 
 create trigger campaign_voicemails_set_updated_at
 before update on public.campaign_voicemails
