@@ -123,7 +123,7 @@ declare
   v_other_id uuid;
   v_other_position integer;
 begin
-  select campaign_id, position into v_campaign, v_position
+  select campaign_id into v_campaign
   from public.campaign_voicemails
   where id = p_id and match_field is not null;
 
@@ -131,11 +131,19 @@ begin
     raise exception using errcode = 'P0001', message = 'VOICEMAIL_NOT_MOVABLE';
   end if;
 
-  -- Both reads below feed a two-row swap, so without a lock two concurrent
+  -- The reads below feed a two-row swap, so without a lock two concurrent
   -- moves on the same campaign can read pre-swap state and race on the
   -- UPDATEs -- a lost update, or a unique_violation from the deferred
   -- constraint at commit. Same guard reserve_call_session already uses.
   perform pg_advisory_xact_lock(hashtext('campaign-voicemail-order-' || v_campaign::text));
+
+  -- Read position under the lock. campaign_id never changes, so reading it
+  -- above is safe; position is volatile, and reading it above would mean
+  -- acting on a stale value after blocking here -- which is the exact race
+  -- this lock exists to close.
+  select position into v_position
+  from public.campaign_voicemails
+  where id = p_id;
 
   if p_direction = 'up' then
     select id, position into v_other_id, v_other_position
