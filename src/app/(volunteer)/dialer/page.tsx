@@ -8,7 +8,8 @@ import { getServerDictionary } from "@/lib/i18n/server-dictionary";
 import { getSession } from "@/lib/auth/session";
 import { CampaignServiceError, getCampaignOrThrow } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
+import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,16 @@ export default async function DialerPage() {
     throw error;
   }
 
-  const voicemailAvailable = await hasCampaignVoicemail(session.campaignId);
+  // The button is enabled when the campaign has at least one recording with an
+  // MP3 actually behind it. Per-contact precision isn't possible here — the page
+  // renders before a contact is claimed — and campaign-level presence is exactly
+  // what this check meant before conditional voicemails existed. The drop route
+  // still refuses safely if no rule matches for the specific contact.
+  const [voicemailRows, presentObjects] = await Promise.all([
+    new SupabaseCampaignVoicemailRepository().listByCampaign(session.campaignId),
+    listExistingVoicemailObjects(session.campaignId),
+  ]);
+  const voicemailAvailable = voicemailRows.some((row) => presentObjects.has(row.objectPath));
   const today = new Date().toLocaleDateString(toIntlLocale(await getLocale()), {
     weekday: "long",
     month: "long",
