@@ -136,7 +136,7 @@ export async function hangUpOwnedCall(
 }
 
 export async function leaveVoicemailOwnedCall(
-  input: { id: string; userId: string; twiml: string },
+  input: { id: string; userId: string; twiml: (session: CallSession) => Promise<string> },
   repository: CallRepository,
   voice: VoiceProvider,
 ): Promise<CallSession> {
@@ -150,8 +150,21 @@ export async function leaveVoicemailOwnedCall(
     throw new CallServiceError("CALL_NOT_READY", "The recipient is no longer connected.");
   }
 
+  // The factory runs here, after ownership is confirmed, so it can select a
+  // recording from the verified session's contact. claimVoicemail has already
+  // moved the row, so a failure in the factory has to roll back exactly like
+  // a redirect failure does -- otherwise the call is stranded in
+  // voicemail_requested with no way forward.
+  let twiml: string;
   try {
-    await voice.redirectCall(session.recipientCallSid, input.twiml);
+    twiml = await input.twiml(session);
+  } catch (error) {
+    await repository.transition(session.id, "active", { voicemailState: "failed" });
+    throw error;
+  }
+
+  try {
+    await voice.redirectCall(session.recipientCallSid, twiml);
     await repository.transition(session.id, "completed", {
       voicemailState: "playing",
     });
