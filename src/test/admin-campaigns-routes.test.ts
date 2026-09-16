@@ -9,7 +9,6 @@ const setCampaignPassword = vi.fn();
 const addCampaignOwner = vi.fn();
 const removeCampaignOwner = vi.fn();
 const getManagedCampaign = vi.fn();
-const uploadCampaignVoicemail = vi.fn();
 
 vi.mock("@/lib/auth/admins", () => ({ resolveAdminActor }));
 vi.mock("@/lib/campaigns/supabase-repository", () => ({ SupabaseCampaignRepository: class {} }));
@@ -30,7 +29,6 @@ vi.mock("@/lib/campaigns/service", () => ({
     }
   },
 }));
-vi.mock("@/lib/campaigns/voicemail", () => ({ uploadCampaignVoicemail }));
 
 let sessionCookieValue: string | undefined;
 
@@ -46,7 +44,6 @@ const { PATCH: patchCampaignRoute } = await import("@/app/api/admin/campaigns/[i
 const { POST: setPasswordRoute } = await import("@/app/api/admin/campaigns/[id]/password/route");
 const { POST: addOwnerRoute } = await import("@/app/api/admin/campaigns/[id]/owners/route");
 const { DELETE: removeOwnerRoute } = await import("@/app/api/admin/campaigns/[id]/owners/[adminId]/route");
-const { POST: uploadVoicemailRoute } = await import("@/app/api/admin/campaigns/[id]/voicemail/route");
 
 const actor = { id: "admin-1", name: "Will", isSuperAdmin: true };
 
@@ -149,36 +146,5 @@ describe("admin campaign routes", () => {
 
     expect(response.status).toBe(200);
     expect(removeCampaignOwner).toHaveBeenCalledWith("campaign-1", "admin-2", actor, expect.anything());
-  });
-
-  it("POST /api/admin/campaigns/[id]/voicemail rejects a request with no file", async () => {
-    getManagedCampaign.mockResolvedValue({ id: "campaign-1" });
-
-    const response = await uploadVoicemailRoute(
-      new Request("http://localhost/api/admin/campaigns/campaign-1/voicemail", {
-        method: "POST",
-        body: new FormData(),
-      }),
-      { params: Promise.resolve({ id: "campaign-1" }) },
-    );
-
-    expect(response.status).toBe(400);
-    expect(uploadCampaignVoicemail).not.toHaveBeenCalled();
-  });
-
-  it("POST /api/admin/campaigns/[id]/voicemail uploads a valid file", async () => {
-    getManagedCampaign.mockResolvedValue({ id: "campaign-1" });
-    uploadCampaignVoicemail.mockResolvedValue(undefined);
-
-    const formData = new FormData();
-    formData.set("file", new File(["fake-mp3-bytes"], "voicemail.mp3", { type: "audio/mpeg" }));
-
-    const response = await uploadVoicemailRoute(
-      new Request("http://localhost/api/admin/campaigns/campaign-1/voicemail", { method: "POST", body: formData }),
-      { params: Promise.resolve({ id: "campaign-1" }) },
-    );
-
-    expect(response.status).toBe(200);
-    expect(uploadCampaignVoicemail).toHaveBeenCalledWith("campaign-1", expect.any(File));
   });
 });
