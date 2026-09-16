@@ -187,6 +187,74 @@ describe("SupabaseContactRepository.getCampaignId", () => {
   });
 });
 
+describe("SupabaseContactRepository.getVoicemailMatchContext", () => {
+  it("reads only the matchable fields and the campaign for voicemail selection", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: {
+        campaign_id: "campaign-1",
+        member_status: "Current (Voting)",
+        preferred_language: "en_US",
+        tags: ["green party member"],
+      },
+      error: null,
+    });
+    eq.mockReturnValue({ maybeSingle });
+
+    const repository = new SupabaseContactRepository();
+    const context = await repository.getVoicemailMatchContext("contact-1");
+
+    expect(from).toHaveBeenCalledWith("contacts");
+    expect(select).toHaveBeenCalledWith(
+      "campaign_id, member_status, preferred_language, tags",
+    );
+    expect(eq).toHaveBeenCalledWith("id", "contact-1");
+    expect(context).toEqual({
+      campaignId: "campaign-1",
+      memberStatus: "Current (Voting)",
+      preferredLanguage: "en_US",
+      tags: ["green party member"],
+    });
+  });
+
+  it("returns null when the contact does not exist", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    eq.mockReturnValue({ maybeSingle });
+
+    const repository = new SupabaseContactRepository();
+
+    expect(await repository.getVoicemailMatchContext("missing")).toBeNull();
+  });
+
+  it("maps a null tags value to an empty array", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: {
+        campaign_id: "campaign-1",
+        member_status: "Member",
+        preferred_language: "en_US",
+        tags: null,
+      },
+      error: null,
+    });
+    eq.mockReturnValue({ maybeSingle });
+
+    const repository = new SupabaseContactRepository();
+    const context = await repository.getVoicemailMatchContext("contact-1");
+
+    expect(context?.tags).toEqual([]);
+  });
+
+  it("throws when the query fails", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: new Error("boom") });
+    eq.mockReturnValue({ maybeSingle });
+
+    const repository = new SupabaseContactRepository();
+
+    await expect(
+      repository.getVoicemailMatchContext("contact-1"),
+    ).rejects.toThrow("boom");
+  });
+});
+
 describe("publicContact", () => {
   // publicContact() enforces this feature's core privacy guarantee — the
   // phone number and Qomon ID must never reach the browser. Build a

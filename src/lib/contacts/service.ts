@@ -1,5 +1,6 @@
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
 import { isContactOutcome } from "@/lib/contacts/domain";
+import type { VoicemailMatchContext } from "@/lib/campaigns/voicemail-rules";
 
 export interface SupportLevelOption {
   label: string;
@@ -36,6 +37,9 @@ export interface ContactRepository {
   releaseContact(contactId: string, volunteerName: string): Promise<void>;
   countByCampaign(campaignId: string): Promise<{ total: number; contacted: number }>;
   getCampaignId(contactId: string): Promise<string | null>;
+  getVoicemailMatchContext(
+    contactId: string,
+  ): Promise<(VoicemailMatchContext & { campaignId: string }) | null>;
 }
 
 export type ContactServiceErrorCode = "INVALID_OUTCOME" | "INVALID_SUPPORT_LEVEL" | "INVALID_CONTACT_ID";
