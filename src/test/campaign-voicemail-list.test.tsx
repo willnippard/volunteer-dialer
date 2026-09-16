@@ -188,6 +188,25 @@ describe("CampaignVoicemailList", () => {
     expect((screen.getByLabelText("green party member") as HTMLInputElement).checked).toBe(true);
   });
 
+  it("resets the Add form's field once the campaign gets its default, so the select doesn't go blank", () => {
+    const { rerender } = render(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={[]} fieldValues={fieldValues} />,
+    );
+
+    const fieldSelect = screen.getByLabelText("Field") as HTMLSelectElement;
+    expect(fieldSelect.value).toBe("");
+
+    // Simulates router.refresh() re-rendering this component with the
+    // campaign's newly created default now included in `voicemails` --
+    // exactly what happens right after handleCreate's own reset ran with the
+    // stale `hasDefault` it captured when the handler was defined.
+    rerender(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={[recordings[1]]} fieldValues={fieldValues} />,
+    );
+
+    expect(fieldSelect.value).toBe("member_status");
+  });
+
   it("shows a delete failure inside the row that raised it, not at the bottom of the page", async () => {
     vi.mocked(fetch).mockResolvedValue(
       json({ error: "Delete the conditional recordings first." }, 400),

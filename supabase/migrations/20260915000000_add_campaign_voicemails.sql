@@ -162,7 +162,7 @@ begin
     return query
       select distinct t
       from public.contacts c, unnest(c.tags) as t
-      where c.campaign_id = p_campaign_id
+      where c.campaign_id = p_campaign_id and t is not null
       order by 1;
   else
     raise exception using errcode = 'P0001', message = 'INVALID_FIELD';

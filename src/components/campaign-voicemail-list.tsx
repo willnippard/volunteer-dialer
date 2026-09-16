@@ -68,6 +68,23 @@ export function CampaignVoicemailList({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ScopedError | null>(null);
 
+  // handleCreate's own reset (below) uses the `hasDefault` closed over when it
+  // was defined, which is still stale at that point -- router.refresh() hasn't
+  // landed the new props yet. So after creating a campaign's first (default)
+  // recording, `field` was left at "" while `hasDefault` flips to true on the
+  // next render, removing the "" (Everyone else) option and leaving the select
+  // blank. Adjusting it here, during render and keyed on the actual
+  // transition (the pattern React recommends over an effect for this), fixes
+  // that without touching `field` on renders where `hasDefault` hasn't
+  // changed -- in particular, it must not clobber a value the admin picked
+  // mid-edit.
+  const [prevHasDefault, setPrevHasDefault] = useState(hasDefault);
+  if (hasDefault !== prevHasDefault) {
+    setPrevHasDefault(hasDefault);
+    setField(hasDefault ? "member_status" : "");
+    setSelected([]);
+  }
+
   // The default is where unmatched contacts land, so it always renders last
   // regardless of its stored position -- which carries no meaning for
   // selection.

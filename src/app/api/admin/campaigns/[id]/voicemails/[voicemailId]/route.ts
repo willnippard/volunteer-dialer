@@ -56,13 +56,18 @@ export async function PATCH(
       parsedCondition = parsed.condition;
     }
 
+    // The condition update runs first because updateVoicemailCondition still
+    // has its own invariant checks (e.g. rejecting a rule on the campaign's
+    // sole default) that only throw once it actually runs -- parsing above
+    // can't catch those. Running it before the label write means a rejected
+    // condition never leaves a rename committed behind it.
+    if (parsedCondition) {
+      await updateVoicemailCondition(voicemailId, parsedCondition, repository);
+    }
+
     const label = formData.get("label");
     if (typeof label === "string" && label.trim()) {
       await repository.updateLabel(voicemailId, label.trim());
-    }
-
-    if (parsedCondition) {
-      await updateVoicemailCondition(voicemailId, parsedCondition, repository);
     }
 
     const uploaded = formData.get("file");

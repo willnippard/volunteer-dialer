@@ -15,7 +15,13 @@ vi.mock("@/lib/auth/session", () => ({
   // their actual cause instead of an instanceof crash.
   AuthorizationError: class AuthorizationError extends Error {},
 }));
-vi.mock("@/lib/calls/service", () => ({ leaveVoicemailOwnedCall }));
+vi.mock("@/lib/calls/service", () => ({
+  leaveVoicemailOwnedCall,
+  // safeErrorResponse does `error instanceof CallServiceError`; the same trap
+  // as AuthorizationError above -- without a real class here, that check
+  // itself throws and masks whatever error actually occurred.
+  CallServiceError: class CallServiceError extends Error {},
+}));
 vi.mock("@/lib/config", () => ({
   // The route reaches getServerConfig() directly (unlike sibling routes,
   // which only reach it through an already-mocked module), so it needs its

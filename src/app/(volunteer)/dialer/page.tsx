@@ -59,11 +59,26 @@ export default async function DialerPage() {
   // renders before a contact is claimed — and campaign-level presence is exactly
   // what this check meant before conditional voicemails existed. The drop route
   // still refuses safely if no rule matches for the specific contact.
-  const [voicemailRows, presentObjects] = await Promise.all([
-    new SupabaseCampaignVoicemailRepository().listByCampaign(session.campaignId),
-    listExistingVoicemailObjects(session.campaignId),
-  ]);
-  const voicemailAvailable = voicemailRows.some((row) => presentObjects.has(row.objectPath));
+  //
+  // This read is wrapped rather than left to throw: it's the only reason this
+  // page touches campaign_voicemails, and if it deploys before `npm run
+  // migrate` has run, an unmigrated database would otherwise take the entire
+  // dialer down for every volunteer with a bare Postgres error. A volunteer
+  // who can't see a voicemail button can still make calls, so falling back to
+  // "no voicemail" -- a state the UI already renders as a disabled button --
+  // is strictly better than failing the page.
+  let voicemailAvailable = false;
+  try {
+    const [voicemailRows, presentObjects] = await Promise.all([
+      new SupabaseCampaignVoicemailRepository().listByCampaign(session.campaignId),
+      listExistingVoicemailObjects(session.campaignId),
+    ]);
+    voicemailAvailable = voicemailRows.some((row) => presentObjects.has(row.objectPath));
+  } catch {
+    // Swallowed deliberately -- see comment above. The drop route makes its
+    // own read and refuses safely, so this never lets a volunteer send a
+    // voicemail that can't actually be delivered.
+  }
   const today = new Date().toLocaleDateString(toIntlLocale(await getLocale()), {
     weekday: "long",
     month: "long",
