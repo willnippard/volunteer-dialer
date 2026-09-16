@@ -7,8 +7,23 @@ const createVoicemailSignedUrl = vi.fn();
 const getVoicemailMatchContext = vi.fn();
 const listByCampaign = vi.fn();
 
-vi.mock("@/lib/auth/session", () => ({ requireVolunteerSession }));
+vi.mock("@/lib/auth/session", () => ({
+  requireVolunteerSession,
+  // safeErrorResponse does `error instanceof AuthorizationError`; without a
+  // real class here that check itself throws and masks whatever error
+  // actually occurred. Exporting it lets real failures in this file report
+  // their actual cause instead of an instanceof crash.
+  AuthorizationError: class AuthorizationError extends Error {},
+}));
 vi.mock("@/lib/calls/service", () => ({ leaveVoicemailOwnedCall }));
+vi.mock("@/lib/config", () => ({
+  // The route reaches getServerConfig() directly (unlike sibling routes,
+  // which only reach it through an already-mocked module), so it needs its
+  // own mock rather than relying on a developer's shell having .env.local
+  // sourced. A fixed value keeps the test hermetic on a fresh clone and in
+  // CI.
+  getServerConfig: () => ({ appBaseUrl: "http://localhost:3000" }),
+}));
 vi.mock("@/lib/calls/supabase-repository", () => ({
   SupabaseCallRepository: class {},
   publicCall: (call: unknown) => call,
