@@ -4,12 +4,13 @@ import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignOwnersForm } from "@/components/campaign-owners-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
-import { CampaignVoicemailForm } from "@/components/campaign-voicemail-form";
+import { CampaignVoicemailList } from "@/components/campaign-voicemail-list";
 import { listAdmins, resolveAdminActor } from "@/lib/auth/admins";
 import { AuthorizationError, getSession } from "@/lib/auth/session";
 import { CampaignServiceError, getManagedCampaign, listCampaignOwners } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
+import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { getContactStats } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
@@ -79,12 +80,18 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
     throw error;
   }
 
-  const [owners, stats, voicemailAvailable, allAdmins] = await Promise.all([
-    listCampaignOwners(id, actor, repository),
-    getContactStats(id, new SupabaseContactRepository()),
-    hasCampaignVoicemail(id),
-    actor.isSuperAdmin ? listAdmins() : Promise.resolve([]),
-  ]);
+  const voicemailRepository = new SupabaseCampaignVoicemailRepository();
+  const [owners, stats, allAdmins, voicemailRows, presentObjects, memberStatusValues, languageValues, tagValues] =
+    await Promise.all([
+      listCampaignOwners(id, actor, repository),
+      getContactStats(id, new SupabaseContactRepository()),
+      actor.isSuperAdmin ? listAdmins() : Promise.resolve([]),
+      voicemailRepository.listByCampaign(id),
+      listExistingVoicemailObjects(id),
+      voicemailRepository.listFieldValues(id, "member_status"),
+      voicemailRepository.listFieldValues(id, "preferred_language"),
+      voicemailRepository.listFieldValues(id, "tags"),
+    ]);
 
   return (
     <main className="admin-shell">
@@ -112,7 +119,23 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
 
         <section className="admin-card">
           <h2>Voicemail</h2>
-          <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
+          <CampaignVoicemailList
+            campaignId={campaign.id}
+            voicemails={voicemailRows.map((row) => ({
+              id: row.id,
+              label: row.label,
+              position: row.position,
+              matchField: row.matchField,
+              matchOperator: row.matchOperator,
+              matchValues: row.matchValues,
+              hasAudio: presentObjects.has(row.objectPath),
+            }))}
+            fieldValues={{
+              member_status: memberStatusValues,
+              preferred_language: languageValues,
+              tags: tagValues,
+            }}
+          />
         </section>
 
         <section className="admin-card">
