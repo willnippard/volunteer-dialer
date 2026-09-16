@@ -16,12 +16,22 @@ export async function POST(
     const { id, voicemailId } = await params;
     await getManagedCampaign(id, actor, new SupabaseCampaignRepository());
 
+    const repository = new SupabaseCampaignVoicemailRepository();
+    const existing = await repository.findById(voicemailId);
+    // getManagedCampaign only authorises the campaign in the URL.
+    // move_campaign_voicemail derives its campaign from the row and never
+    // compares it against a caller-supplied campaign, so without this check
+    // any campaign owner could reorder another campaign's recordings.
+    if (!existing || existing.campaignId !== id) {
+      return NextResponse.json({ error: "That recording could not be found." }, { status: 404 });
+    }
+
     const body = (await request.json().catch(() => ({}))) as { direction?: string };
     if (body.direction !== "up" && body.direction !== "down") {
       return NextResponse.json({ error: "Choose a direction." }, { status: 400 });
     }
 
-    await new SupabaseCampaignVoicemailRepository().move(voicemailId, body.direction);
+    await repository.move(voicemailId, body.direction);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return safeErrorResponse(error);

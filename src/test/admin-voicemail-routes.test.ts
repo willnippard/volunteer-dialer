@@ -10,6 +10,7 @@ const uploadVoicemailObject = vi.fn();
 const deleteVoicemailObject = vi.fn();
 const move = vi.fn();
 const findById = vi.fn();
+const updateLabel = vi.fn();
 
 vi.mock("@/lib/auth/admins", () => ({ resolveAdminActor }));
 vi.mock("@/lib/campaigns/supabase-repository", () => ({ SupabaseCampaignRepository: class {} }));
@@ -41,6 +42,7 @@ vi.mock("@/lib/campaigns/voicemail-repository", () => ({
   SupabaseCampaignVoicemailRepository: class {
     move = move;
     findById = findById;
+    updateLabel = updateLabel;
   },
 }));
 vi.mock("@/lib/campaigns/voicemail", () => ({ uploadVoicemailObject, deleteVoicemailObject }));
@@ -90,6 +92,7 @@ describe("admin voicemail routes", () => {
       objectPath: `${campaignId}/vm-1.mp3`,
     });
     deleteVoicemail.mockResolvedValue({ id: "vm-1", objectPath: `${campaignId}/vm-1.mp3` });
+    updateLabel.mockResolvedValue(undefined);
     findById.mockResolvedValue({
       id: "vm-1",
       campaignId,
@@ -165,6 +168,24 @@ describe("admin voicemail routes", () => {
 
     expect(response.status).toBe(200);
     expect(deleteVoicemailObject).toHaveBeenCalledWith(`${campaignId}/vm-1.mp3`);
+  });
+
+  it("refuses to delete a recording belonging to another campaign", async () => {
+    findById.mockResolvedValue({
+      id: "vm-1",
+      campaignId: "99999999-9999-4999-8999-999999999999",
+      objectPath: "other.mp3",
+      matchField: null,
+    });
+
+    const response = await deleteRoute(
+      new Request("http://localhost", { method: "DELETE" }),
+      { params: Promise.resolve({ id: campaignId, voicemailId: "vm-1" }) },
+    );
+
+    expect(response.status).toBe(404);
+    expect(deleteVoicemail).not.toHaveBeenCalled();
+    expect(deleteVoicemailObject).not.toHaveBeenCalled();
   });
 
   it("surfaces a refused default deletion as a 400", async () => {
@@ -246,5 +267,42 @@ describe("admin voicemail routes", () => {
 
     expect(response.status).toBe(200);
     expect(move).toHaveBeenCalledWith("vm-1", "up");
+  });
+
+  it("refuses to move a recording belonging to another campaign", async () => {
+    findById.mockResolvedValue({
+      id: "vm-1",
+      campaignId: "99999999-9999-4999-8999-999999999999",
+      objectPath: "other.mp3",
+      matchField: null,
+    });
+
+    const response = await moveRoute(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ direction: "up" }),
+      }),
+      { params: Promise.resolve({ id: campaignId, voicemailId: "vm-1" }) },
+    );
+
+    expect(response.status).toBe(404);
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  it("rejects a label paired with an invalid matchField before writing the label", async () => {
+    const body = new FormData();
+    body.set("label", "Members");
+    body.set("matchField", "province");
+    body.set("matchOperator", "in");
+    body.set("matchValues", JSON.stringify(["ON"]));
+
+    const response = await patchRoute(new Request("http://localhost", { method: "PATCH", body }), {
+      params: Promise.resolve({ id: campaignId, voicemailId: "vm-1" }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(updateLabel).not.toHaveBeenCalled();
+    expect(updateVoicemailCondition).not.toHaveBeenCalled();
   });
 });
