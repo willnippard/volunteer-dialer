@@ -63,6 +63,9 @@ function assertConditionShape(input: CreateVoicemailInput) {
   }
 }
 
+// A campaign has either zero recordings, or exactly one default plus any number of
+// rules. It may never hold rules without a default -- the default is where every
+// unmatched contact goes.
 export async function createVoicemail(
   input: CreateVoicemailInput,
   repository: CampaignVoicemailRepository,
@@ -75,6 +78,17 @@ export async function createVoicemail(
       throw new VoicemailServiceError(
         "DEFAULT_EXISTS",
         "This campaign already has a default recording.",
+      );
+    }
+  } else {
+    // A conditional recording is only ever a second (or later) row: the
+    // campaign's own default must already exist, or this rule would be the
+    // only recording and unmatched contacts would have nowhere to go.
+    const existing = await repository.listByCampaign(input.campaignId);
+    if (!existing.some((row) => row.matchField === null)) {
+      throw new VoicemailServiceError(
+        "DEFAULT_REQUIRED",
+        "Add the everyone-else recording first — it's where unmatched contacts go.",
       );
     }
   }
@@ -112,6 +126,9 @@ export async function deleteVoicemail(
         "Delete the conditional recordings first — the default is where unmatched contacts go.",
       );
     }
+    // Deleting the sole default IS allowed: it returns the campaign to the
+    // legal zero-recordings state, unlike converting it to a rule (which
+    // would leave a rule-only campaign -- see updateVoicemailCondition below).
   }
 
   await repository.remove(id);
@@ -145,13 +162,14 @@ export async function updateVoicemailCondition(
     }
   }
   if (condition.matchField !== null && target.matchField === null) {
-    const siblings = await repository.listByCampaign(target.campaignId);
-    if (siblings.some((row) => row.id !== id)) {
-      throw new VoicemailServiceError(
-        "DEFAULT_REQUIRED",
-        "This is the default recording — unmatched contacts need somewhere to go.",
-      );
-    }
+    // Unconditional: converting the sole default into a rule is just as
+    // forbidden as converting one with siblings -- either way the campaign
+    // ends up holding a rule with no default. (Deleting the sole default is
+    // fine, by contrast -- see deleteVoicemail above.)
+    throw new VoicemailServiceError(
+      "DEFAULT_REQUIRED",
+      "This is the default recording — unmatched contacts need somewhere to go.",
+    );
   }
 
   assertConditionShape({

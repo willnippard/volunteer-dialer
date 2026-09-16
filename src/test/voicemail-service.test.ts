@@ -106,6 +106,35 @@ describe("createVoicemail", () => {
     expect(created.position).toBe(1);
     expect(created.objectPath).toBe(`${campaignId}/${created.id}.mp3`);
   });
+
+  it("refuses a conditional recording when the campaign has no default", async () => {
+    const repository = new MemoryRepository();
+
+    await expect(
+      createVoicemail(
+        {
+          campaignId,
+          label: "Members",
+          matchField: "member_status",
+          matchOperator: "in",
+          matchValues: ["Current (Voting)"],
+        },
+        repository,
+      ),
+    ).rejects.toMatchObject({ code: "DEFAULT_REQUIRED" });
+  });
+
+  it("still creates the default on an empty campaign", async () => {
+    const repository = new MemoryRepository();
+
+    const created = await createVoicemail(
+      { campaignId, label: "Default", matchField: null, matchOperator: null, matchValues: null },
+      repository,
+    );
+
+    expect(created.position).toBe(0);
+    expect(created.matchField).toBeNull();
+  });
 });
 
 describe("deleteVoicemail", () => {
@@ -129,9 +158,10 @@ describe("deleteVoicemail", () => {
     const repository = new MemoryRepository();
     repository.rows.push(defaultRow());
 
-    await deleteVoicemail("vm-default", repository);
+    const deleted = await deleteVoicemail("vm-default", repository);
 
     expect(repository.removed).toEqual(["vm-default"]);
+    expect(deleted).toEqual(defaultRow());
   });
 
   it("throws when the recording does not exist", async () => {
@@ -194,6 +224,19 @@ describe("updateVoicemailCondition", () => {
   it("refuses to turn the only default into a rule while others exist", async () => {
     const repository = new MemoryRepository();
     repository.rows.push(defaultRow(), ruleRow());
+
+    await expect(
+      updateVoicemailCondition(
+        "vm-default",
+        { matchField: "tags", matchOperator: "in", matchValues: ["youth"] },
+        repository,
+      ),
+    ).rejects.toMatchObject({ code: "DEFAULT_REQUIRED" });
+  });
+
+  it("refuses to turn the sole default into a rule with no siblings present", async () => {
+    const repository = new MemoryRepository();
+    repository.rows.push(defaultRow());
 
     await expect(
       updateVoicemailCondition(
