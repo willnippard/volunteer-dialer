@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CampaignVoicemailList } from "@/components/campaign-voicemail-list";
@@ -119,5 +119,99 @@ describe("CampaignVoicemailList", () => {
       `/api/admin/campaigns/${campaignId}/voicemails/vm-members/move`,
       expect.objectContaining({ method: "POST" }),
     );
+  });
+
+  it("submits the label and file when adding a recording", async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ voicemail: { id: "vm-new" } }));
+    const user = userEvent.setup();
+    render(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
+    );
+
+    await user.type(screen.getByLabelText("Name"), "Spanish voicemail");
+    const file = new File(["fake-mp3-bytes"], "spanish.mp3", { type: "audio/mpeg" });
+    await user.upload(screen.getByLabelText("MP3"), file);
+    await user.click(screen.getByRole("button", { name: "Add recording" }));
+
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+
+    expect(fetch).toHaveBeenCalledWith(
+      `/api/admin/campaigns/${campaignId}/voicemails`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    const [, init] = vi.mocked(fetch).mock.calls[0];
+    const body = init?.body as FormData;
+    expect(body.get("label")).toBe("Spanish voicemail");
+    expect((body.get("file") as File).name).toBe("spanish.mp3");
+  });
+
+  it("posts a delete when the delete button is clicked", async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ ok: true }));
+    const user = userEvent.setup();
+    render(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete Members" }));
+
+    expect(fetch).toHaveBeenCalledWith(
+      `/api/admin/campaigns/${campaignId}/voicemails/vm-members`,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("keeps the Add form's own state untouched by opening or saving a row's edit form", async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ ok: true }));
+    const user = userEvent.setup();
+    render(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
+    );
+
+    // The Add form starts on "member_status" because a default already
+    // exists; switch it to "tags" and pick a value, before ever touching
+    // the row's edit form.
+    const addFieldSelect = screen.getByLabelText("Field") as HTMLSelectElement;
+    await user.selectOptions(addFieldSelect, "tags");
+    await user.click(screen.getByLabelText("green party member"));
+    expect(addFieldSelect.value).toBe("tags");
+
+    // Opening a row's edit form must not overwrite the Add form's state --
+    // the two forms have separate state.
+    await user.click(screen.getByRole("button", { name: "Edit rule for Members" }));
+    expect(addFieldSelect.value).toBe("tags");
+    expect((screen.getByLabelText("green party member") as HTMLInputElement).checked).toBe(true);
+
+    // Saving the edit must not touch it either.
+    await user.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(addFieldSelect.value).toBe("tags");
+    expect((screen.getByLabelText("green party member") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("shows a delete failure inside the row that raised it, not at the bottom of the page", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      json({ error: "Delete the conditional recordings first." }, 400),
+    );
+    const user = userEvent.setup();
+    render(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete Default" }));
+
+    const defaultRow = screen
+      .getByRole("heading", { level: 3, name: "Default" })
+      .closest(".campaign-voicemail-row") as HTMLElement;
+    const membersRow = screen
+      .getByRole("heading", { level: 3, name: "Members" })
+      .closest(".campaign-voicemail-row") as HTMLElement;
+
+    expect(
+      await within(defaultRow).findByText("Delete the conditional recordings first."),
+    ).toBeInTheDocument();
+    expect(
+      within(membersRow).queryByText("Delete the conditional recordings first."),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText("Delete the conditional recordings first.")).toHaveLength(1);
   });
 });

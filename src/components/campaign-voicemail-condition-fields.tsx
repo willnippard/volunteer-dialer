@@ -1,11 +1,12 @@
 "use client";
 
-import type { VoicemailMatchField } from "@/lib/campaigns/voicemail-rules";
+import type { VoicemailMatchField, VoicemailMatchOperator } from "@/lib/campaigns/voicemail-rules";
 
 // The field whitelist is a global constraint of this design -- it lives once
 // in voicemail-rules.ts, so the UI can never drift from what the service
-// actually accepts. This is an alias, not a second declaration.
+// actually accepts. These are aliases, not second declarations.
 export type MatchField = VoicemailMatchField;
+export type MatchOperator = VoicemailMatchOperator;
 
 export const FIELD_LABELS: Record<MatchField, string> = {
   member_status: "Membership status",
@@ -26,12 +27,12 @@ export function CampaignVoicemailConditionFields({
 }: {
   idPrefix: string;
   field: MatchField | "";
-  operator: "in" | "not_in";
+  operator: MatchOperator;
   selected: string[];
   fieldValues: Record<MatchField, string[]>;
   allowDefault: boolean;
   onFieldChange: (field: MatchField | "") => void;
-  onOperatorChange: (operator: "in" | "not_in") => void;
+  onOperatorChange: (operator: MatchOperator) => void;
   onSelectedChange: (values: string[]) => void;
 }) {
   return (
@@ -68,7 +69,7 @@ export function CampaignVoicemailConditionFields({
             <select
               id={`${idPrefix}-operator`}
               value={operator}
-              onChange={(event) => onOperatorChange(event.target.value as "in" | "not_in")}
+              onChange={(event) => onOperatorChange(event.target.value as MatchOperator)}
             >
               <option value="in">is one of</option>
               <option value="not_in">is not one of</option>

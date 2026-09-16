@@ -6,6 +6,7 @@ import {
   CampaignVoicemailConditionFields,
   FIELD_LABELS,
   type MatchField,
+  type MatchOperator,
 } from "@/components/campaign-voicemail-condition-fields";
 
 export interface VoicemailListItem {
@@ -13,9 +14,30 @@ export interface VoicemailListItem {
   label: string;
   position: number;
   matchField: MatchField | null;
-  matchOperator: "in" | "not_in" | null;
+  matchOperator: MatchOperator | null;
   matchValues: string[] | null;
   hasAudio: boolean;
+}
+
+// A row's edit form has its own field/operator/selected, separate from the
+// always-rendered Add form's. Sharing one set of state between the two would
+// mean opening an edit silently overwrites whatever the admin had typed into
+// Add, and the two forms would render against the same variables while both
+// are on screen.
+interface EditDraft {
+  id: string;
+  field: MatchField | "";
+  operator: MatchOperator;
+  selected: string[];
+}
+
+// An error is scoped to whichever control raised it -- "add" for the Add
+// form, or a voicemail id for that row's Replace/Move/Edit/Delete -- so it
+// renders next to the action that failed rather than in one place shared by
+// every mutation on the page.
+interface ScopedError {
+  scope: string;
+  message: string;
 }
 
 function describeCondition(item: VoicemailListItem): string {
@@ -38,13 +60,13 @@ export function CampaignVoicemailList({
   // When a default already exists the "Everyone else" option is hidden, so
   // the add form must not start on a value that has no matching <option>.
   const [field, setField] = useState<MatchField | "">(hasDefault ? "member_status" : "");
-  const [operator, setOperator] = useState<"in" | "not_in">("in");
+  const [operator, setOperator] = useState<MatchOperator>("in");
   const [selected, setSelected] = useState<string[]>([]);
   const [label, setLabel] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ScopedError | null>(null);
 
   // The default is where unmatched contacts land, so it always renders last
   // regardless of its stored position -- which carries no meaning for
@@ -54,8 +76,8 @@ export function CampaignVoicemailList({
     ...voicemails.filter((item) => item.matchField === null),
   ];
 
-  async function send(url: string, init: RequestInit, failure: string) {
-    if (pending) return;
+  async function send(url: string, init: RequestInit, failure: string, scope: string): Promise<boolean> {
+    if (pending) return false;
     setError(null);
     setPending(true);
     try {
@@ -65,8 +87,10 @@ export function CampaignVoicemailList({
         throw new Error(result.error || failure);
       }
       router.refresh();
+      return true;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : failure);
+      setError({ scope, message: caught instanceof Error ? caught.message : failure });
+      return false;
     } finally {
       setPending(false);
     }
@@ -81,13 +105,14 @@ export function CampaignVoicemailList({
         body: JSON.stringify({ direction }),
       },
       "Could not reorder the recording.",
+      item.id,
     );
   }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file) {
-      setError("Choose an MP3 file first.");
+      setError({ scope: "add", message: "Choose an MP3 file first." });
       return;
     }
     const body = new FormData();
@@ -102,6 +127,7 @@ export function CampaignVoicemailList({
       `/api/admin/campaigns/${campaignId}/voicemails`,
       { method: "POST", body },
       "Could not add the recording.",
+      "add",
     );
     setLabel("");
     setFile(null);
@@ -109,18 +135,21 @@ export function CampaignVoicemailList({
     setField(hasDefault ? "member_status" : "");
   }
 
-  async function handleEdit(event: FormEvent<HTMLFormElement>, item: VoicemailListItem) {
+  async function handleEdit(event: FormEvent<HTMLFormElement>, item: VoicemailListItem, draft: EditDraft) {
     event.preventDefault();
     const body = new FormData();
-    body.set("matchField", field);
-    body.set("matchOperator", operator);
-    body.set("matchValues", JSON.stringify(selected));
-    await send(
+    body.set("matchField", draft.field);
+    body.set("matchOperator", draft.operator);
+    body.set("matchValues", JSON.stringify(draft.selected));
+    const ok = await send(
       `/api/admin/campaigns/${campaignId}/voicemails/${item.id}`,
       { method: "PATCH", body },
       "Could not update the rule.",
+      item.id,
     );
-    setEditing(null);
+    // Only close the form on success -- on failure the admin's edits and the
+    // error explaining why stay on screen together, in the same row.
+    if (ok) setEditDraft(null);
   }
 
   async function handleReplace(item: VoicemailListItem, replacement: File) {
@@ -130,6 +159,7 @@ export function CampaignVoicemailList({
       `/api/admin/campaigns/${campaignId}/voicemails/${item.id}`,
       { method: "PATCH", body },
       "Could not replace the MP3.",
+      item.id,
     );
   }
 
@@ -166,12 +196,18 @@ export function CampaignVoicemailList({
                 type="button"
                 className="button"
                 disabled={pending}
-                onClick={() => {
-                  setEditing(editing === item.id ? null : item.id);
-                  setField(item.matchField as MatchField);
-                  setOperator(item.matchOperator || "in");
-                  setSelected(item.matchValues || []);
-                }}
+                onClick={() =>
+                  setEditDraft((prev) =>
+                    prev && prev.id === item.id
+                      ? null
+                      : {
+                          id: item.id,
+                          field: item.matchField as MatchField,
+                          operator: item.matchOperator || "in",
+                          selected: item.matchValues || [],
+                        },
+                  )
+                }
               >
                 {`Edit rule for ${item.label}`}
               </button>
@@ -187,24 +223,37 @@ export function CampaignVoicemailList({
                 `/api/admin/campaigns/${campaignId}/voicemails/${item.id}`,
                 { method: "DELETE" },
                 "Could not delete the recording.",
+                item.id,
               )
             }
           >
             {`Delete ${item.label}`}
           </button>
 
-          {editing === item.id ? (
-            <form className="sign-in-form" noValidate onSubmit={(event) => handleEdit(event, item)}>
+          {error && error.scope === item.id ? (
+            <p className="field-error" role="alert">
+              {error.message}
+            </p>
+          ) : null}
+
+          {editDraft && editDraft.id === item.id ? (
+            <form className="sign-in-form" noValidate onSubmit={(event) => handleEdit(event, item, editDraft)}>
               <CampaignVoicemailConditionFields
                 idPrefix={`edit-${item.id}`}
-                field={field}
-                operator={operator}
-                selected={selected}
+                field={editDraft.field}
+                operator={editDraft.operator}
+                selected={editDraft.selected}
                 fieldValues={fieldValues}
                 allowDefault={false}
-                onFieldChange={setField}
-                onOperatorChange={setOperator}
-                onSelectedChange={setSelected}
+                onFieldChange={(nextField) =>
+                  setEditDraft((prev) => (prev ? { ...prev, field: nextField } : prev))
+                }
+                onOperatorChange={(nextOperator) =>
+                  setEditDraft((prev) => (prev ? { ...prev, operator: nextOperator } : prev))
+                }
+                onSelectedChange={(nextSelected) =>
+                  setEditDraft((prev) => (prev ? { ...prev, selected: nextSelected } : prev))
+                }
               />
               <button className="button button--primary" type="submit" disabled={pending}>
                 {pending ? "Saving" : "Save rule"}
@@ -242,9 +291,9 @@ export function CampaignVoicemailList({
           />
         </div>
 
-        {error ? (
+        {error && error.scope === "add" ? (
           <p className="field-error" role="alert">
-            {error}
+            {error.message}
           </p>
         ) : null}
 
