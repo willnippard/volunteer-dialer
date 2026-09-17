@@ -7,7 +7,7 @@ A focused browser dialer for a configurable number of approved volunteers (30 by
 - Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
-- A collapsible call-script reminder shown from the contact-review step through the end of the call.
+- A collapsible call-script reminder shown from the contact-review step through the end of the call; any link in the script opens in a new tab, so following one never navigates the dialer away and drops the call in progress.
 - A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
 - Canadian-only server validation for the numbers dialed from stored contacts.
 - One shared Twilio outbound number with simultaneous calls.
@@ -363,4 +363,4 @@ npm run typecheck
 npm run build
 ```
 
-The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.
+The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, call-script links opening in a new tab, and the browser call controls.
