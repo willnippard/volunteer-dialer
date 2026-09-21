@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 // Every script also prints its target before touching anything, so the
 // database being written to is visible in the terminal scrollback.
 
+export const PROD_FLAG = "prod";
 export const DEV_ENV_FILE = ".env.local";
 export const PROD_ENV_FILE = ".env.production";
 
@@ -43,7 +44,7 @@ export function parseEnvFile(text: string): Record<string, string> {
 }
 
 export function selectEnvFile(argv: string[]): { envFile: string; isProd: boolean } {
-  const isProd = argv.includes("--prod");
+  const isProd = argv.includes(`--${PROD_FLAG}`);
   return { envFile: isProd ? PROD_ENV_FILE : DEV_ENV_FILE, isProd };
 }
 
@@ -51,6 +52,65 @@ export function selectEnvFile(argv: string[]): { envFile: string; isProd: boolea
 // later flag) can sit anywhere in the command line without shifting them.
 export function scriptArgs(argv: string[] = process.argv.slice(2)): string[] {
   return argv.filter((arg) => !arg.startsWith("--"));
+}
+
+// Scripts that take more than two values read them as named options instead
+// of positional ones, so a long command stays readable and a missing middle
+// argument can't silently shift the rest. Both `--flag value` and
+// `--flag=value` work. Anything unrecognized is an error rather than a
+// silently dropped argument: a typo like `--csvv` or an unquoted
+// `--name Mike Party` should fail loudly, not create the wrong campaign.
+export function namedArgs(
+  argv: string[],
+  valueFlags: readonly string[],
+  booleanFlags: readonly string[] = [],
+): Record<string, string> {
+  // Switches take no value, so they're skipped here and read straight off
+  // argv by whoever cares -- the same shape selectEnvFile() already uses for
+  // --prod. Listing them still means a typo'd switch is rejected as unknown.
+  const switches = new Set([PROD_FLAG, ...booleanFlags]);
+  const values: Record<string, string> = {};
+
+  const take = (flag: string, value: string) => {
+    if (!valueFlags.includes(flag)) {
+      throw new Error(`Unknown option --${flag}.`);
+    }
+    if (flag in values) {
+      throw new Error(`--${flag} was given more than once.`);
+    }
+    if (!value) {
+      throw new Error(`--${flag} needs a value.`);
+    }
+    values[flag] = value;
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith("--")) {
+      throw new Error(
+        `Unexpected argument "${arg}" — every value must be passed with a named option (did you forget quotes?).`,
+      );
+    }
+    // A switch must not consume the token after it: `--confirm --to x`
+    // has to read "x" as the value of --to, not of --confirm.
+    if (switches.has(arg.slice(2))) continue;
+
+    const equals = arg.indexOf("=");
+    if (equals !== -1) {
+      take(arg.slice(2, equals), arg.slice(equals + 1));
+      continue;
+    }
+    const flag = arg.slice(2);
+    // A path may legitimately begin with a single dash; only `--` starts a flag.
+    const next = argv[i + 1];
+    if (next === undefined || next.startsWith("--")) {
+      throw new Error(`--${flag} needs a value.`);
+    }
+    take(flag, next);
+    i++;
+  }
+
+  return values;
 }
 
 export function projectRefFromUrl(url: string): string {
