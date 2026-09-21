@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyEnvValues,
+  namedArgs,
   parseEnvFile,
   projectRefFromUrl,
   scriptArgs,
@@ -71,5 +72,66 @@ describe("applyEnvValues", () => {
     const env: Record<string, string | undefined> = { PATH: "/usr/bin" };
     applyEnvValues({ A: "1" }, env);
     expect(env).toEqual({ PATH: "/usr/bin", A: "1" });
+  });
+});
+
+describe("namedArgs", () => {
+  const FLAGS = ["name", "password", "csv"] as const;
+
+  it("reads a flag and its following value", () => {
+    expect(namedArgs(["--name", "Mike Party"], FLAGS)).toEqual({ name: "Mike Party" });
+  });
+
+  it("reads the --flag=value form", () => {
+    expect(namedArgs(["--name=Mike Party"], FLAGS)).toEqual({ name: "Mike Party" });
+  });
+
+  it("keeps equals signs inside a --flag=value value", () => {
+    expect(namedArgs(["--password=a=b=c"], FLAGS)).toEqual({ password: "a=b=c" });
+  });
+
+  it("omits flags that were not passed", () => {
+    expect(namedArgs(["--name", "X"], FLAGS)).toEqual({ name: "X" });
+  });
+
+  // --prod is the global switch every script in this directory shares. It
+  // takes no value, so it must not swallow the token after it -- otherwise
+  // `--prod --name X` would read "X" as nothing and drop the name.
+  it("ignores --prod without consuming the next token", () => {
+    expect(namedArgs(["--prod", "--name", "X"], FLAGS)).toEqual({ name: "X" });
+    expect(namedArgs(["--name", "X", "--prod"], FLAGS)).toEqual({ name: "X" });
+  });
+
+  it("ignores a declared switch without consuming the next token", () => {
+    expect(namedArgs(["--confirm", "--name", "X"], FLAGS, ["confirm"])).toEqual({ name: "X" });
+  });
+
+  it("still rejects a switch that was not declared", () => {
+    expect(() => namedArgs(["--confirm", "--name", "X"], FLAGS)).toThrow(/--confirm/);
+  });
+
+  it("accepts a value that begins with a single dash", () => {
+    expect(namedArgs(["--csv", "-odd-name.csv"], FLAGS)).toEqual({ csv: "-odd-name.csv" });
+  });
+
+  it("rejects an unknown flag rather than ignoring it", () => {
+    expect(() => namedArgs(["--csvv", "list.csv"], FLAGS)).toThrow(/--csvv/);
+  });
+
+  it("rejects a flag with no value", () => {
+    expect(() => namedArgs(["--name"], FLAGS)).toThrow(/--name/);
+    expect(() => namedArgs(["--name", "--csv", "list.csv"], FLAGS)).toThrow(/--name/);
+    expect(() => namedArgs(["--name="], FLAGS)).toThrow(/--name/);
+  });
+
+  it("rejects the same flag twice", () => {
+    expect(() => namedArgs(["--csv", "a.csv", "--csv", "b.csv"], FLAGS)).toThrow(/--csv/);
+  });
+
+  // A bare word almost always means a quoting mistake, e.g.
+  // `--name Mike Party` without the quotes, which would otherwise create a
+  // campaign called "Mike".
+  it("rejects a stray positional argument", () => {
+    expect(() => namedArgs(["--name", "Mike", "Party"], FLAGS)).toThrow(/Party/);
   });
 });

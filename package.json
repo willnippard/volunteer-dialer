@@ -15,6 +15,8 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "migrate": "tsx scripts/migrate.ts",
+    "new-campaign": "tsx scripts/new-campaign.ts",
+    "reassign-contacts": "tsx scripts/reassign-contacts.ts",
     "import-contacts": "tsx scripts/import-contacts.ts",
     "backfill-campaign": "tsx scripts/backfill-campaign.ts",
     "create-admin": "tsx scripts/create-admin.ts",
