@@ -11,6 +11,7 @@ import {
   removeCampaignOwner,
   renameCampaign,
   setCampaignCallScript,
+  setCampaignPrioritizeDonors,
   setCampaignPassword,
   type CampaignRepository,
 } from "@/lib/campaigns/service";
@@ -26,6 +27,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     slug: "spring-canvass",
     callScript: "Hi, I'm calling on behalf of...",
     isActive: true,
+    prioritizeDonors: false,
     createdAt: "2026-08-18T12:00:00.000Z",
     updatedAt: "2026-08-18T12:00:00.000Z",
     ...overrides,
@@ -101,6 +103,11 @@ class FakeCampaignRepository implements CampaignRepository {
   async updateCallScript(campaignId: string, callScript: string): Promise<void> {
     const campaign = this.campaigns.get(campaignId);
     if (campaign) this.campaigns.set(campaignId, { ...campaign, callScript });
+  }
+
+  async updatePrioritizeDonors(campaignId: string, prioritizeDonors: boolean): Promise<void> {
+    const campaign = this.campaigns.get(campaignId);
+    if (campaign) this.campaigns.set(campaignId, { ...campaign, prioritizeDonors });
   }
 
   passwordHashes = new Map<string, string>();
@@ -235,6 +242,21 @@ describe("access control", () => {
     await expect(setCampaignCallScript(campaign.id, "New script", stranger, repository)).rejects.toMatchObject({
       code: "NOT_AUTHORIZED",
     });
+    await expect(setCampaignPrioritizeDonors(campaign.id, true, stranger, repository)).rejects.toMatchObject({
+      code: "NOT_AUTHORIZED",
+    });
+  });
+
+  it("setCampaignPrioritizeDonors toggles the flag for an owner", async () => {
+    const repository = new FakeCampaignRepository();
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    await repository.addOwner(campaign.id, owner.id);
+
+    expect((await repository.findById(campaign.id))?.prioritizeDonors).toBe(false);
+    await setCampaignPrioritizeDonors(campaign.id, true, owner, repository);
+    expect((await repository.findById(campaign.id))?.prioritizeDonors).toBe(true);
+    await setCampaignPrioritizeDonors(campaign.id, false, owner, repository);
+    expect((await repository.findById(campaign.id))?.prioritizeDonors).toBe(false);
   });
 
   it("renameCampaign trims and rejects a blank name", async () => {
