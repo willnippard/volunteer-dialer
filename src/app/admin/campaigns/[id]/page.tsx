@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CampaignDonorPriorityForm } from "@/components/campaign-donor-priority-form";
 import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignOwnersForm } from "@/components/campaign-owners-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
@@ -103,6 +104,14 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
           <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
           <p className="eyebrow">Volunteer password</p>
           <CampaignPasswordForm campaignId={campaign.id} />
+        </section>
+
+        <section className="admin-card">
+          <h2>Call order</h2>
+          <CampaignDonorPriorityForm
+            campaignId={campaign.id}
+            prioritizeDonors={campaign.prioritizeDonors}
+          />
         </section>
 
         <section className="admin-card">

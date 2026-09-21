@@ -4,6 +4,7 @@ export interface Campaign {
   slug: string;
   callScript: string;
   isActive: boolean;
+  prioritizeDonors: boolean;
   createdAt: string;
   updatedAt: string;
 }

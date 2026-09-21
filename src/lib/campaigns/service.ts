@@ -14,6 +14,7 @@ export interface CampaignRepository {
   removeOwner(campaignId: string, adminId: string): Promise<void>;
   updateName(campaignId: string, name: string): Promise<void>;
   updateCallScript(campaignId: string, callScript: string): Promise<void>;
+  updatePrioritizeDonors(campaignId: string, prioritizeDonors: boolean): Promise<void>;
   updatePasswordHash(campaignId: string, passwordHash: string): Promise<void>;
   listActivePasswordHashes(): Promise<Array<{ campaignId: string; passwordHash: string }>>;
 }
@@ -180,6 +181,18 @@ export async function setCampaignCallScript(
 ): Promise<void> {
   await assertCanManage(campaignId, actor, repository);
   await repository.updateCallScript(campaignId, callScript);
+}
+
+// Donor prioritisation is per campaign rather than global: a campaign that
+// wants its queue reordered opts in, the rest keep plain random order.
+export async function setCampaignPrioritizeDonors(
+  campaignId: string,
+  prioritizeDonors: boolean,
+  actor: AdminActor,
+  repository: CampaignRepository,
+): Promise<void> {
+  await assertCanManage(campaignId, actor, repository);
+  await repository.updatePrioritizeDonors(campaignId, prioritizeDonors);
 }
 
 export async function setCampaignPassword(
