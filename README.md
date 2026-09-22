@@ -6,8 +6,9 @@ A focused browser dialer for a configurable number of approved volunteers (30 by
 
 - Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
+- An optional per-campaign **Call order** setting that serves donor-tagged contacts ahead of everyone else; off by default, so a campaign dials in plain random order until an owner turns it on.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
-- A collapsible call-script reminder shown from the contact-review step through the end of the call.
+- A collapsible call-script reminder shown from the contact-review step through the end of the call; links inside it open in a new tab, so following one never navigates the dialer away and drops the call.
 - A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
 - Canadian-only server validation for the numbers dialed from stored contacts.
 - One shared Twilio outbound number with simultaneous calls.
@@ -50,6 +51,8 @@ No flag means `.env.local`. `--prod` is the only way to reach production, and it
 !! PRODUCTION — .env.production, Supabase project ijklmnop
 ```
 
+The scripts that take more than a couple of values — `new-campaign` and `reassign-contacts` — read them as named options rather than positionally, so a missing middle argument can't silently shift the rest. Both `--name "Campaign Name"` and `--name=Campaign` work, and `--prod` still sits anywhere. An unknown option, the same option twice, or a leftover bare word (almost always an unquoted value, e.g. `--name Mike Party`) is a hard error rather than a silently dropped argument.
+
 The values in the chosen file **override** anything already in the environment. That is deliberate: `node --env-file` leaves an inherited variable alone, so a `NEXT_PUBLIC_SUPABASE_URL` exported by your shell profile silently wins and the script writes to a database you never named. Exported credentials are ignored entirely — the file is the only source.
 
 ## 2. Auth and Supabase setup
@@ -88,6 +91,7 @@ Falling back to the Supabase CLI or pasting SQL into the project's SQL editor st
 - `campaigns`, one row per campaign with its own name, slug, hashed volunteer password, and call script
 - `campaign_owners`, the admins who can manage a given campaign's settings
 - `campaign_id` on `contacts`, `call_audit`, and `contact_interactions`, scoping every row to exactly one campaign, along with campaign-scoped replacements for `claim_next_contact` and `reserve_call_session`
+- `campaigns.prioritize_donors` (default `false`) and the donor-first ordering it switches on inside `claim_next_contact` (see "Call order" below)
 
 The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers by email, `call_audit.volunteer_name` and `contact_interactions.volunteer_name` are populated from the name entered at sign-in rather than an email address.
 
@@ -127,11 +131,26 @@ npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"
 
 Reading `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DIALER_PASSWORD` from the target env file (add `--prod` for production), this promotes the named admin to super-admin and owner, creates the campaign with `DIALER_PASSWORD` as its seed volunteer password, copies whatever voicemail already exists at `SUPABASE_VOICEMAIL_BUCKET`/`SUPABASE_VOICEMAIL_OBJECT` into the new campaign, and reassigns every existing `contacts`, `call_audit`, and `contact_interactions` row to it. Run it once; there's no need for `DIALER_PASSWORD` afterward.
 
-Every campaign after that is created directly from `/admin` — no script involved. Each campaign's voicemail is uploaded from its own settings page at `/admin/campaigns/[id]`, not through Supabase Storage directly (see "Upload the voicemail" below). Each campaign's contact list is imported with its slug:
+Every campaign after that needs no backfill. Create it from `/admin`, then upload its voicemail from its own settings page at `/admin/campaigns/[id]` (not through Supabase Storage directly — see "Upload the voicemail" below) and import its contact list with its slug:
 
 ```bash
 npm run import-contacts -- <campaign-slug> path/to/file.csv
 ```
+
+Or do all of that in one command:
+
+```bash
+npm run new-campaign -- \
+  --name "Campaign Name" \
+  --password <volunteer-password> \
+  --csv path/to/contacts.csv \
+  --voicemail path/to/voicemail.mp3 \
+  [--script path/to/call-script.md]
+```
+
+That creates the campaign, sets its call script (`--script` is optional; the built-in default script is used without it), uploads the voicemail, and imports the contacts. Everything checkable is checked before anything is written — the name has to produce a slug no existing campaign is already using, the voicemail has to be a non-empty `.mp3`, and the CSV has to hold at least one importable row — so a failed run leaves no half-built campaign behind. The volunteer password follows the same rules as one set from `/admin`: at least 8 characters, and not already in use by another active campaign.
+
+Unlike the `/admin` form, the script creates the campaign with **no owners**, so until a super-admin assigns some from `/admin`, only a super-admin can reach its settings page.
 
 ### Add an admin
 
@@ -173,7 +192,28 @@ The CSV needs a header row (column order doesn't matter). Either Qomon's own exp
 
 `tags` is a comma-separated list in a single (usually quoted) cell, e.g. `"green party member, youth"` — confirmed against a real export. The importer's CSV parser is quote-aware (handles commas and `""`-escaped quotes inside quoted fields per RFC 4180), so a quoted comma in any column is parsed correctly rather than shifting later columns.
 
-Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a column count that doesn't match the header after parsing) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
+Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a column count that doesn't match the header after parsing) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped. A contact whose `qomon_id` already belongs to a different campaign is skipped rather than moved — moving contacts is a separate, deliberate step (below).
+
+### Move contacts to another campaign
+
+```bash
+npm run reassign-contacts -- --csv path/to/file.csv --to <campaign-slug>            # preview only
+npm run reassign-contacts -- --csv path/to/file.csv --to <campaign-slug> --confirm  # actually move them
+```
+
+The CSV is read with the same parser and header aliases as the importer, but only `qomon_id` is used — nothing on the contact itself is updated. Rows the parser can't use are ignored.
+
+Without `--confirm` nothing is changed: the script prints how many contacts would leave each campaign (and how many of those have already been called), how many are already in the target, and how many aren't in the database at all. It never creates contacts, so anything in that last group needs `npm run import-contacts` instead.
+
+A moved contact keeps its `contacted` flag, so one that has already been called stays out of the new campaign's queue, and the call history and feedback from that call stay with the campaign the call happened under. Contacts move in batches; if one fails partway, re-running the same command with `--confirm` continues with whatever hasn't moved yet.
+
+### Call order
+
+By default **Next Contact** serves a campaign's uncontacted contacts in random order. The **Call order** card on a campaign's settings page at `/admin/campaigns/[id]` turns on donor prioritisation for that campaign alone: contacts tagged `Donor - Medium` or `Donor - Small` are served before everyone else, with ordering still random inside each band so two volunteers dialling at once don't collide on the same contact.
+
+The two tags rank equally (a contact carrying both is treated no differently), and the tag text must match exactly as imported. `Donor - Large` is deliberately not part of the band: top donors are separated by campaign instead, and a global exclusion would stop that campaign from ever queueing its own contacts.
+
+The flag is off for every new campaign, and the migration that added it turns it on only for the campaign with the slug `bc-members`, if one exists. Any owner or super-admin can toggle it, and it applies from the next **Next Contact** click.
 
 ### Upload the voicemail
 
@@ -363,4 +403,4 @@ npm run typecheck
 npm run build
 ```
 
-The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.
+The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, the browser call controls, the call script opening its links in a new tab, the per-campaign call-order toggle, and the script-side helpers (named-option parsing, contact CSV parsing, and reassignment planning).
