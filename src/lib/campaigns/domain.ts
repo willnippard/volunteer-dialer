@@ -5,6 +5,7 @@ export interface Campaign {
   callScript: string;
   isActive: boolean;
   prioritizeDonors: boolean;
+  deprioritizeMembers: boolean;
   createdAt: string;
   updatedAt: string;
 }

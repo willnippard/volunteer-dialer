@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CampaignDonorPriorityForm } from "@/components/campaign-donor-priority-form";
+import { CampaignCallOrderForm } from "@/components/campaign-call-order-form";
 import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignOwnersForm } from "@/components/campaign-owners-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
@@ -108,9 +108,10 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
 
         <section className="admin-card">
           <h2>Call order</h2>
-          <CampaignDonorPriorityForm
+          <CampaignCallOrderForm
             campaignId={campaign.id}
             prioritizeDonors={campaign.prioritizeDonors}
+            deprioritizeMembers={campaign.deprioritizeMembers}
           />
         </section>
 

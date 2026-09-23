@@ -9,11 +9,12 @@ interface CampaignRow {
   call_script: string;
   is_active: boolean;
   prioritize_donors: boolean;
+  deprioritize_members: boolean;
   created_at: string;
   updated_at: string;
 }
 
-const CAMPAIGN_COLUMNS = "id, name, slug, call_script, is_active, prioritize_donors, created_at, updated_at";
+const CAMPAIGN_COLUMNS = "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, created_at, updated_at";
 
 function toCampaign(row: CampaignRow): Campaign {
   return {
@@ -23,6 +24,7 @@ function toCampaign(row: CampaignRow): Campaign {
     callScript: row.call_script,
     isActive: row.is_active,
     prioritizeDonors: row.prioritize_donors,
+    deprioritizeMembers: row.deprioritize_members,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -135,6 +137,14 @@ export class SupabaseCampaignRepository implements CampaignRepository {
     const { error } = await this.admin
       .from("campaigns")
       .update({ prioritize_donors: prioritizeDonors })
+      .eq("id", campaignId);
+    if (error) throw error;
+  }
+
+  async updateDeprioritizeMembers(campaignId: string, deprioritizeMembers: boolean): Promise<void> {
+    const { error } = await this.admin
+      .from("campaigns")
+      .update({ deprioritize_members: deprioritizeMembers })
       .eq("id", campaignId);
     if (error) throw error;
   }
