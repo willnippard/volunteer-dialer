@@ -12,6 +12,7 @@ import {
   renameCampaign,
   setCampaignCallScript,
   setCampaignPrioritizeDonors,
+  setCampaignDeprioritizeMembers,
   setCampaignPassword,
   type CampaignRepository,
 } from "@/lib/campaigns/service";
@@ -28,6 +29,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     callScript: "Hi, I'm calling on behalf of...",
     isActive: true,
     prioritizeDonors: false,
+    deprioritizeMembers: false,
     createdAt: "2026-08-18T12:00:00.000Z",
     updatedAt: "2026-08-18T12:00:00.000Z",
     ...overrides,
@@ -108,6 +110,11 @@ class FakeCampaignRepository implements CampaignRepository {
   async updatePrioritizeDonors(campaignId: string, prioritizeDonors: boolean): Promise<void> {
     const campaign = this.campaigns.get(campaignId);
     if (campaign) this.campaigns.set(campaignId, { ...campaign, prioritizeDonors });
+  }
+
+  async updateDeprioritizeMembers(campaignId: string, deprioritizeMembers: boolean): Promise<void> {
+    const campaign = this.campaigns.get(campaignId);
+    if (campaign) this.campaigns.set(campaignId, { ...campaign, deprioritizeMembers });
   }
 
   passwordHashes = new Map<string, string>();
@@ -245,6 +252,9 @@ describe("access control", () => {
     await expect(setCampaignPrioritizeDonors(campaign.id, true, stranger, repository)).rejects.toMatchObject({
       code: "NOT_AUTHORIZED",
     });
+    await expect(setCampaignDeprioritizeMembers(campaign.id, true, stranger, repository)).rejects.toMatchObject({
+      code: "NOT_AUTHORIZED",
+    });
   });
 
   it("setCampaignPrioritizeDonors toggles the flag for an owner", async () => {
@@ -257,6 +267,17 @@ describe("access control", () => {
     expect((await repository.findById(campaign.id))?.prioritizeDonors).toBe(true);
     await setCampaignPrioritizeDonors(campaign.id, false, owner, repository);
     expect((await repository.findById(campaign.id))?.prioritizeDonors).toBe(false);
+  });
+
+  it("setCampaignDeprioritizeMembers toggles independently of donor priority", async () => {
+    const repository = new FakeCampaignRepository();
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    await repository.addOwner(campaign.id, owner.id);
+
+    await setCampaignDeprioritizeMembers(campaign.id, true, owner, repository);
+    const after = await repository.findById(campaign.id);
+    expect(after?.deprioritizeMembers).toBe(true);
+    expect(after?.prioritizeDonors).toBe(false);
   });
 
   it("renameCampaign trims and rejects a blank name", async () => {

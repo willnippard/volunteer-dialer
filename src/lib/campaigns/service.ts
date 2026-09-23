@@ -15,6 +15,7 @@ export interface CampaignRepository {
   updateName(campaignId: string, name: string): Promise<void>;
   updateCallScript(campaignId: string, callScript: string): Promise<void>;
   updatePrioritizeDonors(campaignId: string, prioritizeDonors: boolean): Promise<void>;
+  updateDeprioritizeMembers(campaignId: string, deprioritizeMembers: boolean): Promise<void>;
   updatePasswordHash(campaignId: string, passwordHash: string): Promise<void>;
   listActivePasswordHashes(): Promise<Array<{ campaignId: string; passwordHash: string }>>;
 }
@@ -193,6 +194,18 @@ export async function setCampaignPrioritizeDonors(
 ): Promise<void> {
   await assertCanManage(campaignId, actor, repository);
   await repository.updatePrioritizeDonors(campaignId, prioritizeDonors);
+}
+
+// Independent of donor prioritisation: a campaign may use either, both, or
+// neither. Where both are on, donor priority is applied first.
+export async function setCampaignDeprioritizeMembers(
+  campaignId: string,
+  deprioritizeMembers: boolean,
+  actor: AdminActor,
+  repository: CampaignRepository,
+): Promise<void> {
+  await assertCanManage(campaignId, actor, repository);
+  await repository.updateDeprioritizeMembers(campaignId, deprioritizeMembers);
 }
 
 export async function setCampaignPassword(
