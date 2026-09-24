@@ -1,11 +1,11 @@
 # Campaign Call Desk
 
-A focused browser dialer for a configurable number of approved volunteers (30 by default) across one or more campaigns. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
+A focused browser dialer for a configurable number of approved volunteers (30 by default) across one or more campaigns. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a contact synced in from Qomon — assigned at random, unless the campaign has turned on a call-order setting — review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
 
 ## What is included
 
 - Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
-- **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
+- **Next Contact** claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed — at random by default, or in the order set by that campaign's **Call order** settings (see "Call order" below).
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
 - A collapsible call-script reminder shown from the contact-review step through the end of the call.
 - A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
@@ -88,6 +88,7 @@ Falling back to the Supabase CLI or pasting SQL into the project's SQL editor st
 - `campaigns`, one row per campaign with its own name, slug, hashed volunteer password, and call script
 - `campaign_owners`, the admins who can manage a given campaign's settings
 - `campaign_id` on `contacts`, `call_audit`, and `contact_interactions`, scoping every row to exactly one campaign, along with campaign-scoped replacements for `claim_next_contact` and `reserve_call_session`
+- `prioritize_donors` and `deprioritize_members` on `campaigns`, the two call-order settings `claim_next_contact` reads when it picks a contact (see "Call order" below)
 
 The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers by email, `call_audit.volunteer_name` and `contact_interactions.volunteer_name` are populated from the name entered at sign-in rather than an email address.
 
@@ -132,6 +133,17 @@ Every campaign after that is created directly from `/admin` — no script involv
 ```bash
 npm run import-contacts -- <campaign-slug> path/to/file.csv
 ```
+
+### Call order
+
+Each campaign's settings page at `/admin/campaigns/[id]` has a **Call order** section with two independent toggles, changeable by any owner or super-admin. With both off — the default for a new campaign — **Next Contact** claims a random not-yet-contacted contact, as it always has.
+
+- **Prioritise donors** dials contacts tagged `Donor - Medium` or `Donor - Small` before everyone else.
+- **Prioritise non-members** dials contacts whose `member_status` is `Expired`, `Lapsed`, or blank before current members (`Current ...` and `New ...` statuses) — aimed at renewal and conversion campaigns, where the people worth reaching are the ones with something to renew.
+
+The two are independent: a campaign can use either, both, or neither, and each toggle saves on its own. When both are on, donor priority is the primary sort and membership breaks ties within a donor band. Order is still random within a band.
+
+Both settings are enforced inside the `claim_next_contact` database function, not in application code, so they apply to every claim regardless of where it came from. Changing a toggle affects subsequent claims only; contacts already claimed are unaffected.
 
 ### Add an admin
 
