@@ -175,7 +175,7 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
 
         <nav className="door-links" aria-label="Sign-up links">
           <a href={links.signupUrl} target="_blank" rel="noreferrer">
-            Add someone to Qomon
+            Event page
           </a>
           <a href={links.youthMembershipUrl} target="_blank" rel="noreferrer">
             Youth membership
@@ -207,27 +207,25 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
                 disabled={isIn}
                 onClick={() => toggle(person)}
               >
+                {/* Tick first in DOM order so it reads as a checkbox and can
+                    never wrap below the name. */}
+                <span
+                  className={`door-row-tick${isIn ? " door-row-tick--done" : ""}`}
+                  aria-hidden="true"
+                />
                 <span className="door-row-main">
                   <span className="door-row-name">{fullName(person)}</span>
-                  {/* Both cells always render, empty if unknown, so the desktop
-                      columns stay aligned down the list. Mobile hides empties. */}
                   <span className="door-row-meta">
-                    <span>{person.city ?? ""}</span>
-                    <span>{person.membershipStatus ?? ""}</span>
+                    {person.city ? <span>{person.city}</span> : null}
+                    {person.membershipStatus ? <span>{person.membershipStatus}</span> : null}
                   </span>
                 </span>
-                <span className="door-row-end">
-                  {isIn ? (
-                    <span className="door-row-state">
-                      <span className="door-row-by">{person.checkedInBy}</span>
-                      <span className="door-row-time">{shortTime(person.checkedInAt!)}</span>
-                    </span>
-                  ) : null}
-                  <span
-                    className={`door-row-tick${isIn ? " door-row-tick--done" : ""}`}
-                    aria-hidden="true"
-                  />
-                </span>
+                {isIn ? (
+                  <span className="door-row-state">
+                    <span className="door-row-by">{person.checkedInBy}</span>
+                    <span className="door-row-time">{shortTime(person.checkedInAt!)}</span>
+                  </span>
+                ) : null}
               </button>
             </li>
           );

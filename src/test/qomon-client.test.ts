@@ -175,11 +175,11 @@ describe("QomonHttpClient interaction type", () => {
       volunteerName: "Samm",
       occurredAt: new Date("2026-09-28T23:15:00.000Z"),
       tagIds: [77],
-      type: "event",
+      type: "meeting",
     });
 
     const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
-    expect(body.type).toBe("event");
+    expect(body.type).toBe("meeting");
     expect(body.sub_type).toBeUndefined();
   });
 

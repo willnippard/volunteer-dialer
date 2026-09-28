@@ -203,7 +203,7 @@ describe("Door", () => {
     vi.stubGlobal("fetch", server({}));
     render(<Door staffName="Samm" links={links} />);
 
-    expect(screen.getByRole("link", { name: /add someone to qomon/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /event page/i })).toHaveAttribute(
       "href",
       links.signupUrl,
     );

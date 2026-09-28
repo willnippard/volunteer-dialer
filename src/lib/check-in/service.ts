@@ -137,7 +137,11 @@ export async function pushCheckInsToQomon(
         volunteerName: entry.checkedInBy,
         occurredAt: new Date(entry.checkedInAt),
         tagIds: [tag.id],
-        type: "event",
+        // Verified against the live API: Qomon accepts only
+        // email, letter, call, meeting, sms or donation, and 422s anything
+        // else. "meeting" is the honest fit for greeting someone at a door;
+        // "call" would pollute the dialer's own interaction data.
+        type: "meeting",
       });
       await repository.markPushed(entry.checkInId);
       pushed += 1;

@@ -13,3 +13,9 @@ dumps/
 
 # Scratch file holding real credentials; must never be committed.
 temp.txt
+
+# Qomon participant export (contains supporter PII)
+temp.json
+
+# generated door roster (contains supporter PII)
+event-roster.csv

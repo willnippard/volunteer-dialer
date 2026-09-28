@@ -1697,9 +1697,8 @@ textarea:focus-visible {
 
 .door-row {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: center;
-  justify-content: space-between;
   width: 100%;
   /* A thumb target, not a mouse target. */
   min-height: 64px;
@@ -1718,6 +1717,7 @@ textarea:focus-visible {
 }
 
 .door-row-main {
+  flex: 1 1 auto;
   display: grid;
   gap: 3px;
   min-width: 0;
@@ -1747,19 +1747,6 @@ textarea:focus-visible {
 
 .door-row--selected .door-row-meta {
   color: rgb(255 255 255 / 80%);
-}
-
-.door-row-end {
-  flex: none;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-/* Empty only because the person has no city or no membership on file; the
-   cells exist so the desktop columns line up. */
-.door-row-meta span:empty {
-  display: none;
 }
 
 .door-row-tick {
@@ -1802,6 +1789,7 @@ textarea:focus-visible {
   flex: none;
   display: grid;
   justify-items: end;
+  text-align: right;
   gap: 2px;
   color: var(--connection-blue);
   font-size: 0.85rem;
@@ -1850,6 +1838,8 @@ textarea:focus-visible {
   bottom: 0;
   left: 0;
   z-index: 3;
+  display: flex;
+  justify-content: center;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   background: linear-gradient(rgb(18 32 42 / 0%), var(--door-surface) 42%);
 }
@@ -1929,49 +1919,27 @@ textarea:focus-visible {
    wrapper needs display:contents for the leaf cells to become grid items of
    the row -- applying it only to .door-row-meta leaves them nested inside
    .door-row-main and the columns never form. */
+/* The row stays one flex line at every width; the extra desktop room goes to
+   the name, with the secondary details pushed to the right rather than into
+   fragile columns. */
 @media (min-width: 900px) {
   .door-row {
-    display: grid;
-    grid-template-columns: 26px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-    gap: 18px;
-    align-items: center;
     min-height: 56px;
   }
 
-  .door-row-main,
-  .door-row-meta,
-  .door-row-end {
-    display: contents;
+  .door-row-main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 18px;
   }
 
-  .door-row-tick {
-    grid-column: 1;
+  .door-row-meta {
+    justify-content: flex-end;
   }
 
-  .door-row-name {
-    grid-column: 2;
-  }
-
-  .door-row-meta > span {
-    color: inherit;
-    font-size: 0.9rem;
-  }
-
-  .door-row-meta > span:first-child {
-    grid-column: 3;
-  }
-
-  .door-row-meta > span:last-child {
-    grid-column: 4;
-  }
-
-  /* Kept in the layout when empty so the columns don't collapse. */
-  .door-row-meta span:empty {
-    display: block;
-  }
-
+  /* Who checked them in, and when, side by side -- stacked it crowds the
+     56px row. */
   .door-row-state {
-    grid-column: 5;
     grid-auto-flow: column;
     gap: 10px;
     align-items: baseline;

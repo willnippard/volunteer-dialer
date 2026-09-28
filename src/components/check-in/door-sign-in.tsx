@@ -66,7 +66,7 @@ export function DoorSignIn({ links }: { links: EventLinks }) {
 
       <nav className="door-links door-links--gate" aria-label="Sign-up links">
         <a href={links.signupUrl} target="_blank" rel="noreferrer">
-          Add someone to Qomon
+          Event page
         </a>
         <a href={links.youthMembershipUrl} target="_blank" rel="noreferrer">
           Youth membership
