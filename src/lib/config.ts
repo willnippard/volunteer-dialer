@@ -112,3 +112,39 @@ export function getCronConfig(): CronConfig {
     cronSecret: requireEnv("CRON_SECRET"),
   };
 }
+
+export interface EventLinks {
+  signupUrl: string;
+  youthMembershipUrl: string;
+  adultMembershipUrl: string;
+}
+
+// Baked in as defaults rather than required env so the door screen works out of
+// the box, but still overridable without a code change if a link moves.
+const DEFAULT_EVENT_SIGNUP_URL = "https://action.qomon.org/3728b90b-rally-for-mike-morrice/";
+const DEFAULT_YOUTH_MEMBERSHIP_URL =
+  "https://www.greenparty.ca/en/youth-membership-application";
+const DEFAULT_ADULT_MEMBERSHIP_URL =
+  "https://www.greenparty.ca/en/civicrm/contribute/transact?reset=1&id=131&nid=44856&source=LC26.E.Mike%20Morrice";
+
+// Namespaces every check-in row, so a second event reuses the same tables
+// without its attendance being mixed into the first one's.
+const DEFAULT_EVENT_KEY = "mike-party-registration";
+
+// The sign-in screen renders these links before any password is involved, so
+// they must not depend on EVENT_CHECK_IN_PASSWORD being set. The password
+// itself is read directly by the sign-in route, which turns an unset value
+// into an explicit "not configured yet" rather than a generic failure.
+export function getEventLinks(): EventLinks {
+  return {
+    signupUrl: process.env.EVENT_SIGNUP_URL?.trim() || DEFAULT_EVENT_SIGNUP_URL,
+    youthMembershipUrl:
+      process.env.EVENT_YOUTH_MEMBERSHIP_URL?.trim() || DEFAULT_YOUTH_MEMBERSHIP_URL,
+    adultMembershipUrl:
+      process.env.EVENT_ADULT_MEMBERSHIP_URL?.trim() || DEFAULT_ADULT_MEMBERSHIP_URL,
+  };
+}
+
+export function getEventKey(): string {
+  return process.env.EVENT_CHECK_IN_KEY?.trim() || DEFAULT_EVENT_KEY;
+}

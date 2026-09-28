@@ -1,0 +1,346 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { isSearchable } from "@/lib/check-in/domain";
+import type { DoorCandidate } from "@/lib/check-in/service";
+import type { EventLinks } from "@/lib/config";
+
+// Long enough that a name typed at speed is one request, short enough that the
+// list feels immediate.
+const SEARCH_DEBOUNCE_MS = 250;
+const RETRY_INTERVAL_MS = 15_000;
+
+function fullName(person: DoorCandidate) {
+  return `${person.firstName} ${person.lastName}`;
+}
+
+function shortTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-CA", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function peopleLabel(count: number) {
+  return count === 1 ? "1 person" : `${count} people`;
+}
+
+export function Door({ staffName, links }: { staffName: string; links: EventLinks }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<DoorCandidate[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Ids whose check-in never reached the server. Held here rather than dropped,
+  // so a wifi dip at the door costs a retry and not a person.
+  const [unsent, setUnsent] = useState<string[]>([]);
+  const [showWalkIn, setShowWalkIn] = useState(false);
+
+  const latestQuery = useRef("");
+
+  const runSearch = useCallback(async (term: string) => {
+    const response = await fetch(`/api/check-in/search?q=${encodeURIComponent(term)}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error("Search failed");
+    const body = (await response.json()) as { results: DoorCandidate[] };
+    // A slower earlier request must not overwrite a newer term's results.
+    if (latestQuery.current !== term) return;
+    setResults(body.results);
+  }, []);
+
+  const term = query.trim();
+  // The same rule the server applies, imported rather than restated so the two
+  // can't drift: one character is not a search.
+  const canSearch = isSearchable(term);
+  // Derived, not stored: an unsearchable box shows nothing without an effect
+  // having to clear state (which would cascade renders).
+  const visible = canSearch ? results : [];
+
+  useEffect(() => {
+    latestQuery.current = term;
+    if (!canSearch) return;
+
+    const timer = setTimeout(() => {
+      setSearching(true);
+      runSearch(term)
+        .catch(() => setError("Could not search. Check the connection and try again."))
+        .finally(() => setSearching(false));
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [term, canSearch, runSearch]);
+
+  const send = useCallback(
+    async (contactIds: string[]) => {
+      const response = await fetch("/api/check-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactIds }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "Could not check them in.");
+      }
+      // Best effort: the Qomon push must never gate the confirmation the door
+      // is waiting on, so its failure is deliberately swallowed here.
+      void fetch("/api/check-in/push", { method: "POST" }).catch(() => {});
+      return (await response.json()) as { checkedIn: string[]; alreadyCheckedIn: string[] };
+    },
+    [],
+  );
+
+  async function checkInSelected() {
+    const batch = selected;
+    if (batch.length === 0) return;
+    setError(null);
+    setSelected([]);
+
+    try {
+      await send(batch);
+      setResults((current) =>
+        current.map((person) =>
+          batch.includes(person.id)
+            ? {
+                ...person,
+                checkedInAt: person.checkedInAt ?? new Date().toISOString(),
+                checkedInBy: person.checkedInBy ?? staffName,
+              }
+            : person,
+        ),
+      );
+    } catch {
+      setUnsent((current) => [...new Set([...current, ...batch])]);
+    }
+  }
+
+  const retryUnsent = useCallback(async () => {
+    if (unsent.length === 0) return;
+    const batch = unsent;
+    try {
+      await send(batch);
+      setUnsent((current) => current.filter((id) => !batch.includes(id)));
+    } catch {
+      // Still down. The next tick tries again.
+    }
+  }, [send, unsent]);
+
+  useEffect(() => {
+    if (unsent.length === 0) return;
+    const timer = setInterval(retryUnsent, RETRY_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [retryUnsent, unsent.length]);
+
+  function toggle(person: DoorCandidate) {
+    if (person.checkedInAt) return;
+    setSelected((current) =>
+      current.includes(person.id)
+        ? current.filter((id) => id !== person.id)
+        : [...current, person.id],
+    );
+  }
+
+  return (
+    <div className="door">
+      <header className="door-head">
+        <div className="door-head-row">
+          <p className="door-who">
+            Signed in as <strong>{staffName}</strong>
+          </p>
+          {unsent.length > 0 ? (
+            <p className="door-unsent" role="status">
+              {peopleLabel(unsent.length)} waiting to send
+              <button type="button" className="door-retry" onClick={retryUnsent}>
+                Retry now
+              </button>
+            </p>
+          ) : null}
+        </div>
+
+        <label className="door-search">
+          <span className="door-search-label">Search a name</span>
+          <input
+            type="search"
+            role="searchbox"
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="search"
+            placeholder="Last name works best"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+
+        <nav className="door-links" aria-label="Sign-up links">
+          <a href={links.signupUrl} target="_blank" rel="noreferrer">
+            Add someone to Qomon
+          </a>
+          <a href={links.youthMembershipUrl} target="_blank" rel="noreferrer">
+            Youth membership
+          </a>
+          <a href={links.adultMembershipUrl} target="_blank" rel="noreferrer">
+            Adult membership
+          </a>
+        </nav>
+      </header>
+
+      {error ? (
+        <p className="door-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <ul className="door-results">
+        {visible.map((person) => {
+          const isSelected = selected.includes(person.id);
+          const isIn = Boolean(person.checkedInAt);
+          return (
+            <li key={person.id}>
+              <button
+                type="button"
+                className={`door-row${isSelected ? " door-row--selected" : ""}${
+                  isIn ? " door-row--in" : ""
+                }`}
+                aria-pressed={isIn ? undefined : isSelected}
+                disabled={isIn}
+                onClick={() => toggle(person)}
+              >
+                <span className="door-row-main">
+                  <span className="door-row-name">{fullName(person)}</span>
+                  {/* Both cells always render, empty if unknown, so the desktop
+                      columns stay aligned down the list. Mobile hides empties. */}
+                  <span className="door-row-meta">
+                    <span>{person.city ?? ""}</span>
+                    <span>{person.membershipStatus ?? ""}</span>
+                  </span>
+                </span>
+                <span className="door-row-end">
+                  {isIn ? (
+                    <span className="door-row-state">
+                      <span className="door-row-by">{person.checkedInBy}</span>
+                      <span className="door-row-time">{shortTime(person.checkedInAt!)}</span>
+                    </span>
+                  ) : null}
+                  <span
+                    className={`door-row-tick${isIn ? " door-row-tick--done" : ""}`}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {canSearch && !searching && visible.length === 0 ? (
+        <div className="door-empty">
+          <p>Nobody by that name. Add them so they can be checked in.</p>
+          <button type="button" className="button button--outline" onClick={() => setShowWalkIn(true)}>
+            Add someone new
+          </button>
+        </div>
+      ) : null}
+
+      {showWalkIn ? (
+        <WalkInForm
+          onClose={() => setShowWalkIn(false)}
+          onAdded={(person) => {
+            setResults((current) => [person, ...current]);
+            setShowWalkIn(false);
+          }}
+        />
+      ) : null}
+
+      <div className="door-action">
+        <button
+          type="button"
+          className="button button--primary door-submit"
+          disabled={selected.length === 0}
+          onClick={checkInSelected}
+        >
+          {selected.length === 0 ? "Check in" : `Check in ${peopleLabel(selected.length)}`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function WalkInForm({
+  onClose,
+  onAdded,
+}: {
+  onClose: () => void;
+  onAdded: (person: DoorCandidate) => void;
+}) {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/check-in/walk-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ firstName, lastName, mobile, email }),
+      });
+      const body = (await response.json().catch(() => null)) as
+        | { contact?: DoorCandidate; error?: string }
+        | null;
+      if (!response.ok || !body?.contact) {
+        setError(body?.error ?? "Could not add them.");
+        return;
+      }
+      onAdded(body.contact);
+    } catch {
+      setError("Could not reach the server. They stay unsaved for now.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="door-walkin" onSubmit={submit}>
+      <h2>Add someone new</h2>
+      <p className="door-walkin-note">
+        A mobile number or an email is needed so they can be matched in Qomon afterwards.
+      </p>
+      <label>
+        First name
+        <input value={firstName} onChange={(e) => setFirstName(e.target.value)} autoFocus />
+      </label>
+      <label>
+        Last name
+        <input value={lastName} onChange={(e) => setLastName(e.target.value)} />
+      </label>
+      <label>
+        Mobile
+        <input value={mobile} onChange={(e) => setMobile(e.target.value)} inputMode="tel" />
+      </label>
+      <label>
+        Email
+        <input value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" />
+      </label>
+      {error ? (
+        <p className="door-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="door-walkin-actions">
+        <button type="button" className="button button--quiet" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="button button--primary" disabled={saving}>
+          {saving ? "Adding…" : "Add and check in"}
+        </button>
+      </div>
+    </form>
+  );
+}

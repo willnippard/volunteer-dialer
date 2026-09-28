@@ -155,3 +155,48 @@ describe("QomonHttpClient", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("QomonHttpClient interaction type", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends a caller-supplied interaction type so a door check-in is not filed as a call", async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ id: 1 }, 201));
+    const client = new QomonHttpClient({ apiKey: "key-123", baseUrl: "https://incoming.qomon.app" });
+
+    await client.logInteraction(555, {
+      outcome: "Checked in at the door",
+      notes: null,
+      volunteerName: "Samm",
+      occurredAt: new Date("2026-09-28T23:15:00.000Z"),
+      tagIds: [77],
+      type: "event",
+    });
+
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(body.type).toBe("event");
+    expect(body.sub_type).toBeUndefined();
+  });
+
+  it("still files an interaction as an outgoing call when no type is given", async () => {
+    vi.mocked(fetch).mockResolvedValue(json({ id: 1 }, 201));
+    const client = new QomonHttpClient({ apiKey: "key-123", baseUrl: "https://incoming.qomon.app" });
+
+    await client.logInteraction(555, {
+      outcome: "reached",
+      notes: null,
+      volunteerName: "Jamie",
+      occurredAt: new Date("2026-08-18T12:00:00.000Z"),
+      tagIds: [42],
+    });
+
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(body.type).toBe("call");
+    expect(body.sub_type).toBe("outgoing");
+  });
+});
