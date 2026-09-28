@@ -17,6 +17,7 @@ const avalon = {
   city: "Kitchener",
   membershipStatus: "Member",
   registered: false,
+    isMember: false,
   checkedInAt: null,
   checkedInBy: null,
 };
@@ -29,6 +30,7 @@ const duncan = {
   city: "Kitchener",
   membershipStatus: null,
   registered: false,
+    isMember: false,
   checkedInAt: null,
   checkedInBy: null,
 };
@@ -197,6 +199,17 @@ describe("Door", () => {
 
     // The door keeps moving: the tap is held, not lost, and staff can see it.
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/1 person waiting to send/i));
+  });
+
+  it("badges a member, and leaves everyone else unbadged", async () => {
+    vi.stubGlobal("fetch", server({ results: [{ ...avalon, isMember: true }, duncan] }));
+    const user = userEvent.setup();
+    render(<Door staffName="Samm" links={links} />);
+    await searchFor(user, "kitchener");
+    await waitFor(() => expect(screen.getByText("Avalon Nicholls")).toBeInTheDocument());
+
+    expect(within(row("Avalon Nicholls")).getByText("Member")).toBeInTheDocument();
+    expect(within(row("Duncan Clemens")).queryByText("Member")).toBeNull();
   });
 
   it("offers the sign-up and membership links the door needs", () => {

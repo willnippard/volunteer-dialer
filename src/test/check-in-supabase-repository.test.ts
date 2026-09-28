@@ -39,6 +39,7 @@ describe("searchContacts", () => {
           city: "Kitchener",
           membership_status: null,
           registered: false,
+          is_member: true,
           checked_in_at: null,
           checked_in_by: null,
         },
@@ -66,6 +67,7 @@ describe("searchContacts", () => {
         city: "Kitchener",
         membershipStatus: null,
         registered: false,
+        isMember: true,
         checkedInAt: null,
         checkedInBy: null,
       },
@@ -175,6 +177,7 @@ describe("createWalkIn", () => {
       city: null,
       membershipStatus: null,
       registered: false,
+      isMember: false,
       checkedInAt: null,
       checkedInBy: null,
     });

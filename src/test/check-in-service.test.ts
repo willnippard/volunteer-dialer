@@ -21,6 +21,7 @@ function candidate(overrides: Partial<DoorCandidate> = {}): DoorCandidate {
     city: "Kitchener",
     membershipStatus: null,
     registered: false,
+    isMember: false,
     checkedInAt: null,
     checkedInBy: null,
     ...overrides,

@@ -127,6 +127,7 @@ describe("GET /api/check-in/search", () => {
         city: "Kitchener",
         membershipStatus: null,
         registered: false,
+    isMember: false,
         checkedInAt: null,
         checkedInBy: null,
       },
@@ -194,6 +195,7 @@ describe("POST /api/check-in/walk-in", () => {
       city: null,
       membershipStatus: null,
       registered: false,
+    isMember: false,
       checkedInAt: null,
       checkedInBy: null,
     };

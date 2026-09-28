@@ -217,7 +217,9 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
                   <span className="door-row-name">{fullName(person)}</span>
                   <span className="door-row-meta">
                     {person.city ? <span>{person.city}</span> : null}
-                    {person.membershipStatus ? <span>{person.membershipStatus}</span> : null}
+                    {person.isMember ? (
+                      <span className="door-row-member">Member</span>
+                    ) : null}
                   </span>
                 </span>
                 {isIn ? (

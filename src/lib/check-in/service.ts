@@ -33,6 +33,8 @@ export interface DoorCandidate {
   city: string | null;
   membershipStatus: string | null;
   registered: boolean;
+  // From the separate membership lookup, not from anything on the roster row.
+  isMember: boolean;
   checkedInAt: string | null;
   checkedInBy: string | null;
 }

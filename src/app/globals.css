@@ -1579,7 +1579,7 @@ textarea:focus-visible {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding-top: 12px;
+  padding-top: 24px;
   background: linear-gradient(var(--door-surface) 82%, rgb(18 32 42 / 0%));
 }
 
@@ -1589,7 +1589,9 @@ textarea:focus-visible {
   gap: 8px 16px;
   align-items: baseline;
   justify-content: space-between;
-  margin: 0 0 10px;
+  /* Enough separation that "signed in as" reads as status rather than as a
+     label for the search field directly beneath it. */
+  margin: 0 0 22px;
 }
 
 .door-who {
@@ -1734,6 +1736,25 @@ textarea:focus-visible {
   gap: 14px;
   color: var(--door-ink-quiet);
   font-size: 0.875rem;
+}
+
+/* Carried by the membership lookup, so it is worth more than the surrounding
+   grey detail -- it changes what the door says to the person. */
+.door-row-member {
+  padding: 2px 9px;
+  border: 1px solid rgb(22 112 90 / 55%);
+  border-radius: 999px;
+  background: rgb(22 112 90 / 22%);
+  color: #7fd3ba;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.door-row--selected .door-row-member {
+  border-color: rgb(255 255 255 / 55%);
+  background: rgb(255 255 255 / 18%);
+  color: var(--white);
 }
 
 /* Selected is the loudest state on the screen: it is what staff verify against

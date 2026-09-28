@@ -10,6 +10,7 @@ interface CandidateRow {
   city: string | null;
   membership_status: string | null;
   registered: boolean;
+  is_member?: boolean;
   checked_in_at?: string | null;
   checked_in_by?: string | null;
 }
@@ -37,6 +38,7 @@ function toCandidate(row: CandidateRow): DoorCandidate {
     city: row.city,
     membershipStatus: row.membership_status,
     registered: row.registered,
+    isMember: row.is_member ?? false,
     checkedInAt: row.checked_in_at ?? null,
     checkedInBy: row.checked_in_by ?? null,
   };
