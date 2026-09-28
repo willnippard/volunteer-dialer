@@ -1580,7 +1580,23 @@ textarea:focus-visible {
   top: 0;
   z-index: 2;
   padding-top: 24px;
-  background: linear-gradient(var(--door-surface) 82%, rgb(18 32 42 / 0%));
+  padding-bottom: 6px;
+  /* Solid, not a fade: a gradient ending in transparent let the rows scrolling
+     underneath show through the header and read as overlapping text. */
+  background: var(--door-surface);
+  box-shadow: 0 8px 10px -8px rgb(9 17 23 / 95%);
+}
+
+/* Adding someone is a focused task on a phone: the sticky header and the fixed
+   confirm bar have nothing to do with it and both overlap the form, so the
+   screen becomes an ordinary scrolling page for the duration. */
+.door--adding .door-head {
+  position: static;
+  box-shadow: none;
+}
+
+.door--adding .door-action {
+  display: none;
 }
 
 .door-head-row {
@@ -1986,8 +2002,27 @@ textarea:focus-visible {
 
 .door-walkin-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.door-walkin-actions .button {
+  min-height: 52px;
+  padding: 0 22px;
+}
+
+/* On a phone the two actions go full width and stack, so neither is a small
+   target next to the other. */
+@media (max-width: 520px) {
+  .door-walkin-actions {
+    flex-direction: column-reverse;
+  }
+
+  .door-walkin-actions .button {
+    width: 100%;
+  }
 }
 
 .door-gate {

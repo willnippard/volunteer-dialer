@@ -145,7 +145,7 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
   }
 
   return (
-    <div className="door">
+    <div className={`door${showWalkIn ? " door--adding" : ""}`}>
       <header className="door-head">
         <div className="door-head-row">
           <p className="door-who">
@@ -302,6 +302,14 @@ function WalkInForm({
   onClose: () => void;
   onAdded: (person: DoorCandidate) => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    // Opened from a button that may be well down the page; without this the
+    // form can appear below the fold and look like nothing happened.
+    formRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, []);
+
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [mobile, setMobile] = useState("");
@@ -336,7 +344,7 @@ function WalkInForm({
   }
 
   return (
-    <form className="door-walkin" onSubmit={submit}>
+    <form className="door-walkin" ref={formRef} onSubmit={submit}>
       <h2>Add someone new</h2>
       <label>
         First name

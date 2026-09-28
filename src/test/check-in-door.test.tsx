@@ -213,6 +213,25 @@ describe("Door", () => {
     expect(within(row("Duncan Clemens")).queryByText("Member")).toBeNull();
   });
 
+  it("opens the add-someone form when a search finds nobody, and puts the screen into a plain scrolling mode", async () => {
+    vi.stubGlobal("fetch", server({ results: [] }));
+    const user = userEvent.setup();
+    const { container } = render(<Door staffName="Samm" links={links} />);
+    await searchFor(user, "nobodyhere");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /add someone new/i })).toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: /add someone new/i }));
+
+    // The sticky header and fixed confirm bar both overlap the form on a phone,
+    // so the container drops into a mode where neither is positioned.
+    expect(container.querySelector(".door--adding")).not.toBeNull();
+    for (const field of [/first name/i, /last name/i, /mobile/i, /email/i, /notes/i]) {
+      expect(screen.getByLabelText(field)).toBeInTheDocument();
+    }
+  });
+
   it("offers the sign-up and membership links the door needs", () => {
     vi.stubGlobal("fetch", server({}));
     render(<Door staffName="Samm" links={links} />);

@@ -32,3 +32,11 @@ elizabeth-bate-restore.json
 # Printable paper backups (contain supporter PII)
 attendee-checklist.html
 walk-in-sheet.html
+
+paper-registration-attendees.html
+paper-registration-attendees.pdf
+
+paper-registration-blank.html
+paper-registration-blank.pdf
+
+paper-registration-attendees.xlsx
