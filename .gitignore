@@ -19,3 +19,6 @@ temp.json
 
 # generated door roster (contains supporter PII)
 event-roster.csv
+
+# Review list of non-member registrants (contains supporter PII)
+non-members-to-check.csv

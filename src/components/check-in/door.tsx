@@ -212,7 +212,18 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
                 <span
                   className={`door-row-tick${isIn ? " door-row-tick--done" : ""}`}
                   aria-hidden="true"
-                />
+                >
+                  {isSelected || isIn ? (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path
+                        d="M5 12.5l4.2 4.2L19 6.5"
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  ) : null}
+                </span>
                 <span className="door-row-main">
                   <span className="door-row-name">{fullName(person)}</span>
                   <span className="door-row-meta">

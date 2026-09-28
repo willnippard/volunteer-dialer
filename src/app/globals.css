@@ -1772,17 +1772,22 @@ textarea:focus-visible {
 
 .door-row-tick {
   flex: none;
+  display: grid;
+  place-items: center;
   width: 26px;
   height: 26px;
   border: 2px solid #3d5a6c;
   border-radius: 50%;
 }
 
+.door-row-tick svg {
+  width: 16px;
+  height: 16px;
+}
+
 .door-row--selected .door-row-tick {
   border-color: var(--white);
-  background:
-    linear-gradient(45deg, transparent 44%, var(--white) 44% 56%, transparent 56%) no-repeat 52% 62% / 14px 3px,
-    linear-gradient(-45deg, transparent 44%, var(--white) 44% 56%, transparent 56%) no-repeat 40% 58% / 8px 3px;
+  color: var(--white);
 }
 
 /* Already checked in reads as done and unavailable -- the commonest mistake at
@@ -1801,9 +1806,7 @@ textarea:focus-visible {
 
 .door-row-tick--done {
   border-color: var(--connection-blue);
-  background:
-    linear-gradient(45deg, transparent 44%, var(--connection-blue) 44% 56%, transparent 56%) no-repeat 52% 62% / 14px 3px,
-    linear-gradient(-45deg, transparent 44%, var(--connection-blue) 44% 56%, transparent 56%) no-repeat 40% 58% / 8px 3px;
+  color: var(--connection-blue);
 }
 
 .door-row-state {
