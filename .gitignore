@@ -28,3 +28,7 @@ duplicate-members.csv
 
 # One-off restore data for a damaged Qomon contact (PII)
 elizabeth-bate-restore.json
+
+# Printable paper backups (contain supporter PII)
+attendee-checklist.html
+walk-in-sheet.html

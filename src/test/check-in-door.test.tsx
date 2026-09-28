@@ -198,7 +198,8 @@ describe("Door", () => {
     await user.click(screen.getByRole("button", { name: "Check in 1 person" }));
 
     // The door keeps moving: the tap is held, not lost, and staff can see it.
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/1 person waiting to send/i));
+    // Queried by text, not role: the search field has its own status region.
+    await waitFor(() => expect(screen.getByText(/1 person waiting to send/i)).toBeInTheDocument());
   });
 
   it("badges a member, and leaves everyone else unbadged", async () => {

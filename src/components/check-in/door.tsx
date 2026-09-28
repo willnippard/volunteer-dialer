@@ -36,6 +36,7 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
   // so a wifi dip at the door costs a retry and not a person.
   const [unsent, setUnsent] = useState<string[]>([]);
   const [showWalkIn, setShowWalkIn] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const latestQuery = useRef("");
 
@@ -95,6 +96,7 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
     if (batch.length === 0) return;
     setError(null);
     setSelected([]);
+    setSubmitting(true);
 
     try {
       await send(batch);
@@ -111,6 +113,8 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
       );
     } catch {
       setUnsent((current) => [...new Set([...current, ...batch])]);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -171,6 +175,10 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          {searching ? <span className="door-spinner" aria-hidden="true" /> : null}
+          <span className="door-sr" role="status">
+            {searching ? "Searching" : ""}
+          </span>
         </label>
 
         <nav className="door-links" aria-label="Sign-up links">
@@ -268,10 +276,19 @@ export function Door({ staffName, links }: { staffName: string; links: EventLink
         <button
           type="button"
           className="button button--primary door-submit"
-          disabled={selected.length === 0}
+          disabled={selected.length === 0 || submitting}
           onClick={checkInSelected}
         >
-          {selected.length === 0 ? "Check in" : `Check in ${peopleLabel(selected.length)}`}
+          {submitting ? (
+            <>
+              <span className="door-spinner door-spinner--on-button" aria-hidden="true" />
+              Checking in…
+            </>
+          ) : selected.length === 0 ? (
+            "Check in"
+          ) : (
+            `Check in ${peopleLabel(selected.length)}`
+          )}
         </button>
       </div>
     </div>
@@ -357,7 +374,14 @@ function WalkInForm({
           Cancel
         </button>
         <button type="submit" className="button button--primary" disabled={saving}>
-          {saving ? "Adding…" : "Add and check in"}
+          {saving ? (
+            <>
+              <span className="door-spinner door-spinner--on-button" aria-hidden="true" />
+              Adding…
+            </>
+          ) : (
+            "Add and check in"
+          )}
         </button>
       </div>
     </form>
