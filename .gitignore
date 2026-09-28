@@ -22,3 +22,9 @@ event-roster.csv
 
 # Review list of non-member registrants (contains supporter PII)
 non-members-to-check.csv
+
+# Duplicate-record merge list (contains supporter PII)
+duplicate-members.csv
+
+# One-off restore data for a damaged Qomon contact (PII)
+elizabeth-bate-restore.json
