@@ -39,6 +39,7 @@ export interface WalkInInput {
   lastName: string;
   email: string;
   mobile: string;
+  notes: string;
 }
 
 export interface WalkIn {
@@ -46,6 +47,9 @@ export interface WalkIn {
   lastName: string;
   email: string | null;
   mobileE164: string | null;
+  // Whatever the door needs to remember about this person -- who they came
+  // with, what they asked for -- for whoever reconciles them into Qomon later.
+  notes: string | null;
 }
 
 export type WalkInResult = { ok: true; value: WalkIn } | { ok: false; error: string };
@@ -58,6 +62,7 @@ export function validateWalkIn(input: WalkInInput): WalkInResult {
   const lastName = input.lastName.trim();
   const email = input.email.trim().toLowerCase();
   const mobile = input.mobile.trim();
+  const notes = input.notes.trim();
 
   if (!firstName) return { ok: false, error: "Enter a first name." };
   if (!lastName) return { ok: false, error: "Enter a last name." };
@@ -72,7 +77,7 @@ export function validateWalkIn(input: WalkInInput): WalkInResult {
 
   return {
     ok: true,
-    value: { firstName, lastName, email: email || null, mobileE164 },
+    value: { firstName, lastName, email: email || null, mobileE164, notes: notes || null },
   };
 }
 

@@ -276,6 +276,7 @@ function WalkInForm({
   const [lastName, setLastName] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
+  const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -287,7 +288,7 @@ function WalkInForm({
       const response = await fetch("/api/check-in/walk-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firstName, lastName, mobile, email }),
+        body: JSON.stringify({ firstName, lastName, mobile, email, notes }),
       });
       const body = (await response.json().catch(() => null)) as
         | { contact?: DoorCandidate; error?: string }
@@ -307,9 +308,6 @@ function WalkInForm({
   return (
     <form className="door-walkin" onSubmit={submit}>
       <h2>Add someone new</h2>
-      <p className="door-walkin-note">
-        A mobile number or an email is needed so they can be matched in Qomon afterwards.
-      </p>
       <label>
         First name
         <input value={firstName} onChange={(e) => setFirstName(e.target.value)} autoFocus />
@@ -325,6 +323,16 @@ function WalkInForm({
       <label>
         Email
         <input value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" />
+      </label>
+      <label>
+        Notes
+        <textarea
+          className="door-walkin-notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={3}
+          placeholder="Anything worth remembering — who they came with, what they asked for"
+        />
       </label>
       {error ? (
         <p className="door-error" role="alert">

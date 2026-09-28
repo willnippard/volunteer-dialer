@@ -154,6 +154,7 @@ describe("createWalkIn", () => {
       lastName: "Clemens",
       email: null,
       mobileE164: "+16135550102",
+      notes: "Asked about volunteering.",
     });
 
     expect(from).toHaveBeenCalledWith("event_contacts");
@@ -162,6 +163,7 @@ describe("createWalkIn", () => {
       last_name: "Clemens",
       email: null,
       mobile_e164: "+16135550102",
+      notes: "Asked about volunteering.",
       source: "walk_in",
       search_text: " eloise clemens ",
     });

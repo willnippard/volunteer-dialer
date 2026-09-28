@@ -1900,6 +1900,22 @@ textarea:focus-visible {
   font-size: 1.05rem;
 }
 
+.door-walkin-notes {
+  min-height: 78px;
+  padding: 10px 14px;
+  border: 1px solid #2f4757;
+  border-radius: 12px;
+  background: var(--door-surface);
+  color: var(--door-ink);
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.door-walkin-notes::placeholder {
+  color: #6f8794;
+}
+
 .door-walkin-actions {
   display: flex;
   gap: 10px;

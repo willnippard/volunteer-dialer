@@ -19,6 +19,7 @@ export async function POST(request: Request) {
         lastName: asString(body?.lastName),
         email: asString(body?.email),
         mobile: asString(body?.mobile),
+        notes: asString(body?.notes),
       },
       getEventKey(),
       session.name,

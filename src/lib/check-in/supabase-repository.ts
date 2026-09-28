@@ -79,6 +79,7 @@ export class SupabaseCheckInRepository implements CheckInRepository {
         last_name: walkIn.lastName,
         email: walkIn.email,
         mobile_e164: walkIn.mobileE164,
+        notes: walkIn.notes,
         source: "walk_in",
         search_text: buildSearchText(walkIn.firstName, walkIn.lastName),
       })

@@ -100,7 +100,7 @@ describe("addWalkIn", () => {
 
     await expect(
       addWalkIn(
-        { firstName: "Duncan", lastName: "Clemens", email: "", mobile: "" },
+        { firstName: "Duncan", lastName: "Clemens", email: "", mobile: "", notes: "" },
         EVENT,
         "Samm",
         repository,
@@ -117,7 +117,7 @@ describe("addWalkIn", () => {
     });
 
     const result = await addWalkIn(
-      { firstName: "Duncan", lastName: "Clemens", email: "", mobile: "6135550102" },
+      { firstName: "Duncan", lastName: "Clemens", email: "", mobile: "6135550102", notes: "Came with the Nicholls family." },
       EVENT,
       "Samm",
       repository,
@@ -128,6 +128,7 @@ describe("addWalkIn", () => {
       lastName: "Clemens",
       email: null,
       mobileE164: "+16135550102",
+      notes: "Came with the Nicholls family.",
     });
     expect(repository.checkIn).toHaveBeenCalledWith(EVENT, ["walk-1"], "Samm");
     expect(result).toEqual(created);

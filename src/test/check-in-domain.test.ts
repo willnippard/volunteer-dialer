@@ -75,6 +75,7 @@ describe("validateWalkIn", () => {
       lastName: " Nicholls ",
       email: "",
       mobile: "(613) 555-0102",
+      notes: "",
     });
 
     expect(result).toEqual({
@@ -84,6 +85,7 @@ describe("validateWalkIn", () => {
         lastName: "Nicholls",
         email: null,
         mobileE164: "+16135550102",
+        notes: null,
       },
     });
   });
@@ -94,6 +96,7 @@ describe("validateWalkIn", () => {
       lastName: "Clemens",
       email: "  Duncan.Clemens@Gmail.com ",
       mobile: "",
+      notes: "  Brought two friends.  ",
     });
 
     expect(result).toEqual({
@@ -103,24 +106,25 @@ describe("validateWalkIn", () => {
         lastName: "Clemens",
         email: "duncan.clemens@gmail.com",
         mobileE164: null,
+        notes: "Brought two friends.",
       },
     });
   });
 
   it("rejects a blank first name", () => {
-    expect(validateWalkIn({ firstName: " ", lastName: "Clemens", email: "", mobile: "6135550102" })).toEqual(
+    expect(validateWalkIn({ firstName: " ", lastName: "Clemens", email: "", mobile: "6135550102", notes: "" })).toEqual(
       { ok: false, error: "Enter a first name." },
     );
   });
 
   it("rejects a blank last name", () => {
-    expect(validateWalkIn({ firstName: "Duncan", lastName: " ", email: "", mobile: "6135550102" })).toEqual(
+    expect(validateWalkIn({ firstName: "Duncan", lastName: " ", email: "", mobile: "6135550102", notes: "" })).toEqual(
       { ok: false, error: "Enter a last name." },
     );
   });
 
   it("rejects a walk-in with no way to reach them, since Qomon needs one later", () => {
-    expect(validateWalkIn({ firstName: "Duncan", lastName: "Clemens", email: "", mobile: "" })).toEqual({
+    expect(validateWalkIn({ firstName: "Duncan", lastName: "Clemens", email: "", mobile: "", notes: "" })).toEqual({
       ok: false,
       error: "Enter a mobile number or an email.",
     });
@@ -128,7 +132,7 @@ describe("validateWalkIn", () => {
 
   it("rejects an unusable phone number rather than storing it raw", () => {
     expect(
-      validateWalkIn({ firstName: "Duncan", lastName: "Clemens", email: "", mobile: "555" }),
+      validateWalkIn({ firstName: "Duncan", lastName: "Clemens", email: "", mobile: "555", notes: "" }),
     ).toEqual({ ok: false, error: "Enter a valid Canadian phone number." });
   });
 });
