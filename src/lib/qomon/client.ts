@@ -6,6 +6,10 @@ export interface QomonLogInteractionInput {
   volunteerName: string;
   occurredAt: Date;
   tagIds: number[];
+  // Defaults to an outgoing call, which is what the dialer logs. A door
+  // check-in passes its own type so it isn't filed as a phone call; sub_type
+  // is dropped in that case, since "outgoing" only means something for a call.
+  type?: string;
 }
 
 export interface QomonSupportLevelOption {
@@ -62,8 +66,7 @@ export class QomonHttpClient implements QomonClient {
     await this.request(`/v1/contacts/${qomonContactId}/interactions`, {
       method: "POST",
       body: JSON.stringify({
-        type: "call",
-        sub_type: "outgoing",
+        ...(input.type ? { type: input.type } : { type: "call", sub_type: "outgoing" }),
         date_of_event: input.occurredAt.toISOString(),
         title: input.outcome,
         comments: `Volunteer: ${input.volunteerName}\n\n${input.notes || ""}`.trim(),

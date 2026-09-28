@@ -1537,3 +1537,449 @@ textarea:focus-visible {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Door check-in (/sign-in)
+   The only dark surface in the app. Maxwell's is a dim room and this screen is
+   held up at an entrance, so it inverts deliberately rather than decoratively.
+   Three row states have to be told apart at arm's length in low light:
+   available, selected, and already checked in.
+--------------------------------------------------------------------------- */
+.door-shell {
+  --door-surface: var(--night-radio);
+  --door-raised: #1b2d39;
+  --door-raised-hi: #23394a;
+  --door-ink: var(--desk-paper);
+  --door-ink-quiet: #9fb2bd;
+
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--door-surface);
+  color: var(--door-ink);
+  /* Clears the fixed global nav, which sits above this screen. */
+  padding-top: 56px;
+}
+
+.door,
+.door-gate {
+  margin: 0 auto;
+  max-width: 560px;
+  padding: 0 16px 128px;
+}
+
+/* The table layout earns more width; the phone layout must not. */
+@media (min-width: 900px) {
+  .door {
+    max-width: 960px;
+  }
+}
+
+.door-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: 12px;
+  background: linear-gradient(var(--door-surface) 82%, rgb(18 32 42 / 0%));
+}
+
+.door-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 10px;
+}
+
+.door-who {
+  margin: 0;
+  color: var(--door-ink-quiet);
+  font-size: 0.9rem;
+}
+
+.door-who strong {
+  color: var(--door-ink);
+  font-weight: 600;
+}
+
+.door-unsent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--attention-amber);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.door-retry {
+  min-height: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--attention-amber);
+  border-radius: 999px;
+  background: none;
+  color: var(--attention-amber);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+/* The search field is the hero: it is the only control touched for most of the
+   night, so nothing sits between it and the results. */
+.door-search {
+  display: block;
+}
+
+.door-search-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--door-ink-quiet);
+  font-size: 0.9rem;
+}
+
+.door-search input {
+  width: 100%;
+  min-height: 60px;
+  padding: 0 18px;
+  border: 1px solid #2f4757;
+  border-radius: var(--radius);
+  background: var(--door-raised);
+  color: var(--door-ink);
+  font-size: 1.25rem;
+}
+
+.door-search input::placeholder {
+  color: #6f8794;
+}
+
+.door-search input:focus-visible {
+  border-color: var(--field-green);
+  outline: 2px solid var(--field-green);
+  outline-offset: 1px;
+}
+
+.door-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+
+.door-links a {
+  min-height: 0;
+  padding: 8px 14px;
+  border: 1px solid #2f4757;
+  border-radius: 999px;
+  color: var(--door-ink-quiet);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.door-links a:hover,
+.door-links a:focus-visible {
+  border-color: var(--connection-blue);
+  color: var(--white);
+}
+
+.door-links--gate {
+  justify-content: center;
+  max-width: 560px;
+  margin: 18px auto 0;
+}
+
+.door-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.door-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  /* A thumb target, not a mouse target. */
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 1px solid #2b4150;
+  border-left: 5px solid transparent;
+  border-radius: 14px;
+  background: var(--door-raised);
+  color: var(--door-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.door-row:hover:not(:disabled) {
+  background: var(--door-raised-hi);
+}
+
+.door-row-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.door-row-name {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.door-row-meta {
+  display: flex;
+  gap: 14px;
+  color: var(--door-ink-quiet);
+  font-size: 0.875rem;
+}
+
+/* Selected is the loudest state on the screen: it is what staff verify against
+   the people in front of them before committing the batch. */
+.door-row--selected {
+  border-color: var(--field-green);
+  border-left-color: var(--field-green);
+  background: var(--field-green);
+  color: var(--white);
+}
+
+.door-row--selected .door-row-meta {
+  color: rgb(255 255 255 / 80%);
+}
+
+.door-row-end {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+/* Empty only because the person has no city or no membership on file; the
+   cells exist so the desktop columns line up. */
+.door-row-meta span:empty {
+  display: none;
+}
+
+.door-row-tick {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #3d5a6c;
+  border-radius: 50%;
+}
+
+.door-row--selected .door-row-tick {
+  border-color: var(--white);
+  background:
+    linear-gradient(45deg, transparent 44%, var(--white) 44% 56%, transparent 56%) no-repeat 52% 62% / 14px 3px,
+    linear-gradient(-45deg, transparent 44%, var(--white) 44% 56%, transparent 56%) no-repeat 40% 58% / 8px 3px;
+}
+
+/* Already checked in reads as done and unavailable -- the commonest mistake at
+   a door is checking the same person in twice. */
+.door-row--in,
+.door-row--in:disabled {
+  border-color: #24384600;
+  background: #17262f;
+  color: var(--door-ink-quiet);
+  cursor: default;
+}
+
+.door-row--in .door-row-name {
+  font-weight: 500;
+}
+
+.door-row-tick--done {
+  border-color: var(--connection-blue);
+  background:
+    linear-gradient(45deg, transparent 44%, var(--connection-blue) 44% 56%, transparent 56%) no-repeat 52% 62% / 14px 3px,
+    linear-gradient(-45deg, transparent 44%, var(--connection-blue) 44% 56%, transparent 56%) no-repeat 40% 58% / 8px 3px;
+}
+
+.door-row-state {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  color: var(--connection-blue);
+  font-size: 0.85rem;
+}
+
+.door-row-by {
+  font-weight: 500;
+}
+
+/* Tabular digits so a column of clock times lines up. */
+.door-row-time {
+  white-space: nowrap;
+  color: var(--door-ink-quiet);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+
+.door-empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px dashed #2f4757;
+  border-radius: var(--radius);
+  color: var(--door-ink-quiet);
+}
+
+.door-empty p {
+  margin: 0;
+}
+
+.door-error {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgb(201 75 71 / 18%);
+  color: #ffbdba;
+}
+
+/* Pinned in the thumb zone: the confirm action is reachable one-handed however
+   far the list has scrolled. */
+.door-action {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgb(18 32 42 / 0%), var(--door-surface) 42%);
+}
+
+.door-submit {
+  width: 100%;
+  max-width: 528px;
+  min-height: 60px;
+  margin: 0 auto;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.door-submit:disabled {
+  opacity: 0.45;
+}
+
+.door-walkin,
+.door-gate-card {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 20px;
+  border: 1px solid #2f4757;
+  border-radius: var(--radius);
+  background: var(--door-raised);
+}
+
+.door-walkin h2,
+.door-gate-card h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.door-walkin-note,
+.door-gate-note {
+  margin: 0;
+  color: var(--door-ink-quiet);
+  font-size: 0.9rem;
+}
+
+.door-walkin label,
+.door-gate-card label {
+  display: grid;
+  gap: 6px;
+  color: var(--door-ink-quiet);
+  font-size: 0.9rem;
+}
+
+.door-walkin input,
+.door-gate-card input {
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid #2f4757;
+  border-radius: 12px;
+  background: var(--door-surface);
+  color: var(--door-ink);
+  font-size: 1.05rem;
+}
+
+.door-walkin-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.door-gate {
+  display: grid;
+  align-content: center;
+  min-height: 70vh;
+}
+
+/* Desktop gets the table the brief asked for: same rows, but the extra width
+   pays for columns that are genuinely useful when scanning a list. */
+/* Desktop gets the table the brief asked for: same rows, but the extra width
+   pays for columns that are genuinely useful when scanning a list. Every
+   wrapper needs display:contents for the leaf cells to become grid items of
+   the row -- applying it only to .door-row-meta leaves them nested inside
+   .door-row-main and the columns never form. */
+@media (min-width: 900px) {
+  .door-row {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 18px;
+    align-items: center;
+    min-height: 56px;
+  }
+
+  .door-row-main,
+  .door-row-meta,
+  .door-row-end {
+    display: contents;
+  }
+
+  .door-row-tick {
+    grid-column: 1;
+  }
+
+  .door-row-name {
+    grid-column: 2;
+  }
+
+  .door-row-meta > span {
+    color: inherit;
+    font-size: 0.9rem;
+  }
+
+  .door-row-meta > span:first-child {
+    grid-column: 3;
+  }
+
+  .door-row-meta > span:last-child {
+    grid-column: 4;
+  }
+
+  /* Kept in the layout when empty so the columns don't collapse. */
+  .door-row-meta span:empty {
+    display: block;
+  }
+
+  .door-row-state {
+    grid-column: 5;
+    grid-auto-flow: column;
+    gap: 10px;
+    align-items: baseline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .door-row {
+    transition: none;
+  }
+}

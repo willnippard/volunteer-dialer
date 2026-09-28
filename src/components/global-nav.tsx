@@ -13,14 +13,18 @@ export function GlobalNav({
   locale: Locale;
   signOutLabel: string;
 }) {
-  // Every signed-in screen gets the same utility cluster, so a volunteer is
-  // never stranded on a page with no way out. The admin console is English
-  // only, so admins don't get the language toggle.
+  // Every signed-in screen gets the same utility cluster, so nobody is ever
+  // stranded on a page with no way out. The admin console is English only, so
+  // admins don't get the language toggle; door staff don't either, since the
+  // check-in screen carries its own links and nobody picks a language at a
+  // loud entrance.
   const isAdmin = session?.role === "admin";
+  const isDoorStaff = session?.role === "event";
 
   return (
     <nav className="global-nav" aria-label="Account">
-      {isAdmin ? <Link href="/admin">Admin panel</Link> : <LanguageToggle currentLocale={locale} />}
+      {isAdmin ? <Link href="/admin">Admin panel</Link> : null}
+      {isAdmin || isDoorStaff ? null : <LanguageToggle currentLocale={locale} />}
       {session ? <SignOutButton label={signOutLabel} locale={locale} /> : null}
     </nav>
   );

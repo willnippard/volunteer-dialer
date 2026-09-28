@@ -155,3 +155,26 @@ describe("session token", () => {
     expect(verifySessionToken(secret, `${payload}.deadbeef`)).toBeNull();
   });
 });
+
+describe("event check-in session", () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+
+  it("round-trips a door-staff session with no campaign", () => {
+    const token = signSessionToken(secret, sessionId, "Samm", "event", null, Date.now() + 1000);
+
+    expect(verifySessionToken(secret, token)).toEqual({
+      sessionId,
+      name: "Samm",
+      role: "event",
+      campaignId: null,
+    });
+  });
+
+  it("rejects an event token that smuggles in a campaign id", () => {
+    // Door staff have no campaign, so a token carrying one has been tampered
+    // with -- the same invariant admin sessions are held to.
+    const token = signSessionToken(secret, sessionId, "Samm", "event", campaignId, Date.now() + 1000);
+
+    expect(verifySessionToken(secret, token)).toBeNull();
+  });
+});

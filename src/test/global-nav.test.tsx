@@ -56,3 +56,22 @@ describe("GlobalNav", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
   });
 });
+
+describe("GlobalNav for door staff", () => {
+  const eventSession: Session = { id: "3", name: "Samm", role: "event", campaignId: null };
+
+  // Door staff aren't choosing a language at a loud entrance, and the check-in
+  // screen carries its own links -- so the nav gives them only the way out.
+  it("offers sign out but no language toggle", () => {
+    render(<GlobalNav session={eventSession} locale="en" signOutLabel="Sign out" />);
+
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Language" })).not.toBeInTheDocument();
+  });
+
+  it("does not link door staff to the admin panel", () => {
+    render(<GlobalNav session={eventSession} locale="en" signOutLabel="Sign out" />);
+
+    expect(screen.queryByRole("link", { name: "Admin panel" })).not.toBeInTheDocument();
+  });
+});
