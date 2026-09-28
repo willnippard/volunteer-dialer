@@ -1,5 +1,6 @@
 {
   "common": {
+    "signOutButton": "Sign out",
     "eyebrow": "Campaign call desk",
     "reconnecting": "Connection interrupted. Reconnecting…",
     "readyToGetCalling": "Ready to get calling?",
@@ -42,6 +43,7 @@
     "skipTutorial": "Skip tutorial",
     "openFirstCall": "Open up your first call",
     "next": "Next",
+    "fieldsVaryNote": "These fields vary by campaign — yours may ask for more or fewer than this. Go by the form on your screen.",
     "steps": [
       {
         "title": "Here's what your first screen looks like",
@@ -96,6 +98,10 @@
             "description": "Record what happened: reached, left voicemail, no answer, wrong number, or do not call."
           },
           {
+            "term": "Support level",
+            "description": "Where the conversation left them — Convinced, Undecided, or Not convinced."
+          },
+          {
             "term": "Notes",
             "description": "Jot down anything worth remembering about the conversation."
           },
@@ -108,7 +114,9 @@
     ]
   },
   "tutorialPreview": {
-    "notesShortLabel": "Notes"
+    "notesShortLabel": "Notes",
+    "supportLevelSample": "Convinced",
+    "notesSample": "Wants a lawn sign. Call back after the 12th."
   },
   "landing": {
     "title": "Test your setup",
@@ -146,7 +154,6 @@
   },
   "dialer": {
     "pageHeading": "Make the next call count.",
-    "signOutButton": "Sign out",
     "callingForEyebrow": "You're calling for",
     "nextContactButton": "Next Contact",
     "findingContact": "Finding contact",
@@ -166,6 +173,7 @@
       "noContactsAvailable": "No contacts are available right now. Thanks so much for all your help and please return to the volunteer Zoom call when you're ready.",
       "skipFailed": "This contact could not be skipped.",
       "callCouldNotStart": "The call could not start.",
+      "browserUnsupported": "This browser can't place calls. Please try again in Safari, Chrome, or Firefox.",
       "micRequired": "Microphone and speaker access are required to make calls.",
       "browserCallInterrupted": "The browser call was interrupted.",
       "numberCouldNotBeDialed": "The number could not be dialed.",

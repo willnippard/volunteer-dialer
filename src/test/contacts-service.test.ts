@@ -39,7 +39,7 @@ class FakeContactRepository implements ContactRepository {
   inserted: Array<Parameters<ContactRepository["insertInteraction"]>[0]> = [];
   released: Array<{ contactId: string; volunteerName: string }> = [];
   releaseError: Error | null = null;
-  stats = { total: 0, contacted: 0 };
+  stats = { total: 0, called: 0, claimed: 0 };
   // The campaign the fake's contact belongs to. Tests that exercise the
   // cross-campaign guard override this (or set it to null for "no such
   // contact"); everything else leaves it matching the campaign id the
@@ -55,7 +55,7 @@ class FakeContactRepository implements ContactRepository {
     return this.contactCampaignId;
   }
 
-  async countByCampaign(): Promise<{ total: number; contacted: number }> {
+  async countByCampaign(): Promise<{ total: number; called: number; claimed: number }> {
     return this.stats;
   }
 
@@ -121,8 +121,12 @@ describe("claimNextContact", () => {
 describe("getContactStats", () => {
   it("returns the repository's counts", async () => {
     const repository = new FakeContactRepository();
-    repository.stats = { total: 40, contacted: 12 };
-    expect(await getContactStats("campaign-1", repository)).toEqual({ total: 40, contacted: 12 });
+    repository.stats = { total: 40, called: 12, claimed: 18 };
+    expect(await getContactStats("campaign-1", repository)).toEqual({
+      total: 40,
+      called: 12,
+      claimed: 18,
+    });
   });
 });
 

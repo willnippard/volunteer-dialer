@@ -66,11 +66,14 @@ textarea:focus-visible {
 }
 
 .global-nav {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 20;
   display: flex;
-  justify-content: flex-end;
-  width: min(1180px, 100%);
-  margin: 0 auto;
-  padding: 20px clamp(20px, 4vw, 56px) 0;
+  align-items: center;
+  gap: 14px;
+  font: 500 0.75rem/1.4 "IBM Plex Mono", monospace;
 }
 
 .global-nav a,
@@ -514,8 +517,36 @@ textarea:focus-visible {
   color: var(--night-radio);
 }
 
+.tutorial-preview-input--select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tutorial-preview-input--select::after {
+  content: "\25be";
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
 .tutorial-preview-input--tall {
   min-height: 38px;
+  color: var(--muted);
+  font-style: italic;
+  line-height: 1.5;
+}
+
+/* Sits between the numbered item list and the step nav -- an aside about
+   the step, so it reads quieter than the items but is still real text
+   (the preview above it is aria-hidden and can't carry this). */
+.tutorial-note {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.55;
 }
 
 /* Shared bottom nav row for step-by-step flows (tutorial, test call):
@@ -816,6 +847,30 @@ textarea:focus-visible {
   letter-spacing: -0.02em;
 }
 
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-stats dt {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font: 500 0.78rem/1.4 "IBM Plex Mono", monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.admin-stats dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
 .admin-console {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
@@ -998,32 +1053,25 @@ textarea:focus-visible {
   letter-spacing: -0.04em;
 }
 
-.user-cluster {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--muted);
-  font: 400 0.78rem/1.4 "IBM Plex Mono", monospace;
-}
-
 .text-button {
   padding: 0 4px;
   border: 0;
   background: transparent;
   color: var(--field-green);
   cursor: pointer;
+  font: inherit;
   font-weight: 700;
 }
 
+.text-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .language-toggle {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 20;
   display: flex;
   align-items: center;
   gap: 6px;
-  font: 500 0.75rem/1.4 "IBM Plex Mono", monospace;
 }
 
 .language-toggle-option {
@@ -1442,12 +1490,6 @@ textarea:focus-visible {
     border-bottom: 1px solid var(--line);
     grid-auto-flow: column;
     justify-content: start;
-  }
-
-  .user-cluster {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
   }
 
   .call-console {

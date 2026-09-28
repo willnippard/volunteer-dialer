@@ -113,18 +113,33 @@ export function TutorialPreview({
               <Badge n={1} />
               <span className="tutorial-preview-field">
                 <span className="tutorial-preview-label">{dictionary.feedbackForm.outcomeLabel}</span>
-                <span className="tutorial-preview-input">{dictionary.feedbackForm.outcomeOptions.reached}</span>
+                <span className="tutorial-preview-input tutorial-preview-input--select">
+                  {dictionary.feedbackForm.outcomeOptions.reached}
+                </span>
               </span>
             </div>
             <div className="tutorial-preview-focus">
               <Badge n={2} />
               <span className="tutorial-preview-field">
-                <span className="tutorial-preview-label">{dictionary.tutorialPreview.notesShortLabel}</span>
-                <span className="tutorial-preview-input tutorial-preview-input--tall" />
+                <span className="tutorial-preview-label">
+                  {dictionary.feedbackForm.supportLevelLabel}
+                </span>
+                <span className="tutorial-preview-input tutorial-preview-input--select">
+                  {dictionary.tutorialPreview.supportLevelSample}
+                </span>
               </span>
             </div>
             <div className="tutorial-preview-focus">
               <Badge n={3} />
+              <span className="tutorial-preview-field">
+                <span className="tutorial-preview-label">{dictionary.tutorialPreview.notesShortLabel}</span>
+                <span className="tutorial-preview-input tutorial-preview-input--tall">
+                  {dictionary.tutorialPreview.notesSample}
+                </span>
+              </span>
+            </div>
+            <div className="tutorial-preview-focus">
+              <Badge n={4} />
               <span className="button button--primary">{dictionary.feedbackForm.submitButton}</span>
             </div>
           </div>

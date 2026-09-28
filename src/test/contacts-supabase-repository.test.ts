@@ -127,25 +127,39 @@ describe("SupabaseContactRepository.claimNext", () => {
 });
 
 describe("SupabaseContactRepository.countByCampaign", () => {
-  it("returns total and contacted counts for the campaign", async () => {
-    // The "total" query awaits a single .eq(...) call directly; the
-    // "contacted" query chains a second .eq(...) on top of the first, so
-    // the two calls to the shared `eq` mock need different return shapes —
-    // the first resolves directly (thenable), the second returns a further
-    // chainable object whose own `.eq` is what actually resolves.
-    const contactedEq = vi.fn().mockResolvedValue({ count: 12, error: null });
-    eq.mockReturnValueOnce(Promise.resolve({ count: 40, error: null }));
-    eq.mockReturnValueOnce({ eq: contactedEq });
+  it("returns the campaign's contact totals from the stats function", () => {
+    rpc.mockResolvedValue({
+      data: [{ total: 40, called: 12, claimed: 18 }],
+      error: null,
+    });
 
     const repository = new SupabaseContactRepository();
-    const result = await repository.countByCampaign("campaign-1");
 
-    expect(from).toHaveBeenCalledWith("contacts");
-    expect(select).toHaveBeenCalledWith("id", { count: "exact", head: true });
-    expect(eq).toHaveBeenNthCalledWith(1, "campaign_id", "campaign-1");
-    expect(eq).toHaveBeenNthCalledWith(2, "campaign_id", "campaign-1");
-    expect(contactedEq).toHaveBeenCalledWith("contacted", true);
-    expect(result).toEqual({ total: 40, contacted: 12 });
+    return repository.countByCampaign("campaign-1").then((result) => {
+      expect(rpc).toHaveBeenCalledWith("campaign_contact_stats", { p_campaign_id: "campaign-1" });
+      expect(result).toEqual({ total: 40, called: 12, claimed: 18 });
+    });
+  });
+
+  it("reports zeroes for a campaign the stats function returns no row for", async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+
+    const repository = new SupabaseContactRepository();
+
+    expect(await repository.countByCampaign("campaign-1")).toEqual({
+      total: 0,
+      called: 0,
+      claimed: 0,
+    });
+  });
+
+  it("propagates a stats function error", async () => {
+    const rpcError = new Error("rpc failed");
+    rpc.mockResolvedValue({ data: null, error: rpcError });
+
+    const repository = new SupabaseContactRepository();
+
+    await expect(repository.countByCampaign("campaign-1")).rejects.toBe(rpcError);
   });
 });
 
@@ -226,6 +240,7 @@ describe("publicContact", () => {
       "province",
       "riding",
       "tags",
+      "timezone",
     ]);
     expect(result).toEqual({
       id: fullContact.id,
@@ -236,8 +251,21 @@ describe("publicContact", () => {
       city: fullContact.city,
       riding: fullContact.riding,
       province: fullContact.province,
+      timezone: "America/Toronto",
       tags: fullContact.tags,
     });
+  });
+
+  // The city lookup table lives on the server, so publicContact() is where a
+  // contact's zone is decided. These assert the derivation happens here rather
+  // than the browser being handed a raw province to resolve for itself.
+  it("derives a timezone from the contact's city and province", () => {
+    expect(publicContact({ ...fullContact, city: "Kenora" }).timezone).toBe("America/Winnipeg");
+    expect(publicContact({ ...fullContact, city: "Thunder Bay" }).timezone).toBe("America/Toronto");
+  });
+
+  it("derives a null timezone when the province is unknown", () => {
+    expect(publicContact({ ...fullContact, province: null }).timezone).toBeNull();
   });
 
   it("never leaks the phone number or Qomon ID", () => {

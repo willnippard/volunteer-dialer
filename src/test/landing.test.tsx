@@ -8,6 +8,17 @@ import type {
 } from "@/lib/twilio/browser-device";
 
 class FakeVoiceDevice implements VoiceDeviceAdapter {
+  prepared = false;
+  supported = true;
+
+  isSupported() {
+    return this.supported;
+  }
+
+  prepare() {
+    this.prepared = true;
+  }
+
   connectInput: VoiceDeviceConnectInput | null = null;
   handlers: BrowserCallHandlers | null = null;
 

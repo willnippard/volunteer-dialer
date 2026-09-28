@@ -1,6 +1,7 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
 import type { ContactRepository, SupportLevelOption } from "@/lib/contacts/service";
+import { resolveTimezone } from "@/lib/contacts/timezone";
 
 interface ContactRow {
   id: string;
@@ -83,6 +84,12 @@ function toInteraction(row: InteractionRow): ContactInteraction {
   };
 }
 
+interface CampaignContactStatsRow {
+  total: number | string;
+  called: number | string;
+  claimed: number | string;
+}
+
 function firstRow<T>(value: unknown): T | null {
   if (Array.isArray(value)) return (value[0] as T | undefined) || null;
   return (value as T | null) || null;
@@ -108,21 +115,21 @@ export class SupabaseContactRepository implements ContactRepository {
     return row && row.id ? toContact(row) : null;
   }
 
-  async countByCampaign(campaignId: string): Promise<{ total: number; contacted: number }> {
-    const { count: total, error: totalError } = await this.admin
-      .from("contacts")
-      .select("id", { count: "exact", head: true })
-      .eq("campaign_id", campaignId);
-    if (totalError) throw totalError;
-
-    const { count: contacted, error: contactedError } = await this.admin
-      .from("contacts")
-      .select("id", { count: "exact", head: true })
-      .eq("campaign_id", campaignId)
-      .eq("contacted", true);
-    if (contactedError) throw contactedError;
-
-    return { total: total ?? 0, contacted: contacted ?? 0 };
+  async countByCampaign(
+    campaignId: string,
+  ): Promise<{ total: number; called: number; claimed: number }> {
+    const { data, error } = await this.admin.rpc("campaign_contact_stats", {
+      p_campaign_id: campaignId,
+    });
+    if (error) throw error;
+    // The counts come back as Postgres bigint, which PostgREST may serialize
+    // as a string rather than a number; Number() normalizes both shapes.
+    const row = firstRow<CampaignContactStatsRow>(data);
+    return {
+      total: Number(row?.total ?? 0),
+      called: Number(row?.called ?? 0),
+      claimed: Number(row?.claimed ?? 0),
+    };
   }
 
   async getCampaignId(contactId: string): Promise<string | null> {
@@ -213,6 +220,9 @@ export function publicContact(contact: Contact) {
     city: contact.city,
     riding: contact.riding,
     province: contact.province,
+    // Derived here rather than in the browser so the city lookup table never
+    // ships to the client, and so improving it takes effect without a backfill.
+    timezone: resolveTimezone(contact),
     tags: contact.tags,
   };
 }

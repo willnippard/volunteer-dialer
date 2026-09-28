@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialer } from "@/components/dialer";
+import { SignOutButton } from "@/components/sign-out-button";
 import type {
   BrowserCallHandlers,
   VoiceDeviceAdapter,
@@ -12,6 +13,17 @@ const callId = "11111111-1111-4111-8111-111111111111";
 const contactId = "44444444-4444-4444-8444-444444444444";
 
 class FakeVoiceDevice implements VoiceDeviceAdapter {
+  prepared = false;
+  supported = true;
+
+  isSupported() {
+    return this.supported;
+  }
+
+  prepare() {
+    this.prepared = true;
+  }
+
   connectInput: VoiceDeviceConnectInput | null = null;
   handlers: BrowserCallHandlers | null = null;
   disconnected = false;
@@ -174,6 +186,59 @@ describe("Dialer", () => {
     expect(nextCallCount).toBe(1);
   });
 
+  it("prepares the voice device inside the tap, before the mic prompt can eat the gesture", async () => {
+    // Safari only treats the SDK's AudioContext as user-initiated if the
+    // device is built on the same tick as the tap. `getUserMedia` here never
+    // settles, so if preparation were sequenced after it, `prepared` would
+    // still be false when we look.
+    const device = new FakeVoiceDevice();
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockReturnValue(new Promise(() => {})) },
+    });
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
+      return json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={device} {...defaultDialerProps} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
+
+    expect(device.prepared).toBe(true);
+  });
+
+  it("refuses to dial in a browser that cannot place calls, without burning the contact", async () => {
+    const device = new FakeVoiceDevice();
+    device.supported = false;
+    const requested: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      requested.push(url);
+      const defaultResponse = defaultFetchHandler(url);
+      if (defaultResponse) return defaultResponse;
+      return json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={device} {...defaultDialerProps} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Call" }));
+
+    expect(
+      await screen.findByText(
+        "This browser can't place calls. Please try again in Safari, Chrome, or Firefox.",
+      ),
+    ).toBeInTheDocument();
+    // No call session reserved, so the volunteer can still hand this contact
+    // back with Skip rather than losing them to a browser we can't dial from.
+    expect(requested).not.toContain("/api/calls");
+    expect(device.connectInput).toBeNull();
+  });
+
   it("connects with only the claimed contact, then enables active-call controls", async () => {
     const device = new FakeVoiceDevice();
     vi.mocked(fetch).mockImplementation(async (input) => {
@@ -185,7 +250,14 @@ describe("Dialer", () => {
       return json({ call: reservedCall("active") });
     });
     const user = userEvent.setup();
-    render(<Dialer device={device} {...defaultDialerProps} />);
+    // Sign out lives in the global nav, outside the dialer -- render it here
+    // too so the mid-call lock is exercised the way a real page composes it.
+    render(
+      <>
+        <SignOutButton label="Sign out" locale="en" />
+        <Dialer device={device} {...defaultDialerProps} />
+      </>,
+    );
 
     await user.click(screen.getByRole("button", { name: "Next Contact" }));
     await user.click(await screen.findByRole("button", { name: "Call" }));

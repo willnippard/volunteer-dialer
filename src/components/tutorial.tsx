@@ -40,6 +40,9 @@ export function Tutorial({
           </div>
         ))}
       </dl>
+      {meta.showsFieldsVaryNote ? (
+        <p className="tutorial-note">{dictionary.tutorial.fieldsVaryNote}</p>
+      ) : null}
       <div className="step-nav">
         <div className="step-nav-back">
           {step > 1 ? (

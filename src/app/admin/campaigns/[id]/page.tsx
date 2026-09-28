@@ -127,9 +127,24 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
 
         <section className="admin-card">
           <h2>Contacts</h2>
+          <dl className="admin-stats">
+            <div>
+              <dt>Total contacts</dt>
+              <dd>{stats.total}</dd>
+            </div>
+            <div>
+              <dt>Called</dt>
+              <dd>{stats.called}</dd>
+            </div>
+            <div>
+              <dt>Remaining in pool</dt>
+              <dd>{stats.total - stats.claimed}</dd>
+            </div>
+          </dl>
           <p>
-            {stats.contacted} of {stats.total} contacted ({stats.total - stats.contacted} remaining). Import
-            more with <code>npm run import-contacts -- {campaign.slug} file.csv</code>.
+            &ldquo;Called&rdquo; counts every contact a volunteer logged an outcome for, including no
+            answer and voicemail. Import more with{" "}
+            <code>npm run import-contacts -- {campaign.slug} file.csv</code>.
           </p>
         </section>
 

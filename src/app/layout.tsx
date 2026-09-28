@@ -5,6 +5,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { GlobalNav } from "@/components/global-nav";
 import { getSession } from "@/lib/auth/session";
+import { getDictionary } from "@/lib/i18n/dictionaries";
+import { getLocale } from "@/lib/i18n/locale";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,12 +18,16 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // Missing/misconfigured auth env vars shouldn't take down every page just
   // to decide whether to show the admin nav link -- fall back to "no session"
   // and let each page's own session check surface the real problem.
-  const session = await getSession().catch(() => null);
+  const [session, locale] = await Promise.all([getSession().catch(() => null), getLocale()]);
 
   return (
     <html lang="en">
       <body>
-        <GlobalNav session={session} />
+        <GlobalNav
+          session={session}
+          locale={locale}
+          signOutLabel={getDictionary(locale).common.signOutButton}
+        />
         {children}
       </body>
     </html>

@@ -40,7 +40,7 @@ export interface ContactRepository {
   }): Promise<ContactInteraction>;
   listActiveSupportLevels(): Promise<SupportLevelOption[]>;
   releaseContact(contactId: string, volunteerName: string): Promise<void>;
-  countByCampaign(campaignId: string): Promise<{ total: number; contacted: number }>;
+  countByCampaign(campaignId: string): Promise<{ total: number; called: number; claimed: number }>;
   getCampaignId(contactId: string): Promise<string | null>;
 }
 
@@ -157,7 +157,7 @@ export async function listSupportLevels(repository: ContactRepository): Promise<
 export async function getContactStats(
   campaignId: string,
   repository: ContactRepository,
-): Promise<{ total: number; contacted: number }> {
+): Promise<{ total: number; called: number; claimed: number }> {
   return repository.countByCampaign(campaignId);
 }
 

@@ -68,6 +68,44 @@ describe("Tutorial", () => {
     expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();
   });
 
+  it("mocks the wrap-up form's two dropdowns as dropdowns, so it reads as the real form", () => {
+    const { container } = render(<Tutorial step={4} />);
+    const workspace = container.querySelector(".tutorial-preview-workspace");
+
+    expect(workspace?.querySelectorAll(".tutorial-preview-input--select")).toHaveLength(2);
+    expect(workspace?.textContent).toContain("Outcome");
+    expect(workspace?.textContent).toContain("Support level");
+  });
+
+  it("keeps a badge on every wrap-up field, so each numbered item still points at one spot", () => {
+    const { container } = render(<Tutorial step={4} />);
+
+    const badges = container.querySelectorAll(".tutorial-preview-workspace .tutorial-preview-badge");
+    const items = container.querySelectorAll(".tutorial-item");
+    expect(badges).toHaveLength(items.length);
+    expect(Array.from(badges).map((el) => el.textContent)).toEqual(["1", "2", "3", "4"]);
+    expect(Array.from(items).map((el) => el.querySelector("dt")?.textContent)).toEqual([
+      "1Outcome",
+      "2Support level",
+      "3Notes",
+      "4Submit and continue",
+    ]);
+  });
+
+  it("warns on the wrap-up step that the fields vary by campaign", () => {
+    render(<Tutorial step={4} />);
+    expect(screen.getByText(/fields.*(vary|change)/i)).toBeInTheDocument();
+  });
+
+  it("shows the per-campaign field note only on the wrap-up step", () => {
+    const step2 = render(<Tutorial step={2} />);
+    expect(step2.container.querySelector(".tutorial-note")).toBeNull();
+    step2.unmount();
+
+    const step4 = render(<Tutorial step={4} />);
+    expect(step4.container.querySelector(".tutorial-note")).not.toBeNull();
+  });
+
   it("numbers each text item to match a badge on its corresponding preview element", () => {
     const { container } = render(<Tutorial step={2} />);
 

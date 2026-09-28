@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { CallScript } from "@/components/call-script";
-import { resolveTimezone } from "@/lib/contacts/timezone";
 import { DEFAULT_LOCALE, getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 
 export interface PublicContact {
@@ -14,6 +13,8 @@ export interface PublicContact {
   city: string | null;
   riding: string | null;
   province: string | null;
+  // Resolved server-side by publicContact(); null when the province is unknown.
+  timezone: string | null;
   tags: string[];
 }
 
@@ -84,7 +85,7 @@ export function ContactSummary({
 }: ContactSummaryProps) {
   const strings = dictionary.contactCard;
   const tags = displayTags(contact.tags);
-  const localTime = useLocalTime(resolveTimezone(contact.province), dictionary.common.intlLocale);
+  const localTime = useLocalTime(contact.timezone, dictionary.common.intlLocale);
   return (
     <div className="contact-summary">
       <p className="eyebrow">{eyebrow}</p>

@@ -12,6 +12,7 @@ const contact = {
   city: "Kitchener",
   riding: "Kitchener Centre",
   province: "ON",
+  timezone: "America/Toronto",
   tags: [] as string[],
 };
 
@@ -202,10 +203,10 @@ describe("ContactCard", () => {
       vi.useRealTimers();
     });
 
-    it("shows the contact's current local time derived from their province", () => {
+    it("shows the contact's current local time in the resolved timezone", () => {
       render(
         <ContactCard
-          contact={{ ...contact, province: "ON" }}
+          contact={{ ...contact, timezone: "America/Toronto" }}
           disabled={false}
           skipping={false}
           onCall={vi.fn()}
@@ -221,7 +222,7 @@ describe("ContactCard", () => {
     it("ticks the displayed local time forward once a minute", () => {
       render(
         <ContactCard
-          contact={{ ...contact, province: "ON" }}
+          contact={{ ...contact, timezone: "America/Toronto" }}
           disabled={false}
           skipping={false}
           onCall={vi.fn()}
@@ -239,10 +240,10 @@ describe("ContactCard", () => {
       expect(screen.getByText("2:31 p.m. EDT")).toBeInTheDocument();
     });
 
-    it("omits the local time row when the province can't be resolved to a timezone", () => {
+    it("shows a non-Eastern timezone when the server resolved one", () => {
       render(
         <ContactCard
-          contact={{ ...contact, province: "Narnia" }}
+          contact={{ ...contact, city: "Kenora", timezone: "America/Winnipeg" }}
           disabled={false}
           skipping={false}
           onCall={vi.fn()}
@@ -251,13 +252,13 @@ describe("ContactCard", () => {
         />,
       );
 
-      expect(screen.queryByText("Current local time")).not.toBeInTheDocument();
+      expect(screen.getByText("1:30 p.m. CDT")).toBeInTheDocument();
     });
 
-    it("omits the local time row when the province is unknown", () => {
+    it("omits the local time row when no timezone was resolved", () => {
       render(
         <ContactCard
-          contact={{ ...contact, province: null }}
+          contact={{ ...contact, province: null, timezone: null }}
           disabled={false}
           skipping={false}
           onCall={vi.fn()}

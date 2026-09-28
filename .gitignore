@@ -10,3 +10,6 @@ coverage/
 .worktrees/
 .superpowers/
 dumps/
+
+# Scratch file holding real credentials; must never be committed.
+temp.txt

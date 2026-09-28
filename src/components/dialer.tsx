@@ -12,6 +12,7 @@ import {
   createVoiceDeviceAdapter,
   type VoiceDeviceAdapter,
 } from "@/lib/twilio/browser-device";
+import { setSignOutLocked } from "@/lib/ui/sign-out-lock";
 
 interface PublicCall {
   id: string;
@@ -123,6 +124,13 @@ export function Dialer({
   }, [busy, phase]);
 
   useEffect(() => {
+    // The sign-out button lives in the global nav, so tell it to lock itself
+    // for as long as signing out would strand a call.
+    setSignOutLocked(busy);
+    return () => setSignOutLocked(false);
+  }, [busy]);
+
+  useEffect(() => {
     if (!call?.answeredAt || terminalStatuses.has(call.status)) return;
     const started = new Date(call.answeredAt).getTime();
     const tick = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - started) / 1000)));
@@ -197,6 +205,20 @@ export function Dialer({
 
   async function startCall() {
     if (!contact || busy) return;
+
+    // Checked before anything is reserved: a browser that can't dial would
+    // otherwise burn the contact on a call session that can never connect,
+    // leaving the volunteer unable to hand them back with Skip.
+    if (!voiceDevice.isSupported()) {
+      setError(strings.errors.browserUnsupported);
+      return;
+    }
+
+    // Synchronous, and deliberately the last thing before the first await: the
+    // getUserMedia prompt below spends the tap's user gesture, and Safari
+    // won't let the Device (or its AudioContext) be created after that.
+    voiceDevice.prepare();
+
     setStarting(true);
     setError(null);
     let reservedSessionId: string | null = null;
@@ -376,13 +398,6 @@ export function Dialer({
         <div>
           <p className="eyebrow">{dictionary.common.eyebrow}</p>
           <p className="desk-title">{strings.pageHeading}</p>
-        </div>
-        <div className="user-cluster">
-          <form action="/api/auth/sign-out" method="post">
-            <button className="text-button" type="submit" disabled={busy}>
-              {strings.signOutButton}
-            </button>
-          </form>
         </div>
       </header>
 

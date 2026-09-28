@@ -12,6 +12,11 @@ export interface TutorialStepMeta {
   // one specific side (e.g. explaining the contact card as a whole before
   // the two side-by-side button instructions below it).
   itemSpans?: boolean[];
+  // Shows dictionary.tutorial.fieldsVaryNote under the item list. Only the
+  // wrap-up step needs it: its fields are the ones a campaign can change,
+  // so a volunteer trained on one campaign's form doesn't assume another's
+  // looks identical.
+  showsFieldsVaryNote?: boolean;
 }
 
 // 1-indexed to match the /tutorial/[step] URL segment directly. The step
@@ -22,5 +27,5 @@ export const TUTORIAL_STEPS: TutorialStepMeta[] = [
   { highlight: "start", columns: true },
   { highlight: "review", columns: true, itemSpans: [true, true, false, false] },
   { highlight: "controls" },
-  { highlight: "feedback" },
+  { highlight: "feedback", showsFieldsVaryNote: true },
 ];

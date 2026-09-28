@@ -1,5 +1,6 @@
 {
   "common": {
+    "signOutButton": "Se déconnecter",
     "eyebrow": "Bureau d’appels de campagne",
     "reconnecting": "Connexion interrompue. Reconnexion en cours…",
     "readyToGetCalling": "Prêt à commencer à appeler?",
@@ -42,6 +43,7 @@
     "skipTutorial": "Passer le tutoriel",
     "openFirstCall": "Ouvrez votre premier appel",
     "next": "Suivant",
+    "fieldsVaryNote": "Ces champs varient d’une campagne à l’autre — la vôtre peut en demander plus ou moins. Fiez-vous au formulaire affiché à l’écran.",
     "steps": [
       {
         "title": "Voici à quoi ressemble votre premier écran",
@@ -96,6 +98,10 @@
             "description": "Notez ce qui s’est passé : rejoint, message vocal laissé, pas de réponse, mauvais numéro ou ne pas appeler."
           },
           {
+            "term": "Niveau d’appui",
+            "description": "Où l’appel les a laissés — Convinced, Undecided ou Not convinced (les choix viennent de Qomon, en anglais)."
+          },
+          {
             "term": "Notes",
             "description": "Notez tout ce qui vaut la peine d’être retenu au sujet de la conversation."
           },
@@ -108,7 +114,9 @@
     ]
   },
   "tutorialPreview": {
-    "notesShortLabel": "Notes"
+    "notesShortLabel": "Notes",
+    "supportLevelSample": "Convinced",
+    "notesSample": "Veut une pancarte. Rappeler après le 12."
   },
   "landing": {
     "title": "Testez votre configuration",
@@ -146,7 +154,6 @@
   },
   "dialer": {
     "pageHeading": "Faites compter le prochain appel.",
-    "signOutButton": "Se déconnecter",
     "callingForEyebrow": "Vous appelez pour",
     "nextContactButton": "Prochain contact",
     "findingContact": "Recherche d’un contact",
@@ -166,6 +173,7 @@
       "noContactsAvailable": "Aucun contact n’est disponible en ce moment. Merci beaucoup pour votre aide et veuillez retourner à l’appel Zoom des bénévoles quand vous serez prêt.",
       "skipFailed": "Ce contact n’a pas pu être passé.",
       "callCouldNotStart": "L’appel n’a pas pu démarrer.",
+      "browserUnsupported": "Ce navigateur ne peut pas passer d’appels. Veuillez réessayer dans Safari, Chrome ou Firefox.",
       "micRequired": "L’accès au microphone et aux haut-parleurs est requis pour effectuer des appels.",
       "browserCallInterrupted": "L’appel dans le navigateur a été interrompu.",
       "numberCouldNotBeDialed": "Le numéro n’a pas pu être composé.",
