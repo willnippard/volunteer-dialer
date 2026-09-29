@@ -1,21 +1,27 @@
 # Campaign Call Desk
 
-A focused browser dialer for a configurable number of approved volunteers (30 by default) across one or more campaigns. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
+A focused browser dialer for a configurable number of approved volunteers (30 by default) across one or more campaigns. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, support level, and whether the contact asked to be called back — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
+
+The same deployment also serves an unrelated screen at `/sign-in`: a door check-in list for an in-person event, used by door staff rather than volunteers. It has its own password, its own tables, and no access to the dialer — see "Door check-in" below.
 
 ## What is included
 
 - Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
+- The contact's current local time, so nobody dials a 7 a.m. household. It's derived on the server from the contact's city and province (province-wide default, with the cities that genuinely sit in another zone listed as exceptions) and simply isn't shown when the province is missing or unrecognized.
 - A collapsible call-script reminder shown from the contact-review step through the end of the call.
-- A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
+- A required feedback form (outcome, notes, support level, and an optional callback request with rough day/time-of-day availability) after every call before the next contact can be claimed.
+- Sign out on every signed-in screen, in a global nav alongside the volunteer language toggle and the admin panel link; sign out is disabled for as long as a call is in flight, so nobody strands a claimed contact mid-call.
 - Canadian-only server validation for the numbers dialed from stored contacts.
+- A browser that can't place calls at all is refused before any call session is reserved, so the volunteer can still hand that contact back with **Skip** instead of losing them to an undialable browser.
 - One shared Twilio outbound number with simultaneous calls.
 - Separate browser and recipient call legs joined by a private conference.
 - Manual **Leave voicemail** handoff that keeps playing after the volunteer disconnects.
 - A 90-day audit of volunteer, destination, timing, duration, result, and voicemail state.
 - One active call per volunteer and a configurable global concurrency cap (`MAX_CONCURRENT_CALLS`, 30 by default).
-- Feedback outcomes and support-level changes sync to Qomon's public API in the background, tagged and logged per attempt, so Qomon stays up to date without the volunteer waiting on it.
+- Feedback outcomes, support-level changes, and callback requests sync to Qomon's public API in the background, tagged and logged per attempt, so Qomon stays up to date without the volunteer waiting on it.
+- A separate door check-in screen at `/sign-in` for one in-person event: name search over an imported roster, batch check-in, walk-ins typed in at the door, and a background push of each check-in to Qomon.
 
 ## 1. Local requirements
 
@@ -88,6 +94,9 @@ Falling back to the Supabase CLI or pasting SQL into the project's SQL editor st
 - `campaigns`, one row per campaign with its own name, slug, hashed volunteer password, and call script
 - `campaign_owners`, the admins who can manage a given campaign's settings
 - `campaign_id` on `contacts`, `call_audit`, and `contact_interactions`, scoping every row to exactly one campaign, along with campaign-scoped replacements for `claim_next_contact` and `reserve_call_session`
+- `callback_requested`, `callback_days`, and `callback_times` on `contact_interactions`, recording that a contact asked to be called back. A volunteer remembering a phone conversation can't give a reliable timestamp, so this deliberately stores day-of-week and time-of-day preferences instead. Both arrays empty with `callback_requested = true` means "any time works" — there is no separate anytime flag
+- `campaign_contact_stats`, the function behind the contact numbers on a campaign's admin page (see "Read a campaign's contact numbers" under Operations)
+- `event_contacts` and `event_check_ins` plus the `event_contact_search`, `event_check_in`, `event_pending_qomon_pushes`, and `event_check_in_stats` functions, which back the door check-in screen and are deliberately separate from `contacts` (see "Door check-in")
 
 The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers by email, `call_audit.volunteer_name` and `contact_interactions.volunteer_name` are populated from the name entered at sign-in rather than an email address.
 
@@ -135,7 +144,7 @@ npm run import-contacts -- <campaign-slug> path/to/file.csv
 
 ### Add an admin
 
-Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. An admin session gets an "Admin panel" link in the global nav (`src/components/global-nav.tsx`) on every page, and `/dialer` also redirects any non-volunteer session to `/admin`. `/admin` is where they change their own password and reach the campaigns they manage.
+Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. An admin session gets an "Admin panel" link in the global nav (`src/components/global-nav.tsx`) on every page, and `/dialer` also redirects any non-volunteer session to `/admin`. That same nav carries **Sign out** for every signed-in role, and the language toggle for volunteers only — the admin console is English, and door staff aren't picking a language at a loud entrance. `/admin` is where they change their own password and reach the campaigns they manage.
 
 To create (or reset) an admin locally, run:
 
@@ -174,6 +183,8 @@ The CSV needs a header row (column order doesn't matter). Either Qomon's own exp
 `tags` is a comma-separated list in a single (usually quoted) cell, e.g. `"green party member, youth"` — confirmed against a real export. The importer's CSV parser is quote-aware (handles commas and `""`-escaped quotes inside quoted fields per RFC 4180), so a quoted comma in any column is parsed correctly rather than shifting later columns.
 
 Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a column count that doesn't match the header after parsing) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
+
+The door check-in roster is a different table with different rules and its own importer (`npm run import-event-contacts`) — see "Door check-in" below. Nothing about it touches `contacts`.
 
 ### Upload the voicemail
 
@@ -285,11 +296,82 @@ CRON_SECRET=replace_me
 
 When a volunteer submits feedback, the outcome is tagged and logged to the contact's Qomon record and, if a support level was chosen, the contact's support-level field is updated — both in the background, after the volunteer's own submission has already succeeded against our database. Every attempt (success or failure) is recorded in `qomon_sync_log`.
 
+A callback request rides along on that same interaction: it adds a `callback requested` tag and a line in the interaction note reading either `Callback requested: any time` or the days and times the contact gave, e.g. `Callback requested: Mon, Wed mornings`. Dialer interactions are filed in Qomon as an outgoing call; the door check-in below is the one caller that files a different interaction type, and it uses the same `QOMON_API_KEY`.
+
 `POST /api/qomon/sync` re-attempts any interaction that doesn't yet have a successful sync log row, and refreshes the cached `qomon_support_levels` list. It's protected by `CRON_SECRET` the same way other cron-triggered routes in this app are. This repo does not currently ship a Vercel Cron schedule wired to it — set one up (or hit the endpoint on your own schedule) before relying on background retries in production.
 
-## 5. Vercel deployment
+## 5. Door check-in
 
-Create a Vercel project rooted at this `volunteer-dialer` directory. Copy every value from `.env.example` into the Production and Preview environment settings, using separate Supabase/Twilio projects or numbers for staging where practical.
+`/sign-in` is a door list for a single in-person event, not part of the call desk. It runs dark (a bright white screen held up at a dim entrance is hard to read), it is built for one thumb on a phone, and desktop widens the same rows into a table. Door staff open it once and never navigate away: the password gate and the check-in screen share that one URL.
+
+### Sign in at the door
+
+One password is shared with everyone working the door for the night, and each staffer types their own name alongside it. The name isn't a credential — it's stored in the signed session cookie and recorded against every check-in they make, so the team can ask the right person about a row afterwards. The name always comes from the session, never from the request body.
+
+A door session uses the same cookie as the rest of the app but a separate `event` role that carries no campaign. Every check-in route requires that role specifically, and the role gets nothing else: the dialer needs a volunteer session with a campaign, `/admin` needs an admin, and a token claiming the `event` role while carrying a campaign id is rejected as tampered. Sign out is in the global nav, as everywhere else.
+
+```env
+# Required. Shared with door staff for the night; rotate it after the event.
+EVENT_CHECK_IN_PASSWORD=
+# Optional. Namespaces check-in rows so a later event reuses the same tables
+# cleanly. Defaults to mike-party-registration.
+EVENT_CHECK_IN_KEY=mike-party-registration
+# Optional. All three default to the Maxwell's event links; set only to override.
+EVENT_SIGNUP_URL=
+EVENT_YOUTH_MEMBERSHIP_URL=
+EVENT_ADULT_MEMBERSHIP_URL=
+```
+
+Leaving `EVENT_CHECK_IN_PASSWORD` unset does not open the door: the sign-in route refuses everyone with an explicit "not configured yet" error rather than treating a missing password as "no password needed". The three link variables are rendered on the gate before anyone signs in, which is why they can't depend on the password being set.
+
+### Seed the roster
+
+The roster is imported from a Qomon CSV export — the host this app talks to (`incoming.qomon.app`) exposes no contact read endpoint, so there is nothing to poll.
+
+```bash
+npm run import-event-contacts -- path/to/export.csv                    # .env.local
+npm run import-event-contacts -- --prod --registered path/to/export.csv
+```
+
+It reads the same export headers as `npm run import-contacts` (see "Seed contacts" above; `Email`/`mail` is also recognized) and needs `Qomon ID`, `First Name`, and `Last Name` on every row. Unlike `import-contacts`, it deliberately **keeps** rows with no usable phone number, storing the number as null: a phone canvass can't use a contact with no number, but someone with no number on file still walks through a door and still has to be findable by name.
+
+Rows are upserted on `qomon_id`, so re-running with a fresh export on the morning of the event just updates what's already there. Walk-ins added at the door have no `qomon_id` and are never touched by an import.
+
+`--registered` marks every row in that file as on the event's registrant list. No registrant tag existed in Qomon when this shipped, so rows default to not-registered and no-show counts stay at zero rather than inventing absences.
+
+### Working the door
+
+- **Search** needs two characters (two initials count) and runs against a precomputed, accent-folded copy of each name, so an English keyboard finds `Éloïse`, and hyphens and apostrophes split rather than join — `Schuilenburg` finds `Hamelin-Schuilenburg`, `Brien` finds `O'Brien`. Every typed word must prefix-match some word in the name. Up to 50 matches come back, ordered by last name.
+- **Check-in is a batch.** Tap each person in a family, confirm the count on the button, and they all go in under the signed-in staffer's name. A row that's already checked in shows who did it and when, and can't be selected again.
+- **Repeats are harmless.** One check-in per person per `EVENT_CHECK_IN_KEY` is enforced by a unique constraint, so a device retrying a batch over flaky wifi never duplicates anyone and never sees an error.
+- **A dropped network costs a retry, not a person.** A failed batch is held in the browser, shown as "N people waiting to send" with a **Retry now** button, and retried automatically every 15 seconds.
+- **Walk-ins** need a first and last name plus either a mobile number or an email — that row has to become a Qomon contact afterwards, and a bare name isn't enough to match or create one.
+
+There's no check-in dashboard yet. For counts during or after the event, call the stats function directly:
+
+```sql
+select * from public.event_check_in_stats('mike-party-registration');
+```
+
+### What reaches Qomon
+
+After each check-in (and on a retry timer), the door screen asks the server to push pending rows. Each one becomes an interaction on that Qomon contact: type `event` rather than an outgoing call, titled "Checked in at the door", tagged `mike party attendee`, attributed to the staffer's name and stamped with the time they tapped. The attendee tag is the part the campaign actually reads afterwards.
+
+The push never gates the door. A per-person failure is written to `event_check_ins.qomon_error`, the row stays unsynced, and the next push tries again:
+
+```sql
+select * from public.event_pending_qomon_pushes('mike-party-registration');
+```
+
+Walk-ins are the one case that can't self-resolve: there is no Qomon contact to attach an interaction to, so they stay pending with that reason recorded until someone creates them in Qomon (the door screen's "Add someone to Qomon" link is the intended path). Nothing creates Qomon contacts automatically.
+
+### Reusing the tables for another event
+
+Change `EVENT_CHECK_IN_KEY`. Check-in rows are namespaced by it, so the next event starts with an empty attendance list while the imported roster stays where it is. `registered` is not namespaced — it lives on the roster row — so clear or re-import it before trusting a second event's registrant and no-show numbers. The attendee tag pushed to Qomon is also fixed to this event's wording (`mike party attendee`) and would need changing in `src/lib/check-in/domain.ts`.
+
+## 6. Vercel deployment
+
+Create a Vercel project rooted at this `volunteer-dialer` directory. Copy every value from `.env.example` into the Production and Preview environment settings, using separate Supabase/Twilio projects or numbers for staging where practical. The door check-in variables are intentionally blank in `.env.example`: `/sign-in` stays unusable until `EVENT_CHECK_IN_PASSWORD` is set in the environment, and the rest have working defaults.
 
 `APP_BASE_URL` must exactly match the public origin Twilio calls, including `https` and without a trailing slash. Twilio signature verification intentionally fails if the origin differs.
 
@@ -299,25 +381,29 @@ Deploy, then confirm this public endpoint is configured in the TwiML App:
 
 Recipient status and voicemail completion callback URLs are attached automatically when a call begins.
 
-## 6. Pilot checklist
+## 7. Pilot checklist
 
 Before inviting all volunteers:
 
 1. Sign in with a name and the campaign's volunteer password and confirm a missing name or a wrong password is rejected.
 2. Confirm the session survives a page reload and clears after **Sign out**.
-3. Click **Next Contact**, confirm the contact card shows name, donations, and member status, and confirm the phone number never appears anywhere in the page.
-4. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari.
+3. Click **Next Contact**, confirm the contact card shows name, donations, member status, and the contact's current local time, and confirm the phone number never appears anywhere in the page.
+4. Allow microphone access and complete a live call in Chrome, Edge, Firefox, and Safari. On iOS Safari especially, confirm the first call produces audio in both directions — the Twilio device is built on the tap itself, and losing that gesture is what silences a call.
 5. Test busy, rejected, unanswered, and normal hang-up outcomes, and confirm each lands on the required feedback form before **Next Contact** is available again.
 6. Reach real voicemail, wait for the beep, click **Leave voicemail**, close the tab, and confirm the full MP3 arrives.
 7. Reload or close the tab while reviewing a contact, on a call, or awaiting feedback, and confirm the browser warning appears (the contact is already permanently claimed at that point, with no reclaim path).
 8. Run a controlled 30-session test and confirm a thirty-first request receives the capacity message.
-9. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state, and that `contact_interactions` recorded the submitted outcome, notes, and support level.
-10. Confirm no Twilio recording was created.
-11. Confirm a submitted outcome and support-level change both appear on the contact in Qomon (check `qomon_sync_log` for the attempt if not).
+9. Submit one call with **Callback requested** left on "Any time works" and another with specific days and times, and confirm the form refuses to submit when "Any time works" is unchecked with nothing picked.
+10. Confirm `call_audit` has the correct E.164 destination, final status, duration, and voicemail state, and that `contact_interactions` recorded the submitted outcome, notes, support level, and callback fields.
+11. Confirm no Twilio recording was created.
+12. Confirm a submitted outcome, support-level change, and callback request all appear on the contact in Qomon (check `qomon_sync_log` for the attempt if not).
+13. Confirm **Sign out** is disabled while a call is in flight and works again once it ends.
+
+Before the event, walk the door screen too: sign in at `/sign-in` with the event password, find someone by last name, check in two people at once, re-tap one and confirm they show as already checked in rather than erroring, add a walk-in, and confirm the check-ins appear on those contacts in Qomon with the `mike party attendee` tag (`event_pending_qomon_pushes` shows anything still waiting).
 
 Real carrier calls and 30-call concurrency cannot be proven by the local automated suite; they require the configured staging services.
 
-## 7. Operations
+## 8. Operations
 
 ### Replace the voicemail
 
@@ -339,10 +425,23 @@ order by created_at desc
 limit 100;
 ```
 
+### Read a campaign's contact numbers
+
+A campaign's settings page at `/admin/campaigns/[id]` shows three numbers, all from `campaign_contact_stats`:
+
+| Number | Means |
+| --- | --- |
+| Total contacts | Every contact assigned to the campaign. |
+| Called | Distinct contacts with at least one logged outcome, **including** no answer and voicemail — the call was still placed. |
+| Remaining in pool | Contacts **Next Contact** can still hand out. |
+
+"Called" deliberately counts `contact_interactions` rows rather than `contacts.contacted`. That column is set the moment a contact is handed to a volunteer and cleared again on skip, so it counts check-outs — including the ones where the volunteer closed the tab without ever dialling. It's what "Remaining in pool" is derived from, which is why the two don't add up to the total.
+
 ### Review recent feedback and Qomon sync failures
 
 ```sql
-select ci.volunteer_name, ci.outcome, ci.support_level, ci.created_at
+select ci.volunteer_name, ci.outcome, ci.support_level,
+       ci.callback_requested, ci.callback_days, ci.callback_times, ci.created_at
 from public.contact_interactions ci
 order by ci.created_at desc
 limit 100;
@@ -350,11 +449,24 @@ limit 100;
 select * from public.qomon_sync_log where success = false order by attempted_at desc limit 50;
 ```
 
+A row with `callback_requested = true` and both arrays empty means the contact was happy to be called back any time — that's the recorded answer, not a missing one.
+
+### Audit the contact list
+
+`scripts/audit-contacts.ts` is read-only — it writes nothing, ever — and answers the two questions that matter before a calling shift: could a volunteer reach the same person twice, and has the dialer's copy drifted from Qomon?
+
+```bash
+npx tsx scripts/audit-contacts.ts                                    # .env.local
+npx tsx scripts/audit-contacts.ts path/to/cleaned_export.csv --prod
+```
+
+Without a CSV it reports per-campaign totals, phone numbers appearing on more than one contact row (`qomon_id` is unique, so the same person imported under two Qomon records slips straight through), and same-name/different-phone pairs that are probably duplicates. Given a cleaned Qomon export it also reports rows that exist here but not there (deleted or filtered out in Qomon), rows missing from here, and how many contacts have drifted on phone, city, membership status, language, or name. Phone numbers are masked in its output.
+
 ### Emergency shutdown
 
-Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate the affected campaign's volunteer password from its settings page in `/admin` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
+Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately — volunteers, admins, and any door staff signed in at `/sign-in`; also rotate the affected campaign's volunteer password from its settings page in `/admin` (and `EVENT_CHECK_IN_PASSWORD`, if a door shift is live) at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
 
-## 8. Verification commands
+## 9. Verification commands
 
 ```bash
 npm test
@@ -363,4 +475,4 @@ npm run typecheck
 npm run build
 ```
 
-The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.
+The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission including callback windows, timezone resolution for every province and city exception, the Qomon client, leave-page protection, the browser call controls (gesture-time device setup, unsupported browsers, and output-device selection), and the door check-in domain rules, service, routes, repository, and screen.
