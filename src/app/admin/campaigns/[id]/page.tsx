@@ -97,6 +97,19 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
         <Link className="back-link" href="/admin">Back to campaigns</Link>
       </div>
 
+      {/* is_demo is fixed when the campaign is created and has no toggle, so
+          this is a read-only explanation rather than a control. Without it a
+          demo campaign's Contacts card looks broken: nothing is ever claimed,
+          so "Remaining in pool" never falls even after a hundred calls. */}
+      {campaign.isDemo ? (
+        <p className="admin-demo-note">
+          <span className="tag-pill">Demo</span>
+          Contacts here are never marked as contacted, so the same people can be called over
+          and over. Nothing logged against them is synced to Qomon, and the call-order
+          settings below have no effect.
+        </p>
+      ) : null}
+
       <div className="admin-grid admin-grid--sections">
         <section className="admin-card">
           <h2>Details</h2>

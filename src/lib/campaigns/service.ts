@@ -3,7 +3,12 @@ import type { Campaign, CampaignOwner } from "@/lib/campaigns/domain";
 import { slugify } from "@/lib/campaigns/domain";
 
 export interface CampaignRepository {
-  create(input: { name: string; slug: string; passwordHash: string }): Promise<Campaign>;
+  create(input: {
+    name: string;
+    slug: string;
+    passwordHash: string;
+    isDemo: boolean;
+  }): Promise<Campaign>;
   findById(id: string): Promise<Campaign | null>;
   findBySlug(slug: string): Promise<Campaign | null>;
   listAll(): Promise<Campaign[]>;
@@ -70,6 +75,12 @@ export interface CreateCampaignInput {
   name: string;
   volunteerPassword: string;
   ownerAdminIds: string[];
+  // A demo campaign hands the same contacts out over and over and never
+  // syncs to Qomon. Deliberately has no setter alongside the ordering
+  // settings below: flipping it on a live campaign would silently stop that
+  // campaign's calls reaching the CRM, so it is fixed at creation time and
+  // only reachable from `npm run new-campaign -- --demo`.
+  isDemo?: boolean;
 }
 
 export async function createCampaign(
@@ -101,7 +112,7 @@ export async function createCampaign(
   }
 
   const passwordHash = await hashPassword(input.volunteerPassword);
-  const campaign = await repository.create({ name, slug, passwordHash });
+  const campaign = await repository.create({ name, slug, passwordHash, isDemo: input.isDemo === true });
   for (const adminId of input.ownerAdminIds) {
     await repository.addOwner(campaign.id, adminId);
   }

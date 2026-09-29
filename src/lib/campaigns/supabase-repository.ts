@@ -10,11 +10,13 @@ interface CampaignRow {
   is_active: boolean;
   prioritize_donors: boolean;
   deprioritize_members: boolean;
+  is_demo: boolean;
   created_at: string;
   updated_at: string;
 }
 
-const CAMPAIGN_COLUMNS = "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, created_at, updated_at";
+const CAMPAIGN_COLUMNS =
+  "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, is_demo, created_at, updated_at";
 
 function toCampaign(row: CampaignRow): Campaign {
   return {
@@ -25,6 +27,7 @@ function toCampaign(row: CampaignRow): Campaign {
     isActive: row.is_active,
     prioritizeDonors: row.prioritize_donors,
     deprioritizeMembers: row.deprioritize_members,
+    isDemo: row.is_demo,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -33,10 +36,20 @@ function toCampaign(row: CampaignRow): Campaign {
 export class SupabaseCampaignRepository implements CampaignRepository {
   private readonly admin = createAdminSupabaseClient();
 
-  async create(input: { name: string; slug: string; passwordHash: string }): Promise<Campaign> {
+  async create(input: {
+    name: string;
+    slug: string;
+    passwordHash: string;
+    isDemo: boolean;
+  }): Promise<Campaign> {
     const { data, error } = await this.admin
       .from("campaigns")
-      .insert({ name: input.name, slug: input.slug, volunteer_password_hash: input.passwordHash })
+      .insert({
+        name: input.name,
+        slug: input.slug,
+        volunteer_password_hash: input.passwordHash,
+        is_demo: input.isDemo,
+      })
       .select(CAMPAIGN_COLUMNS)
       .single();
     if (error || !data) throw error || new Error("Campaign insert returned no record");

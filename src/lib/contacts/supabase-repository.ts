@@ -179,16 +179,24 @@ export class SupabaseContactRepository implements ContactRepository {
   }
 
   async releaseContact(contactId: string, volunteerName: string): Promise<void> {
-    // Guard the release with the exact claim (id + claimed_by + still
-    // contacted) directly in the WHERE clause so this is one atomic,
-    // race-free statement -- not a read-then-write that could release a
-    // contact someone else has since claimed via a re-import/edge case.
+    // Guard the release with the exact claim (id + claimed_by + still held)
+    // directly in the WHERE clause so this is one atomic, race-free statement
+    // -- not a read-then-write that could release a contact someone else has
+    // since claimed via a re-import/edge case.
+    //
+    // "Still held" is claimed_at, not contacted. A demo campaign's claim
+    // deliberately leaves contacted false so the contact stays dialable (see
+    // the is_demo branch of claim_next_contact), and a `contacted = true`
+    // filter would match nothing there, breaking Skip in the one campaign
+    // built to demonstrate it. Nothing is lost for a real campaign: release
+    // nulls claimed_by alongside claimed_at, so the claimed_by equality above
+    // already rejects an unclaimed or re-claimed contact on its own.
     const { data, error } = await this.admin
       .from("contacts")
       .update({ contacted: false, contacted_at: null, claimed_by: null, claimed_at: null })
       .eq("id", contactId)
       .eq("claimed_by", volunteerName)
-      .eq("contacted", true)
+      .not("claimed_at", "is", null)
       .select("id");
     if (error) throw error;
     if (!data || data.length === 0) {

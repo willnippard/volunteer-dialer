@@ -6,6 +6,7 @@ export interface Campaign {
   isActive: boolean;
   prioritizeDonors: boolean;
   deprioritizeMembers: boolean;
+  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
 }

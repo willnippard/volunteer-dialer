@@ -4,6 +4,7 @@ import type { Contact } from "@/lib/contacts/domain";
 const rpc = vi.fn();
 const eq = vi.fn();
 const select = vi.fn();
+const update = vi.fn();
 const from = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -18,7 +19,7 @@ const { SupabaseContactRepository, publicContact } = await import(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  from.mockReturnValue({ select });
+  from.mockReturnValue({ select, update });
   select.mockReturnValue({ eq });
 });
 
@@ -274,5 +275,80 @@ describe("publicContact", () => {
     expect(result).not.toHaveProperty("phoneE164");
     expect(result).not.toHaveProperty("qomonId");
     expect(JSON.stringify(result)).not.toContain(fullContact.phoneE164);
+  });
+});
+
+describe("SupabaseContactRepository.releaseContact", () => {
+  // Builds the PostgREST chain releaseContact walks, recording the filters it
+  // applied so the guard itself can be asserted -- the guard is the whole
+  // point of the method, and it is expressed entirely as query filters.
+  function mockRelease(rows: Array<{ id: string }> | null, error: Error | null = null) {
+    const filters: Array<[string, ...unknown[]]> = [];
+    const selectId = vi.fn().mockResolvedValue({ data: rows, error });
+    const builder: Record<string, unknown> = { select: selectId };
+    builder.eq = vi.fn((column: string, value: unknown) => {
+      filters.push(["eq", column, value]);
+      return builder;
+    });
+    builder.not = vi.fn((column: string, operator: string, value: unknown) => {
+      filters.push(["not", column, operator, value]);
+      return builder;
+    });
+    update.mockReturnValue(builder);
+    return { filters, selectId };
+  }
+
+  it("clears the claim on the contact the volunteer currently holds", async () => {
+    const { filters } = mockRelease([{ id: "44444444-4444-4444-8444-444444444444" }]);
+
+    const repository = new SupabaseContactRepository();
+    await repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera");
+
+    expect(from).toHaveBeenCalledWith("contacts");
+    expect(update).toHaveBeenCalledWith({
+      contacted: false,
+      contacted_at: null,
+      claimed_by: null,
+      claimed_at: null,
+    });
+    expect(filters).toContainEqual(["eq", "id", "44444444-4444-4444-8444-444444444444"]);
+    expect(filters).toContainEqual(["eq", "claimed_by", "Jamie Rivera"]);
+  });
+
+  // The guard used to be `.eq("contacted", true)`. A demo campaign's claim
+  // deliberately leaves contacted false (see the is_demo branch of
+  // claim_next_contact), so that filter matched nothing and Skip failed with
+  // "isn't currently claimed by you" in the one campaign built to demonstrate
+  // it. claimed_at is the field that actually means "held right now", and it
+  // is set by both branches.
+  it("guards on the claim timestamp, not on contacted, so skipping works in a demo campaign", async () => {
+    const { filters } = mockRelease([{ id: "44444444-4444-4444-8444-444444444444" }]);
+
+    const repository = new SupabaseContactRepository();
+    await repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera");
+
+    expect(filters).toContainEqual(["not", "claimed_at", "is", null]);
+    expect(filters).not.toContainEqual(["eq", "contacted", true]);
+  });
+
+  it("refuses to release a contact the volunteer does not hold", async () => {
+    mockRelease([]);
+
+    const repository = new SupabaseContactRepository();
+
+    await expect(
+      repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera"),
+    ).rejects.toThrow("isn't currently claimed by you");
+  });
+
+  it("throws when the update fails", async () => {
+    const updateError = new Error("connection reset");
+    mockRelease(null, updateError);
+
+    const repository = new SupabaseContactRepository();
+
+    await expect(
+      repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera"),
+    ).rejects.toBe(updateError);
   });
 });

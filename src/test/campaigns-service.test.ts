@@ -30,6 +30,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     isActive: true,
     prioritizeDonors: false,
     deprioritizeMembers: false,
+    isDemo: false,
     createdAt: "2026-08-18T12:00:00.000Z",
     updatedAt: "2026-08-18T12:00:00.000Z",
     ...overrides,
@@ -43,15 +44,21 @@ class FakeCampaignRepository implements CampaignRepository {
     ["admin-owner", "Owner Admin"],
     ["admin-super", "Super Admin"],
   ]);
-  created: Array<{ name: string; slug: string; passwordHash: string }> = [];
+  created: Array<{ name: string; slug: string; passwordHash: string; isDemo: boolean }> = [];
   nextId = 1;
 
-  async create(input: { name: string; slug: string; passwordHash: string }): Promise<Campaign> {
+  async create(input: {
+    name: string;
+    slug: string;
+    passwordHash: string;
+    isDemo: boolean;
+  }): Promise<Campaign> {
     this.created.push(input);
     const campaign = makeCampaign({
       id: `campaign-${this.nextId++}`,
       name: input.name,
       slug: input.slug,
+      isDemo: input.isDemo,
     });
     this.campaigns.set(campaign.id, campaign);
     this.passwordHashes.set(campaign.id, input.passwordHash);
@@ -158,7 +165,12 @@ describe("createCampaign", () => {
 
   it("rejects a password that collides with another active campaign's password", async () => {
     const repository = new FakeCampaignRepository();
-    const existing = await repository.create({ name: "Existing", slug: "existing", passwordHash: await hashPassword("shared-secret-1") });
+    const existing = await repository.create({
+      name: "Existing",
+      slug: "existing",
+      passwordHash: await hashPassword("shared-secret-1"),
+      isDemo: false,
+    });
     await repository.updatePasswordHash(existing.id, await hashPassword("shared-secret-1"));
 
     await expect(
@@ -180,15 +192,59 @@ describe("createCampaign", () => {
     );
 
     expect(repository.created).toEqual([
-      { name: "Spring Canvass!", slug: "spring-canvass", passwordHash: expect.stringMatching(/^scrypt:/) },
+      {
+        name: "Spring Canvass!",
+        slug: "spring-canvass",
+        passwordHash: expect.stringMatching(/^scrypt:/),
+        isDemo: false,
+      },
     ]);
     expect(campaign.name).toBe("Spring Canvass!");
     expect(await repository.isOwner(campaign.id, "admin-owner")).toBe(true);
   });
 
+  // isDemo has no setter -- it would silently cut a live campaign off from
+  // Qomon if it could be flipped later -- so creation is the only place it is
+  // ever decided, and an omitted flag has to mean a normal campaign.
+  it("creates a normal campaign when isDemo is not given", async () => {
+    const repository = new FakeCampaignRepository();
+
+    const campaign = await createCampaign(
+      { name: "Spring Canvass", volunteerPassword: "long-enough-1", ownerAdminIds: [] },
+      superAdmin,
+      repository,
+    );
+
+    expect(repository.created[0].isDemo).toBe(false);
+    expect(campaign.isDemo).toBe(false);
+  });
+
+  it("creates a demo campaign when isDemo is set", async () => {
+    const repository = new FakeCampaignRepository();
+
+    const campaign = await createCampaign(
+      {
+        name: "Demo Campaign",
+        volunteerPassword: "long-enough-1",
+        ownerAdminIds: [],
+        isDemo: true,
+      },
+      superAdmin,
+      repository,
+    );
+
+    expect(repository.created[0].isDemo).toBe(true);
+    expect(campaign.isDemo).toBe(true);
+  });
+
   it("appends a numeric suffix when the derived slug is already taken", async () => {
     const repository = new FakeCampaignRepository();
-    await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    await repository.create({
+      name: "Spring Canvass",
+      slug: "spring-canvass",
+      passwordHash: "scrypt:aa:bb",
+      isDemo: false,
+    });
 
     const campaign = await createCampaign(
       { name: "Spring Canvass", volunteerPassword: "long-enough-2", ownerAdminIds: [] },
@@ -206,7 +262,7 @@ describe("createCampaign", () => {
 describe("access control", () => {
   it("getManagedCampaign allows the owner and rejects a stranger", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(getManagedCampaign(campaign.id, owner, repository)).resolves.toMatchObject({ id: campaign.id });
@@ -217,7 +273,7 @@ describe("access control", () => {
 
   it("getManagedCampaign always allows a super-admin", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
 
     await expect(getManagedCampaign(campaign.id, superAdmin, repository)).resolves.toMatchObject({ id: campaign.id });
   });
@@ -231,8 +287,8 @@ describe("access control", () => {
 
   it("listAccessibleCampaigns returns every campaign for a super-admin and only owned ones otherwise", async () => {
     const repository = new FakeCampaignRepository();
-    const owned = await repository.create({ name: "Owned", slug: "owned", passwordHash: "scrypt:aa:bb" });
-    await repository.create({ name: "Not owned", slug: "not-owned", passwordHash: "scrypt:cc:dd" });
+    const owned = await repository.create({ name: "Owned", slug: "owned", passwordHash: "scrypt:aa:bb", isDemo: false });
+    await repository.create({ name: "Not owned", slug: "not-owned", passwordHash: "scrypt:cc:dd", isDemo: false });
     await repository.addOwner(owned.id, owner.id);
 
     expect(await listAccessibleCampaigns(owner, repository)).toEqual([owned]);
@@ -241,7 +297,7 @@ describe("access control", () => {
 
   it("renameCampaign and setCampaignCallScript reject a stranger", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
 
     await expect(renameCampaign(campaign.id, "New name", stranger, repository)).rejects.toMatchObject({
       code: "NOT_AUTHORIZED",
@@ -259,7 +315,7 @@ describe("access control", () => {
 
   it("setCampaignPrioritizeDonors toggles the flag for an owner", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     expect((await repository.findById(campaign.id))?.prioritizeDonors).toBe(false);
@@ -271,7 +327,7 @@ describe("access control", () => {
 
   it("setCampaignDeprioritizeMembers toggles independently of donor priority", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await setCampaignDeprioritizeMembers(campaign.id, true, owner, repository);
@@ -282,7 +338,7 @@ describe("access control", () => {
 
   it("renameCampaign trims and rejects a blank name", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await renameCampaign(campaign.id, "  New Name  ", owner, repository);
@@ -295,7 +351,7 @@ describe("access control", () => {
 
   it("addCampaignOwner and removeCampaignOwner require a super-admin even for the campaign's own owner", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(addCampaignOwner(campaign.id, "admin-new", owner, repository)).rejects.toMatchObject({
@@ -311,7 +367,7 @@ describe("access control", () => {
 
   it("listCampaignOwners rejects a stranger and returns owners for an authorized actor", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(listCampaignOwners(campaign.id, stranger, repository)).rejects.toMatchObject({
@@ -326,7 +382,7 @@ describe("access control", () => {
 describe("setCampaignPassword", () => {
   it("rejects a password shorter than 8 characters", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(setCampaignPassword(campaign.id, "short", owner, repository)).rejects.toMatchObject({
@@ -336,9 +392,9 @@ describe("setCampaignPassword", () => {
 
   it("rejects a password that collides with a different active campaign", async () => {
     const repository = new FakeCampaignRepository();
-    const other = await repository.create({ name: "Other", slug: "other", passwordHash: "scrypt:aa:bb" });
+    const other = await repository.create({ name: "Other", slug: "other", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.updatePasswordHash(other.id, await hashPassword("shared-secret-2"));
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:cc:dd" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:cc:dd", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(
@@ -348,7 +404,7 @@ describe("setCampaignPassword", () => {
 
   it("allows re-saving a campaign's own current password (excluded from the collision check)", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
     await repository.updatePasswordHash(campaign.id, await hashPassword("same-password-1"));
 
@@ -357,7 +413,7 @@ describe("setCampaignPassword", () => {
 
   it("updates the password hash on success", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await setCampaignPassword(campaign.id, "new-password-123", owner, repository);
@@ -371,7 +427,7 @@ describe("setCampaignPassword", () => {
 describe("findCampaignIdForVolunteerPassword", () => {
   it("returns the id of the active campaign whose password matches", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.updatePasswordHash(campaign.id, await hashPassword("volunteer-password-1"));
 
     expect(await findCampaignIdForVolunteerPassword("volunteer-password-1", repository)).toBe(campaign.id);
@@ -379,7 +435,7 @@ describe("findCampaignIdForVolunteerPassword", () => {
 
   it("returns null when no active campaign's password matches", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb" });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", isDemo: false });
     await repository.updatePasswordHash(campaign.id, await hashPassword("volunteer-password-1"));
 
     expect(await findCampaignIdForVolunteerPassword("wrong-password", repository)).toBeNull();

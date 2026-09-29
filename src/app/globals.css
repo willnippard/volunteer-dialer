@@ -815,6 +815,21 @@ textarea:focus-visible {
   letter-spacing: -0.04em;
 }
 
+.admin-demo-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: min(1180px, 100%);
+  margin: 0 auto 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
 .admin-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);

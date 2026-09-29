@@ -192,6 +192,42 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
     return data ? (data.qomon_id as number) : null;
   }
 
+  // A demo campaign's calls are practice, so nothing logged in one may reach
+  // the real CRM. Both Qomon write paths -- the interactions route's after()
+  // block and the retry cron -- go through this class, so the exclusion lives
+  // here rather than being repeated (and eventually forgotten) in each caller.
+  //
+  // Two queries rather than one embedded select: an embedded
+  // `campaign:campaigns(is_demo)` depends on PostgREST resolving the foreign
+  // key by name, and this runs in a background task where a silent shape
+  // change would mean demo calls quietly syncing to Qomon.
+  async isDemoCampaignContact(contactId: string): Promise<boolean> {
+    const { data: contact, error } = await this.admin
+      .from("contacts")
+      .select("campaign_id")
+      .eq("id", contactId)
+      .maybeSingle();
+    if (error) throw error;
+    // A contact deleted mid-sync is not a demo contact. Saying otherwise
+    // would silently drop a real interaction instead of letting the caller's
+    // existing "no qomon contact id" path report it.
+    if (!contact) return false;
+
+    const { data: campaign, error: campaignError } = await this.admin
+      .from("campaigns")
+      .select("is_demo")
+      .eq("id", (contact as { campaign_id: string }).campaign_id)
+      .maybeSingle();
+    if (campaignError) throw campaignError;
+    return Boolean((campaign as { is_demo?: boolean } | null)?.is_demo);
+  }
+
+  private async demoCampaignIds(): Promise<string[]> {
+    const { data, error } = await this.admin.from("campaigns").select("id").eq("is_demo", true);
+    if (error) throw error;
+    return ((data || []) as Array<{ id: string }>).map((row) => row.id);
+  }
+
   async getSupportLevelOptionId(label: string): Promise<number | null> {
     const { data, error } = await this.admin
       .from("qomon_support_levels")
@@ -203,13 +239,30 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
   }
 
   async listUnsyncedInteractions(): Promise<UnsyncedInteraction[]> {
+    // Demo-campaign interactions are excluded from the pool entirely rather
+    // than skipped later. Skipping them would leave them unsynced forever
+    // without ever reaching MAX_SYNC_ATTEMPTS_PER_TARGET (nothing is
+    // attempted, so nothing is logged), and contact_interactions is
+    // append-only with an oldest-first pool -- so they would accumulate
+    // permanently at the front of it and eventually crowd out real
+    // interactions still waiting to sync.
+    const demoCampaignIds = await this.demoCampaignIds();
+
     // Oldest-first candidate pool, bounded by CANDIDATE_POOL_LIMIT (not
     // UNSYNCED_INTERACTIONS_LIMIT — see that constant's comment for why the
     // two are deliberately different sizes and applied at different
     // stages).
-    const { data, error } = await this.admin
-      .from("contact_interactions")
-      .select("*")
+    //
+    // The filter has to be applied before .order()/.limit(): those return a
+    // transform builder that no longer exposes .not(). contact_interactions
+    // .campaign_id is NOT NULL (see 20260823000100_require_campaign_id), so
+    // `not.in` cannot silently drop rows the way it would on a nullable
+    // column.
+    const pool = this.admin.from("contact_interactions").select("*");
+    const { data, error } = await (demoCampaignIds.length > 0
+      ? pool.not("campaign_id", "in", `(${demoCampaignIds.map((id) => `"${id}"`).join(",")})`)
+      : pool
+    )
       .order("created_at", { ascending: true })
       .limit(CANDIDATE_POOL_LIMIT);
     if (error) throw error;

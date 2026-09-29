@@ -26,6 +26,7 @@ const campaignRow = {
   slug: "spring-canvass",
   call_script: "Hi, I'm calling on behalf of...",
   is_active: true,
+  is_demo: false,
   created_at: "2026-08-18T12:00:00.000Z",
   updated_at: "2026-08-18T12:00:00.000Z",
 };
@@ -36,6 +37,7 @@ const expectedCampaign = {
   slug: "spring-canvass",
   callScript: "Hi, I'm calling on behalf of...",
   isActive: true,
+  isDemo: false,
   createdAt: "2026-08-18T12:00:00.000Z",
   updatedAt: "2026-08-18T12:00:00.000Z",
 };
@@ -59,6 +61,7 @@ describe("SupabaseCampaignRepository.create", () => {
       name: "Spring Canvass",
       slug: "spring-canvass",
       passwordHash: "scrypt:aa:bb",
+      isDemo: false,
     });
 
     expect(from).toHaveBeenCalledWith("campaigns");
@@ -66,8 +69,31 @@ describe("SupabaseCampaignRepository.create", () => {
       name: "Spring Canvass",
       slug: "spring-canvass",
       volunteer_password_hash: "scrypt:aa:bb",
+      is_demo: false,
     });
     expect(result).toEqual(expectedCampaign);
+  });
+
+  // is_demo is fixed at creation time -- there is no setter for it -- so this
+  // insert is the only place it can ever be turned on.
+  it("marks a demo campaign on insert", async () => {
+    single.mockResolvedValue({ data: { ...campaignRow, is_demo: true }, error: null });
+    const repository = new SupabaseCampaignRepository();
+
+    const result = await repository.create({
+      name: "Demo Campaign",
+      slug: "demo-campaign",
+      passwordHash: "scrypt:aa:bb",
+      isDemo: true,
+    });
+
+    expect(insert).toHaveBeenCalledWith({
+      name: "Demo Campaign",
+      slug: "demo-campaign",
+      volunteer_password_hash: "scrypt:aa:bb",
+      is_demo: true,
+    });
+    expect(result.isDemo).toBe(true);
   });
 
   it("throws when the insert returns an error", async () => {
@@ -76,7 +102,7 @@ describe("SupabaseCampaignRepository.create", () => {
     const repository = new SupabaseCampaignRepository();
 
     await expect(
-      repository.create({ name: "x", slug: "x", passwordHash: "scrypt:aa:bb" }),
+      repository.create({ name: "x", slug: "x", passwordHash: "scrypt:aa:bb", isDemo: false }),
     ).rejects.toBe(dbError);
   });
 });
