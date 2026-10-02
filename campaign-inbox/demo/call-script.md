@@ -1,6 +1,8 @@
-**This is the demo campaign.** Every contact in it is a member of our own team who has agreed to be called. Nothing you say here reaches a supporter, and nothing you log here is written to Qomon — so dial, talk, log an outcome, and try it again as many times as you like.
+**This is the demo campaign.** Nobody here is a real supporter. Most of these contacts are invented, and their number rings a Twilio recording that answers and reads you a short message — so you will hear a real voice on a real call without troubling a real person. One contact is a member of our own team who has agreed to be called.
 
-The same contact comes back after every call. That is deliberate: it is what makes this campaign safe to practise on.
+Nothing you log here is written to Qomon, so dial, talk, log an outcome, and try it again as many times as you like.
+
+Contacts come back after every call instead of being used up. That is deliberate: it is what makes this campaign safe to practise on.
 
 ---
 
@@ -34,4 +36,4 @@ Are you already planning to support Mike in the leadership race?
 
 ---
 
-**Now try the rest of the screen.** Log an outcome below — Reached, Voicemail, No answer, whatever fits. Add a note. Tick "update needed" and see where it goes. Then press Skip, or ask for the next contact, and you'll get the same person again, ready for the next person practising.
+**Now try the rest of the screen.** Log an outcome below — Reached, Voicemail, No answer, whatever fits. Add a note. Tick "update needed" and see where it goes. Then press Skip, or ask for the next contact, and you'll be handed someone from the same small pool again, ready for the next person practising.

@@ -1,0 +1,5 @@
+qomon_id,first_name,last_name,phone,total_donations,member_status,preferred_language,city,riding,province,tags
+999000002,Alex,Chen,6725550101,250,Current (Voting),English,Kitchener,Kitchener Centre,ON,Donor - Medium
+999000003,Sam,Patel,6725550101,0,Expired,English,Ottawa,Ottawa Centre,ON,
+999000004,Jordan,Lee,6725550101,40,Lapsed,English,Victoria,Victoria,BC,Donor - Small
+999000005,Robin,Fortier,6725550101,0,New (Non-Voting),French,Montreal,Outremont,QC,
