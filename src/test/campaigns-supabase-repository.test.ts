@@ -26,7 +26,8 @@ const campaignRow = {
   slug: "spring-canvass",
   call_script: "Hi, I'm calling on behalf of...",
   is_active: true,
-  is_demo: false,
+  repeat_contacts: false,
+  sync_to_qomon: true,
   created_at: "2026-08-18T12:00:00.000Z",
   updated_at: "2026-08-18T12:00:00.000Z",
 };
@@ -37,7 +38,8 @@ const expectedCampaign = {
   slug: "spring-canvass",
   callScript: "Hi, I'm calling on behalf of...",
   isActive: true,
-  isDemo: false,
+  repeatContacts: false,
+  syncToQomon: true,
   createdAt: "2026-08-18T12:00:00.000Z",
   updatedAt: "2026-08-18T12:00:00.000Z",
 };
@@ -61,7 +63,8 @@ describe("SupabaseCampaignRepository.create", () => {
       name: "Spring Canvass",
       slug: "spring-canvass",
       passwordHash: "scrypt:aa:bb",
-      isDemo: false,
+      repeatContacts: false,
+      syncToQomon: true,
     });
 
     expect(from).toHaveBeenCalledWith("campaigns");
@@ -69,31 +72,38 @@ describe("SupabaseCampaignRepository.create", () => {
       name: "Spring Canvass",
       slug: "spring-canvass",
       volunteer_password_hash: "scrypt:aa:bb",
-      is_demo: false,
+      repeat_contacts: false,
+      sync_to_qomon: true,
     });
     expect(result).toEqual(expectedCampaign);
   });
 
-  // is_demo is fixed at creation time -- there is no setter for it -- so this
-  // insert is the only place it can ever be turned on.
-  it("marks a demo campaign on insert", async () => {
-    single.mockResolvedValue({ data: { ...campaignRow, is_demo: true }, error: null });
+  // Both flags are fixed at creation time -- there is no setter for either --
+  // so this insert is the only place they can ever be set.
+  it("writes both flags on insert", async () => {
+    single.mockResolvedValue({
+      data: { ...campaignRow, repeat_contacts: true, sync_to_qomon: false },
+      error: null,
+    });
     const repository = new SupabaseCampaignRepository();
 
     const result = await repository.create({
       name: "Demo Campaign",
       slug: "demo-campaign",
       passwordHash: "scrypt:aa:bb",
-      isDemo: true,
+      repeatContacts: true,
+      syncToQomon: false,
     });
 
     expect(insert).toHaveBeenCalledWith({
       name: "Demo Campaign",
       slug: "demo-campaign",
       volunteer_password_hash: "scrypt:aa:bb",
-      is_demo: true,
+      repeat_contacts: true,
+      sync_to_qomon: false,
     });
-    expect(result.isDemo).toBe(true);
+    expect(result.repeatContacts).toBe(true);
+    expect(result.syncToQomon).toBe(false);
   });
 
   it("throws when the insert returns an error", async () => {
@@ -102,7 +112,13 @@ describe("SupabaseCampaignRepository.create", () => {
     const repository = new SupabaseCampaignRepository();
 
     await expect(
-      repository.create({ name: "x", slug: "x", passwordHash: "scrypt:aa:bb", isDemo: false }),
+      repository.create({
+        name: "x",
+        slug: "x",
+        passwordHash: "scrypt:aa:bb",
+        repeatContacts: false,
+        syncToQomon: true,
+      }),
     ).rejects.toBe(dbError);
   });
 });

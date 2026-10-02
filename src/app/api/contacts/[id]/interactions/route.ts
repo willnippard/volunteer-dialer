@@ -61,12 +61,12 @@ export async function POST(
         const client = createQomonClient();
         const syncRepository = new SupabaseQomonSyncRepository(client);
 
-        // A demo campaign's calls are practice, so they never reach the real
-        // CRM. Checked before getQomonContactId so this returns silently
-        // rather than through the "no qomon contact id" branch below, which
-        // logs an error -- every demo call would otherwise look like a fault.
-        // The retry cron excludes these interactions from its pool too.
-        if (await syncRepository.isDemoCampaignContact(interaction.contactId)) return;
+        // Demo campaigns opt out: practice calls never reach the real CRM.
+        // Checked before getQomonContactId so this returns silently rather
+        // than through the "no qomon contact id" branch below, which logs an
+        // error -- every demo call would otherwise look like a fault. The
+        // retry cron excludes these interactions from its pool too.
+        if (!(await syncRepository.campaignSyncsToQomon(interaction.contactId))) return;
 
         const qomonContactId = await syncRepository.getQomonContactId(interaction.contactId);
         if (qomonContactId !== null) {

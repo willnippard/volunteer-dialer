@@ -7,7 +7,8 @@ export interface CampaignRepository {
     name: string;
     slug: string;
     passwordHash: string;
-    isDemo: boolean;
+    repeatContacts: boolean;
+    syncToQomon: boolean;
   }): Promise<Campaign>;
   findById(id: string): Promise<Campaign | null>;
   findBySlug(slug: string): Promise<Campaign | null>;
@@ -75,12 +76,16 @@ export interface CreateCampaignInput {
   name: string;
   volunteerPassword: string;
   ownerAdminIds: string[];
-  // A demo campaign hands the same contacts out over and over and never
-  // syncs to Qomon. Deliberately has no setter alongside the ordering
-  // settings below: flipping it on a live campaign would silently stop that
-  // campaign's calls reaching the CRM, so it is fixed at creation time and
-  // only reachable from `npm run new-campaign -- --demo`.
-  isDemo?: boolean;
+  // Hands the same contacts out over and over instead of consuming them --
+  // what makes a campaign safe to demo or test against.
+  repeatContacts?: boolean;
+  // Defaults to true: a campaign that says nothing reaches the real CRM.
+  //
+  // Neither of these has a setter alongside the ordering settings below, and
+  // for the same reason: turning sync off on a live campaign would silently
+  // strand its calls, and turning it on for a demo would push practice calls
+  // into Qomon. Both are fixed when the campaign is created.
+  syncToQomon?: boolean;
 }
 
 export async function createCampaign(
@@ -112,7 +117,13 @@ export async function createCampaign(
   }
 
   const passwordHash = await hashPassword(input.volunteerPassword);
-  const campaign = await repository.create({ name, slug, passwordHash, isDemo: input.isDemo === true });
+  const campaign = await repository.create({
+    name,
+    slug,
+    passwordHash,
+    repeatContacts: input.repeatContacts === true,
+    syncToQomon: input.syncToQomon !== false,
+  });
   for (const adminId of input.ownerAdminIds) {
     await repository.addOwner(campaign.id, adminId);
   }

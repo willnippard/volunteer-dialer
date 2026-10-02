@@ -21,11 +21,12 @@ interface TableStub {
   error?: Error | null;
 }
 
-// A demo campaign's calls are practice. Two paths push an interaction to
+// A campaign can opt out of Qomon (campaigns.sync_to_qomon = false) so that
+// practice calls never reach the real CRM. Two paths push an interaction to
 // Qomon -- the interactions route's after() block and the retry cron -- and
-// both go through SupabaseQomonSyncRepository, which is why the exclusion
-// lives there rather than in either caller.
-describe("SupabaseQomonSyncRepository.isDemoCampaignContact", () => {
+// both go through SupabaseQomonSyncRepository, which is why the decision lives
+// there rather than in either caller.
+describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
   function mockLookup(contact: TableStub, campaign: TableStub) {
     from.mockImplementation((table: string) => {
       const stub = table === "contacts" ? contact : campaign;
@@ -37,39 +38,52 @@ describe("SupabaseQomonSyncRepository.isDemoCampaignContact", () => {
     });
   }
 
-  it("reports a contact in a demo campaign", async () => {
-    mockLookup({ rows: [{ campaign_id: "campaign-demo" }] }, { rows: [{ is_demo: true }] });
+  it("reports a campaign that has opted out", async () => {
+    mockLookup({ rows: [{ campaign_id: "campaign-demo" }] }, { rows: [{ sync_to_qomon: false }] });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient);
 
-    expect(await repository.isDemoCampaignContact("contact-1")).toBe(true);
+    expect(await repository.campaignSyncsToQomon("contact-1")).toBe(false);
   });
 
-  it("reports a contact in an ordinary campaign", async () => {
-    mockLookup({ rows: [{ campaign_id: "campaign-real" }] }, { rows: [{ is_demo: false }] });
+  it("reports an ordinary campaign as syncing", async () => {
+    mockLookup({ rows: [{ campaign_id: "campaign-real" }] }, { rows: [{ sync_to_qomon: true }] });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient);
 
-    expect(await repository.isDemoCampaignContact("contact-1")).toBe(false);
+    expect(await repository.campaignSyncsToQomon("contact-1")).toBe(true);
   });
 
-  // A contact that has been deleted mid-sync must not be treated as a demo
-  // contact: that would silently drop a real interaction instead of letting
-  // the caller's existing "no qomon contact id" path report it.
-  it("reports a missing contact as not a demo contact", async () => {
+  // The fail-safe direction matters and it is deliberately asymmetric.
+  // Answering "false" on missing data would silently discard a real
+  // interaction with nothing logged anywhere; answering "true" sends it on to
+  // the caller's existing "no qomon contact id" branch, which logs. A visible
+  // failed sync beats an invisible lost one.
+  it("treats a contact that has gone missing as syncing", async () => {
     mockLookup({ rows: [] }, { rows: [] });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient);
 
-    expect(await repository.isDemoCampaignContact("contact-gone")).toBe(false);
+    expect(await repository.campaignSyncsToQomon("contact-gone")).toBe(true);
   });
 
-  it("throws when the campaign lookup fails", async () => {
-    mockLookup({ rows: [{ campaign_id: "campaign-demo" }] }, { rows: null, error: new Error("boom") });
+  it("treats a missing campaign row as syncing", async () => {
+    mockLookup({ rows: [{ campaign_id: "campaign-gone" }] }, { rows: [] });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient);
 
-    await expect(repository.isDemoCampaignContact("contact-1")).rejects.toThrow("boom");
+    expect(await repository.campaignSyncsToQomon("contact-1")).toBe(true);
+  });
+
+  it("throws when the campaign lookup fails", async () => {
+    mockLookup(
+      { rows: [{ campaign_id: "campaign-demo" }] },
+      { rows: null, error: new Error("boom") },
+    );
+
+    const repository = new SupabaseQomonSyncRepository(qomonClient);
+
+    await expect(repository.campaignSyncsToQomon("contact-1")).rejects.toThrow("boom");
   });
 });
 
@@ -77,7 +91,7 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
   // Records the filters applied to the contact_interactions query so the
   // exclusion can be asserted, and serves the campaigns/qomon_sync_log
   // lookups the method makes around it.
-  function mockPool(demoCampaignIds: string[]) {
+  function mockPool(nonSyncingCampaignIds: string[]) {
     const filters: Array<[string, string, unknown]> = [];
 
     from.mockImplementation((table: string) => {
@@ -87,7 +101,7 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
             eq: (column: string, value: unknown) => {
               filters.push(["campaigns.eq", column, value]);
               return Promise.resolve({
-                data: demoCampaignIds.map((id) => ({ id })),
+                data: nonSyncingCampaignIds.map((id) => ({ id })),
                 error: null,
               });
             },
@@ -115,19 +129,19 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
     return filters;
   }
 
-  // Without this exclusion a demo interaction is never synced (correct) but
-  // also never reaches MAX_SYNC_ATTEMPTS_PER_TARGET, because it is skipped
+  // Without this exclusion an opted-out interaction is never synced (correct)
+  // but also never reaches MAX_SYNC_ATTEMPTS_PER_TARGET, because it is skipped
   // before any attempt is logged. contact_interactions is append-only and the
-  // candidate pool is the oldest CANDIDATE_POOL_LIMIT rows, so demo rows would
-  // accumulate permanently at the front of that pool and eventually crowd out
-  // real interactions waiting to sync.
-  it("excludes interactions belonging to demo campaigns from the candidate pool", async () => {
+  // candidate pool is the oldest CANDIDATE_POOL_LIMIT rows, so those rows
+  // would accumulate permanently at the front of the pool and eventually
+  // crowd out real interactions waiting to sync.
+  it("excludes interactions from campaigns that have opted out", async () => {
     const filters = mockPool(["campaign-demo-a", "campaign-demo-b"]);
 
     const repository = new SupabaseQomonSyncRepository(qomonClient);
     await repository.listUnsyncedInteractions();
 
-    expect(filters).toContainEqual(["campaigns.eq", "is_demo", true]);
+    expect(filters).toContainEqual(["campaigns.eq", "sync_to_qomon", false]);
     expect(filters).toContainEqual([
       "not.in",
       "campaign_id",
@@ -137,8 +151,8 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
 
   // `not.in.()` with an empty list is not valid PostgREST, and applying any
   // campaign_id filter at all would be a behaviour change for every
-  // deployment that has no demo campaign.
-  it("applies no campaign filter when there are no demo campaigns", async () => {
+  // deployment where every campaign syncs.
+  it("applies no campaign filter when every campaign syncs", async () => {
     const filters = mockPool([]);
 
     const repository = new SupabaseQomonSyncRepository(qomonClient);

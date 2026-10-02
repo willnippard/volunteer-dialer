@@ -10,13 +10,14 @@ interface CampaignRow {
   is_active: boolean;
   prioritize_donors: boolean;
   deprioritize_members: boolean;
-  is_demo: boolean;
+  repeat_contacts: boolean;
+  sync_to_qomon: boolean;
   created_at: string;
   updated_at: string;
 }
 
 const CAMPAIGN_COLUMNS =
-  "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, is_demo, created_at, updated_at";
+  "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, repeat_contacts, sync_to_qomon, created_at, updated_at";
 
 function toCampaign(row: CampaignRow): Campaign {
   return {
@@ -27,7 +28,8 @@ function toCampaign(row: CampaignRow): Campaign {
     isActive: row.is_active,
     prioritizeDonors: row.prioritize_donors,
     deprioritizeMembers: row.deprioritize_members,
-    isDemo: row.is_demo,
+    repeatContacts: row.repeat_contacts,
+    syncToQomon: row.sync_to_qomon,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -40,7 +42,8 @@ export class SupabaseCampaignRepository implements CampaignRepository {
     name: string;
     slug: string;
     passwordHash: string;
-    isDemo: boolean;
+    repeatContacts: boolean;
+    syncToQomon: boolean;
   }): Promise<Campaign> {
     const { data, error } = await this.admin
       .from("campaigns")
@@ -48,7 +51,8 @@ export class SupabaseCampaignRepository implements CampaignRepository {
         name: input.name,
         slug: input.slug,
         volunteer_password_hash: input.passwordHash,
-        is_demo: input.isDemo,
+        repeat_contacts: input.repeatContacts,
+        sync_to_qomon: input.syncToQomon,
       })
       .select(CAMPAIGN_COLUMNS)
       .single();

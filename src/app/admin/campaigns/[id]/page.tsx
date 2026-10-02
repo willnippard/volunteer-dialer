@@ -97,16 +97,21 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
         <Link className="back-link" href="/admin">Back to campaigns</Link>
       </div>
 
-      {/* is_demo is fixed when the campaign is created and has no toggle, so
-          this is a read-only explanation rather than a control. Without it a
-          demo campaign's Contacts card looks broken: nothing is ever claimed,
-          so "Remaining in pool" never falls even after a hundred calls. */}
-      {campaign.isDemo ? (
+      {/* Both flags are fixed when the campaign is created and have no
+          toggles, so this is a read-only explanation rather than a control.
+          Without it a repeating campaign's Contacts card looks broken:
+          nothing is ever claimed, so "Remaining in pool" never falls even
+          after a hundred calls. */}
+      {campaign.repeatContacts || !campaign.syncToQomon ? (
         <p className="admin-demo-note">
-          <span className="tag-pill">Demo</span>
-          Contacts here are never marked as contacted, so the same people can be called over
-          and over. Nothing logged against them is synced to Qomon, and the call-order
-          settings below have no effect.
+          {campaign.repeatContacts ? <span className="tag-pill">Repeats</span> : null}
+          {campaign.syncToQomon ? null : <span className="tag-pill">No Qomon sync</span>}
+          {campaign.repeatContacts
+            ? "Contacts here are never marked as contacted, so the same people can be called over and over, and the call-order settings below have no effect. "
+            : null}
+          {campaign.syncToQomon
+            ? "Interactions logged here do reach Qomon, so this campaign exercises the real sync."
+            : "Nothing logged here is ever synced to Qomon."}
         </p>
       ) : null}
 

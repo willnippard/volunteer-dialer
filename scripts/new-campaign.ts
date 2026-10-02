@@ -9,7 +9,7 @@ import { importContactRows, readContactsCsv, type ContactRowResult } from "./lib
 import { loadScriptEnv, namedArgs } from "./lib/script-env";
 
 const VALUE_FLAGS = ["name", "password", "csv", "voicemail", "script"] as const;
-const BOOLEAN_FLAGS = ["demo"] as const;
+const BOOLEAN_FLAGS = ["repeat-contacts", "no-qomon-sync"] as const;
 
 const USAGE = `Usage: npm run new-campaign -- [--prod] \\
   --name "Campaign Name" \\
@@ -17,12 +17,17 @@ const USAGE = `Usage: npm run new-campaign -- [--prod] \\
   --csv campaign-inbox/<folder>/contacts.csv \\
   --voicemail campaign-inbox/<folder>/voicemail.mp3 \\
   [--script campaign-inbox/<folder>/call-script.md] \\
-  [--demo]
+  [--repeat-contacts] [--no-qomon-sync]
 
---demo builds a campaign for demonstrating the dialer: its contacts are never
-marked as contacted, so the same people can be called over and over, and
-nothing logged against them is ever synced to Qomon. There is no way to turn
-this on or off later -- it is fixed when the campaign is created.`;
+--repeat-contacts never marks a contact as contacted, so the same people can be
+called over and over. --no-qomon-sync keeps anything logged in the campaign out
+of Qomon entirely.
+
+  a demo campaign   --repeat-contacts --no-qomon-sync
+  a test campaign   --repeat-contacts        (reaches Qomon, so the sync
+                                              itself gets exercised)
+
+Neither can be changed later: both are fixed when the campaign is created.`;
 
 function fail(message: string): never {
   console.error(message);
@@ -43,7 +48,8 @@ interface ValidatedInput {
   password: string;
   voicemailPath: string;
   callScript: string;
-  isDemo: boolean;
+  repeatContacts: boolean;
+  syncToQomon: boolean;
   rows: ContactRowResult[];
   importable: number;
 }
@@ -99,7 +105,8 @@ function validateInput(): ValidatedInput {
     password: args.password,
     voicemailPath: args.voicemail,
     callScript: args.script ? readFileOrFail("call script", args.script) : CALL_SCRIPT,
-    isDemo: process.argv.includes("--demo"),
+    repeatContacts: process.argv.includes("--repeat-contacts"),
+    syncToQomon: !process.argv.includes("--no-qomon-sync"),
     rows,
     importable,
   };
@@ -136,7 +143,8 @@ async function main() {
         name: input.name,
         volunteerPassword: input.password,
         ownerAdminIds: [],
-        isDemo: input.isDemo,
+        repeatContacts: input.repeatContacts,
+        syncToQomon: input.syncToQomon,
       },
       // Campaign creation is a super-admin action in the app; reaching the
       // database with the service-role key from a terminal is the same
@@ -148,14 +156,15 @@ async function main() {
     if (error instanceof CampaignServiceError) fail(error.message);
     throw error;
   }
-  console.log(
-    `Created ${campaign.isDemo ? "demo " : ""}campaign "${campaign.name}" (slug ${campaign.slug}).`,
-  );
-  if (campaign.isDemo) {
-    console.log(
-      "  Its contacts are never marked as contacted, and nothing logged against them syncs to Qomon.",
-    );
+  console.log(`Created campaign "${campaign.name}" (slug ${campaign.slug}).`);
+  if (campaign.repeatContacts) {
+    console.log("  Its contacts are never marked as contacted, so they can be called repeatedly.");
   }
+  console.log(
+    campaign.syncToQomon
+      ? "  Interactions logged here DO sync to Qomon."
+      : "  Nothing logged here is ever synced to Qomon.",
+  );
 
   await repository.updateCallScript(campaign.id, input.callScript);
 

@@ -6,7 +6,8 @@ export interface Campaign {
   isActive: boolean;
   prioritizeDonors: boolean;
   deprioritizeMembers: boolean;
-  isDemo: boolean;
+  repeatContacts: boolean;
+  syncToQomon: boolean;
   createdAt: string;
   updatedAt: string;
 }
