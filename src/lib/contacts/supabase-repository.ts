@@ -142,6 +142,20 @@ export class SupabaseContactRepository implements ContactRepository {
     return data?.campaign_id ?? null;
   }
 
+  async campaignCallbacksEnabled(campaignId: string): Promise<boolean> {
+    const { data, error } = await this.admin
+      .from("campaigns")
+      .select("callbacks_enabled")
+      .eq("id", campaignId)
+      .maybeSingle();
+    if (error) throw error;
+    // A campaign that has gone missing collects nothing. Unlike the Qomon
+    // gate, the safe default here is "off": dropping a callback loses one
+    // optional field, where keeping it would push a tag to the CRM for a
+    // campaign that no longer exists.
+    return (data as { callbacks_enabled?: boolean } | null)?.callbacks_enabled === true;
+  }
+
   async insertInteraction(input: {
     contactId: string;
     volunteerName: string;

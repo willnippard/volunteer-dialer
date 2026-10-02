@@ -18,6 +18,9 @@ interface FeedbackFormProps {
   // submission is blocked until the call has actually ended so we never
   // reset the dialer out from under a still-connected browser call.
   canSubmit?: boolean;
+  // Off for most campaigns. An unused field is one more thing between a
+  // volunteer and the next call, so the whole section is opt-in per campaign.
+  callbacksEnabled?: boolean;
   dictionary?: Dictionary;
 }
 
@@ -28,6 +31,7 @@ function toggle(list: string[], value: string): string[] {
 export function FeedbackForm({
   onSubmit,
   canSubmit = true,
+  callbacksEnabled = false,
   dictionary = getDictionary(DEFAULT_LOCALE),
 }: FeedbackFormProps) {
   const strings = dictionary.feedbackForm;
@@ -100,7 +104,10 @@ export function FeedbackForm({
       setError(strings.errors.chooseOutcomeFirst);
       return;
     }
-    const requiresSpecificWindow = callbackRequested && !callbackAnyTime;
+    // `callbackRequested` can only be true if the section was rendered, but
+    // gate on the campaign setting as well so a stale render can never submit
+    // a callback for a campaign that does not collect them.
+    const requiresSpecificWindow = callbacksEnabled && callbackRequested && !callbackAnyTime;
     if (requiresSpecificWindow && (callbackDays.length === 0 || callbackTimes.length === 0)) {
       setError(strings.errors.chooseCallbackWindow);
       return;
@@ -114,7 +121,7 @@ export function FeedbackForm({
         supportLevel,
         updateNeeded,
         updateNeededNotes,
-        callbackRequested,
+        callbackRequested: callbacksEnabled && callbackRequested,
         callbackDays: requiresSpecificWindow ? callbackDays : [],
         callbackTimes: requiresSpecificWindow ? callbackTimes : [],
       });
@@ -183,17 +190,19 @@ export function FeedbackForm({
           />
         </div>
       ) : null}
-      <div className="field-group checkbox-field">
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={callbackRequested}
-            onChange={(event) => handleCallbackRequestedChange(event.target.checked)}
-          />
-          {strings.callbackRequestedLabel}
-        </label>
-      </div>
-      {callbackRequested ? (
+      {callbacksEnabled ? (
+        <div className="field-group checkbox-field">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={callbackRequested}
+              onChange={(event) => handleCallbackRequestedChange(event.target.checked)}
+            />
+            {strings.callbackRequestedLabel}
+          </label>
+        </div>
+      ) : null}
+      {callbacksEnabled && callbackRequested ? (
         <div className="field-group">
           <label className="checkbox-label">
             <input

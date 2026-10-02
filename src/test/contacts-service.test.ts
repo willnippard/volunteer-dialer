@@ -55,6 +55,12 @@ class FakeContactRepository implements ContactRepository {
     return this.contactCampaignId;
   }
 
+  callbacksEnabled = true;
+
+  async campaignCallbacksEnabled(): Promise<boolean> {
+    return this.callbacksEnabled;
+  }
+
   async countByCampaign(): Promise<{ total: number; called: number; claimed: number }> {
     return this.stats;
   }
@@ -318,6 +324,36 @@ describe("submitInteraction", () => {
       callbackRequested: true,
       callbackDays: ["monday", "wednesday"],
       callbackTimes: ["morning"],
+    });
+  });
+
+  // The form hides the callback fields when the campaign has them switched
+  // off, but that is a client-side decision. A stale tab left open across the
+  // setting change, or a hand-rolled request, must not be able to write a
+  // callback into a campaign whose admins turned the section off -- it would
+  // be invisible in the UI yet still reach Qomon as a "callback requested"
+  // tag.
+  it("discards a callback for a campaign that does not collect them", async () => {
+    const repository = new FakeContactRepository();
+    repository.callbacksEnabled = false;
+
+    await submitInteraction(
+      {
+        contactId,
+        campaignId,
+        volunteerName: "Jamie Rivera",
+        outcome: "reached",
+        callbackRequested: true,
+        callbackDays: ["monday"],
+        callbackTimes: ["morning"],
+      },
+      repository,
+    );
+
+    expect(repository.inserted[0]).toMatchObject({
+      callbackRequested: false,
+      callbackDays: [],
+      callbackTimes: [],
     });
   });
 

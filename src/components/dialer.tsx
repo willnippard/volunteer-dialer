@@ -62,6 +62,7 @@ export function Dialer({
   today,
   callScript,
   voicemailAvailable,
+  callbacksEnabled,
   dictionary = getDictionary(DEFAULT_LOCALE),
 }: {
   device?: VoiceDeviceAdapter;
@@ -69,6 +70,7 @@ export function Dialer({
   today: string;
   callScript: string;
   voicemailAvailable: boolean;
+  callbacksEnabled: boolean;
   dictionary?: Dictionary;
 }) {
   const strings = dictionary.dialer;
@@ -480,6 +482,7 @@ export function Dialer({
               <FeedbackForm
                 onSubmit={submitFeedback}
                 canSubmit={phase === "feedback"}
+                callbacksEnabled={callbacksEnabled}
                 dictionary={dictionary}
               />
             </div>

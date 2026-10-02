@@ -9,6 +9,7 @@ export interface CampaignRepository {
     passwordHash: string;
     repeatContacts: boolean;
     syncToQomon: boolean;
+    callbacksEnabled: boolean;
   }): Promise<Campaign>;
   findById(id: string): Promise<Campaign | null>;
   findBySlug(slug: string): Promise<Campaign | null>;
@@ -22,6 +23,7 @@ export interface CampaignRepository {
   updateCallScript(campaignId: string, callScript: string): Promise<void>;
   updatePrioritizeDonors(campaignId: string, prioritizeDonors: boolean): Promise<void>;
   updateDeprioritizeMembers(campaignId: string, deprioritizeMembers: boolean): Promise<void>;
+  updateCallbacksEnabled(campaignId: string, callbacksEnabled: boolean): Promise<void>;
   updatePasswordHash(campaignId: string, passwordHash: string): Promise<void>;
   listActivePasswordHashes(): Promise<Array<{ campaignId: string; passwordHash: string }>>;
 }
@@ -86,6 +88,9 @@ export interface CreateCampaignInput {
   // strand its calls, and turning it on for a demo would push practice calls
   // into Qomon. Both are fixed when the campaign is created.
   syncToQomon?: boolean;
+  // Unlike the two above, this one does have a setter: it only decides which
+  // fields the feedback form offers, and flipping it loses nothing.
+  callbacksEnabled?: boolean;
 }
 
 export async function createCampaign(
@@ -123,6 +128,7 @@ export async function createCampaign(
     passwordHash,
     repeatContacts: input.repeatContacts === true,
     syncToQomon: input.syncToQomon !== false,
+    callbacksEnabled: input.callbacksEnabled === true,
   });
   for (const adminId of input.ownerAdminIds) {
     await repository.addOwner(campaign.id, adminId);
@@ -228,6 +234,19 @@ export async function setCampaignDeprioritizeMembers(
 ): Promise<void> {
   await assertCanManage(campaignId, actor, repository);
   await repository.updateDeprioritizeMembers(campaignId, deprioritizeMembers);
+}
+
+// An ordinary presentation setting, unlike syncToQomon: flipping it only
+// changes which fields the feedback form offers, and callbacks already
+// recorded stay recorded. Hence a toggle, where the other two have none.
+export async function setCampaignCallbacksEnabled(
+  campaignId: string,
+  callbacksEnabled: boolean,
+  actor: AdminActor,
+  repository: CampaignRepository,
+): Promise<void> {
+  await assertCanManage(campaignId, actor, repository);
+  await repository.updateCallbacksEnabled(campaignId, callbacksEnabled);
 }
 
 export async function setCampaignPassword(

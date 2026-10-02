@@ -66,6 +66,7 @@ export default async function DialerPage() {
       today={today}
       callScript={campaign.callScript}
       voicemailAvailable={voicemailAvailable}
+      callbacksEnabled={campaign.callbacksEnabled}
       dictionary={dictionary}
     />
   );

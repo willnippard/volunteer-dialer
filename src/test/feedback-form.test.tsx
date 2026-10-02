@@ -28,7 +28,7 @@ describe("FeedbackForm", () => {
   it("submits the chosen outcome, support level, and notes", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    render(<FeedbackForm onSubmit={onSubmit} />);
+    render(<FeedbackForm onSubmit={onSubmit} callbacksEnabled />);
 
     await screen.findByRole("option", { name: "Strong supporter" });
     await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
@@ -72,7 +72,7 @@ describe("FeedbackForm", () => {
   it("defaults a requested callback to 'any time' with no days/times required", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    render(<FeedbackForm onSubmit={onSubmit} />);
+    render(<FeedbackForm onSubmit={onSubmit} callbacksEnabled />);
 
     await screen.findByRole("option", { name: "Strong supporter" });
     expect(screen.queryByText("Which day(s)?")).not.toBeInTheDocument();
@@ -96,7 +96,7 @@ describe("FeedbackForm", () => {
   it("shows and submits specific days/times once 'any time' is unchecked", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    render(<FeedbackForm onSubmit={onSubmit} />);
+    render(<FeedbackForm onSubmit={onSubmit} callbacksEnabled />);
 
     await screen.findByRole("option", { name: "Strong supporter" });
     await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
@@ -121,7 +121,7 @@ describe("FeedbackForm", () => {
   it("blocks submission when 'any time' is unchecked but no day or time is picked", async () => {
     const onSubmit = vi.fn();
     const user = userEvent.setup();
-    render(<FeedbackForm onSubmit={onSubmit} />);
+    render(<FeedbackForm onSubmit={onSubmit} callbacksEnabled />);
 
     await screen.findByRole("option", { name: "Strong supporter" });
     await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
@@ -138,7 +138,7 @@ describe("FeedbackForm", () => {
   it("drops days/times when the callback checkbox is unchecked, even if some were already picked", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    render(<FeedbackForm onSubmit={onSubmit} />);
+    render(<FeedbackForm onSubmit={onSubmit} callbacksEnabled />);
 
     await screen.findByRole("option", { name: "Strong supporter" });
     await user.click(screen.getByRole("checkbox", { name: "Callback requested" }));
@@ -182,5 +182,39 @@ describe("FeedbackForm", () => {
 
     expect(await screen.findByText("The feedback could not be submitted.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Submit and continue" })).toBeEnabled();
+  });
+
+  // Off by default and for most campaigns: an unused field is one more thing
+  // between a volunteer and the next call.
+  it("hides the callback section unless the campaign collects callbacks", async () => {
+    const onSubmit = vi.fn();
+    render(<FeedbackForm onSubmit={onSubmit} />);
+
+    await screen.findByRole("option", { name: "Strong supporter" });
+
+    expect(screen.queryByText("Callback requested")).not.toBeInTheDocument();
+  });
+
+  it("offers the callback section when the campaign collects callbacks", async () => {
+    const onSubmit = vi.fn();
+    render(<FeedbackForm onSubmit={onSubmit} callbacksEnabled />);
+
+    await screen.findByRole("option", { name: "Strong supporter" });
+
+    expect(screen.getByText("Callback requested")).toBeInTheDocument();
+  });
+
+  it("submits no callback for a campaign that does not collect them", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<FeedbackForm onSubmit={onSubmit} />);
+
+    await screen.findByRole("option", { name: "Strong supporter" });
+    await user.selectOptions(screen.getByLabelText("Outcome"), "Reached");
+    await user.click(screen.getByRole("button", { name: "Submit and continue" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ callbackRequested: false, callbackDays: [], callbackTimes: [] }),
+    );
   });
 });

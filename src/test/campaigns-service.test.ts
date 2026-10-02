@@ -32,6 +32,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     deprioritizeMembers: false,
     repeatContacts: false,
     syncToQomon: true,
+    callbacksEnabled: false,
     createdAt: "2026-08-18T12:00:00.000Z",
     updatedAt: "2026-08-18T12:00:00.000Z",
     ...overrides,
@@ -51,6 +52,7 @@ class FakeCampaignRepository implements CampaignRepository {
     passwordHash: string;
     repeatContacts: boolean;
     syncToQomon: boolean;
+    callbacksEnabled: boolean;
   }> = [];
   nextId = 1;
 
@@ -60,6 +62,7 @@ class FakeCampaignRepository implements CampaignRepository {
     passwordHash: string;
     repeatContacts: boolean;
     syncToQomon: boolean;
+    callbacksEnabled: boolean;
   }): Promise<Campaign> {
     this.created.push(input);
     const campaign = makeCampaign({
@@ -68,6 +71,7 @@ class FakeCampaignRepository implements CampaignRepository {
       slug: input.slug,
       repeatContacts: input.repeatContacts,
       syncToQomon: input.syncToQomon,
+      callbacksEnabled: input.callbacksEnabled,
     });
     this.campaigns.set(campaign.id, campaign);
     this.passwordHashes.set(campaign.id, input.passwordHash);
@@ -133,6 +137,11 @@ class FakeCampaignRepository implements CampaignRepository {
     if (campaign) this.campaigns.set(campaignId, { ...campaign, deprioritizeMembers });
   }
 
+  async updateCallbacksEnabled(campaignId: string, callbacksEnabled: boolean): Promise<void> {
+    const campaign = this.campaigns.get(campaignId);
+    if (campaign) this.campaigns.set(campaignId, { ...campaign, callbacksEnabled });
+  }
+
   passwordHashes = new Map<string, string>();
 
   async updatePasswordHash(campaignId: string, passwordHash: string): Promise<void> {
@@ -180,6 +189,7 @@ describe("createCampaign", () => {
       passwordHash: await hashPassword("shared-secret-1"),
       repeatContacts: false,
       syncToQomon: true,
+      callbacksEnabled: false,
     });
     await repository.updatePasswordHash(existing.id, await hashPassword("shared-secret-1"));
 
@@ -208,6 +218,7 @@ describe("createCampaign", () => {
         passwordHash: expect.stringMatching(/^scrypt:/),
         repeatContacts: false,
         syncToQomon: true,
+        callbacksEnabled: false,
       },
     ]);
     expect(campaign.name).toBe("Spring Canvass!");
@@ -228,7 +239,7 @@ describe("createCampaign", () => {
       repository,
     );
 
-    expect(repository.created[0]).toMatchObject({ repeatContacts: false, syncToQomon: true });
+    expect(repository.created[0]).toMatchObject({ repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     expect(campaign.repeatContacts).toBe(false);
     expect(campaign.syncToQomon).toBe(true);
   });
@@ -283,6 +294,7 @@ describe("createCampaign", () => {
       passwordHash: "scrypt:aa:bb",
       repeatContacts: false,
       syncToQomon: true,
+      callbacksEnabled: false,
     });
 
     const campaign = await createCampaign(
@@ -301,7 +313,7 @@ describe("createCampaign", () => {
 describe("access control", () => {
   it("getManagedCampaign allows the owner and rejects a stranger", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(getManagedCampaign(campaign.id, owner, repository)).resolves.toMatchObject({ id: campaign.id });
@@ -312,7 +324,7 @@ describe("access control", () => {
 
   it("getManagedCampaign always allows a super-admin", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
 
     await expect(getManagedCampaign(campaign.id, superAdmin, repository)).resolves.toMatchObject({ id: campaign.id });
   });
@@ -326,8 +338,8 @@ describe("access control", () => {
 
   it("listAccessibleCampaigns returns every campaign for a super-admin and only owned ones otherwise", async () => {
     const repository = new FakeCampaignRepository();
-    const owned = await repository.create({ name: "Owned", slug: "owned", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
-    await repository.create({ name: "Not owned", slug: "not-owned", passwordHash: "scrypt:cc:dd", repeatContacts: false, syncToQomon: true });
+    const owned = await repository.create({ name: "Owned", slug: "owned", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
+    await repository.create({ name: "Not owned", slug: "not-owned", passwordHash: "scrypt:cc:dd", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(owned.id, owner.id);
 
     expect(await listAccessibleCampaigns(owner, repository)).toEqual([owned]);
@@ -336,7 +348,7 @@ describe("access control", () => {
 
   it("renameCampaign and setCampaignCallScript reject a stranger", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
 
     await expect(renameCampaign(campaign.id, "New name", stranger, repository)).rejects.toMatchObject({
       code: "NOT_AUTHORIZED",
@@ -354,7 +366,7 @@ describe("access control", () => {
 
   it("setCampaignPrioritizeDonors toggles the flag for an owner", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     expect((await repository.findById(campaign.id))?.prioritizeDonors).toBe(false);
@@ -366,7 +378,7 @@ describe("access control", () => {
 
   it("setCampaignDeprioritizeMembers toggles independently of donor priority", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await setCampaignDeprioritizeMembers(campaign.id, true, owner, repository);
@@ -377,7 +389,7 @@ describe("access control", () => {
 
   it("renameCampaign trims and rejects a blank name", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await renameCampaign(campaign.id, "  New Name  ", owner, repository);
@@ -390,7 +402,7 @@ describe("access control", () => {
 
   it("addCampaignOwner and removeCampaignOwner require a super-admin even for the campaign's own owner", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(addCampaignOwner(campaign.id, "admin-new", owner, repository)).rejects.toMatchObject({
@@ -406,7 +418,7 @@ describe("access control", () => {
 
   it("listCampaignOwners rejects a stranger and returns owners for an authorized actor", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(listCampaignOwners(campaign.id, stranger, repository)).rejects.toMatchObject({
@@ -421,7 +433,7 @@ describe("access control", () => {
 describe("setCampaignPassword", () => {
   it("rejects a password shorter than 8 characters", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(setCampaignPassword(campaign.id, "short", owner, repository)).rejects.toMatchObject({
@@ -431,9 +443,9 @@ describe("setCampaignPassword", () => {
 
   it("rejects a password that collides with a different active campaign", async () => {
     const repository = new FakeCampaignRepository();
-    const other = await repository.create({ name: "Other", slug: "other", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const other = await repository.create({ name: "Other", slug: "other", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.updatePasswordHash(other.id, await hashPassword("shared-secret-2"));
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:cc:dd", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:cc:dd", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await expect(
@@ -443,7 +455,7 @@ describe("setCampaignPassword", () => {
 
   it("allows re-saving a campaign's own current password (excluded from the collision check)", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
     await repository.updatePasswordHash(campaign.id, await hashPassword("same-password-1"));
 
@@ -452,7 +464,7 @@ describe("setCampaignPassword", () => {
 
   it("updates the password hash on success", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.addOwner(campaign.id, owner.id);
 
     await setCampaignPassword(campaign.id, "new-password-123", owner, repository);
@@ -466,7 +478,7 @@ describe("setCampaignPassword", () => {
 describe("findCampaignIdForVolunteerPassword", () => {
   it("returns the id of the active campaign whose password matches", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.updatePasswordHash(campaign.id, await hashPassword("volunteer-password-1"));
 
     expect(await findCampaignIdForVolunteerPassword("volunteer-password-1", repository)).toBe(campaign.id);
@@ -474,7 +486,7 @@ describe("findCampaignIdForVolunteerPassword", () => {
 
   it("returns null when no active campaign's password matches", async () => {
     const repository = new FakeCampaignRepository();
-    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true });
+    const campaign = await repository.create({ name: "Spring Canvass", slug: "spring-canvass", passwordHash: "scrypt:aa:bb", repeatContacts: false, syncToQomon: true, callbacksEnabled: false });
     await repository.updatePasswordHash(campaign.id, await hashPassword("volunteer-password-1"));
 
     expect(await findCampaignIdForVolunteerPassword("wrong-password", repository)).toBeNull();

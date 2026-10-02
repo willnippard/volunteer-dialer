@@ -106,6 +106,7 @@ const defaultDialerProps = {
   today: "Sunday, August 23",
   callScript: "Hi, this is {your name} calling.",
   voicemailAvailable: true,
+  callbacksEnabled: false,
 };
 
 function defaultFetchHandler(url: string): Response | null {
@@ -519,6 +520,7 @@ describe("Dialer", () => {
         today="Sunday, August 23"
         callScript="**Say hi** to {first name}."
         voicemailAvailable={false}
+        callbacksEnabled={false}
       />,
     );
 

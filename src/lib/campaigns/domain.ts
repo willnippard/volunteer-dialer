@@ -8,6 +8,7 @@ export interface Campaign {
   deprioritizeMembers: boolean;
   repeatContacts: boolean;
   syncToQomon: boolean;
+  callbacksEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }

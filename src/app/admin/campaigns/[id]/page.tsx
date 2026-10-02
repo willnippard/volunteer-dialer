@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CampaignCallOrderForm } from "@/components/campaign-call-order-form";
+import { CampaignCallbacksForm } from "@/components/campaign-callbacks-form";
 import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignOwnersForm } from "@/components/campaign-owners-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
@@ -130,6 +131,14 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
             campaignId={campaign.id}
             prioritizeDonors={campaign.prioritizeDonors}
             deprioritizeMembers={campaign.deprioritizeMembers}
+          />
+        </section>
+
+        <section className="admin-card">
+          <h2>Feedback form</h2>
+          <CampaignCallbacksForm
+            campaignId={campaign.id}
+            callbacksEnabled={campaign.callbacksEnabled}
           />
         </section>
 

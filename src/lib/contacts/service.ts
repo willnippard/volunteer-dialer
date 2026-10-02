@@ -42,6 +42,7 @@ export interface ContactRepository {
   releaseContact(contactId: string, volunteerName: string): Promise<void>;
   countByCampaign(campaignId: string): Promise<{ total: number; called: number; claimed: number }>;
   getCampaignId(contactId: string): Promise<string | null>;
+  campaignCallbacksEnabled(campaignId: string): Promise<boolean>;
 }
 
 export type ContactServiceErrorCode =
@@ -107,7 +108,14 @@ export async function submitInteraction(
   }
 
   const updateNeeded = Boolean(input.updateNeeded);
-  const callbackRequested = Boolean(input.callbackRequested);
+
+  // The form only renders the callback fields when the campaign collects them,
+  // but that is a client-side decision. Re-check it here so a stale tab or a
+  // hand-rolled request cannot write a callback into a campaign whose admins
+  // have turned the section off -- the data would then be invisible in the UI
+  // but still synced to Qomon as a "callback requested" tag.
+  const callbackRequested =
+    Boolean(input.callbackRequested) && (await repository.campaignCallbacksEnabled(input.campaignId));
 
   let callbackDays: string[] = [];
   let callbackTimes: string[] = [];

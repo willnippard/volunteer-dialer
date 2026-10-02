@@ -7,6 +7,7 @@ import {
   setCampaignCallScript,
   setCampaignPrioritizeDonors,
   setCampaignDeprioritizeMembers,
+  setCampaignCallbacksEnabled,
 } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -16,7 +17,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const session = await requireAdminSession();
     const actor = await resolveAdminActor(session);
     const { id } = await params;
-    const body = (await request.json().catch(() => null)) as { name?: unknown; callScript?: unknown; prioritizeDonors?: unknown; deprioritizeMembers?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { name?: unknown; callScript?: unknown; prioritizeDonors?: unknown; deprioritizeMembers?: unknown; callbacksEnabled?: unknown } | null;
     const repository = new SupabaseCampaignRepository();
 
     if (typeof body?.name === "string") {
@@ -30,6 +31,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     if (typeof body?.deprioritizeMembers === "boolean") {
       await setCampaignDeprioritizeMembers(id, body.deprioritizeMembers, actor, repository);
+    }
+    if (typeof body?.callbacksEnabled === "boolean") {
+      await setCampaignCallbacksEnabled(id, body.callbacksEnabled, actor, repository);
     }
 
     const campaign = await getManagedCampaign(id, actor, repository);

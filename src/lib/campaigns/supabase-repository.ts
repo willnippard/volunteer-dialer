@@ -12,12 +12,13 @@ interface CampaignRow {
   deprioritize_members: boolean;
   repeat_contacts: boolean;
   sync_to_qomon: boolean;
+  callbacks_enabled: boolean;
   created_at: string;
   updated_at: string;
 }
 
 const CAMPAIGN_COLUMNS =
-  "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, repeat_contacts, sync_to_qomon, created_at, updated_at";
+  "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, repeat_contacts, sync_to_qomon, callbacks_enabled, created_at, updated_at";
 
 function toCampaign(row: CampaignRow): Campaign {
   return {
@@ -30,6 +31,7 @@ function toCampaign(row: CampaignRow): Campaign {
     deprioritizeMembers: row.deprioritize_members,
     repeatContacts: row.repeat_contacts,
     syncToQomon: row.sync_to_qomon,
+    callbacksEnabled: row.callbacks_enabled,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -44,6 +46,7 @@ export class SupabaseCampaignRepository implements CampaignRepository {
     passwordHash: string;
     repeatContacts: boolean;
     syncToQomon: boolean;
+    callbacksEnabled: boolean;
   }): Promise<Campaign> {
     const { data, error } = await this.admin
       .from("campaigns")
@@ -53,6 +56,7 @@ export class SupabaseCampaignRepository implements CampaignRepository {
         volunteer_password_hash: input.passwordHash,
         repeat_contacts: input.repeatContacts,
         sync_to_qomon: input.syncToQomon,
+        callbacks_enabled: input.callbacksEnabled,
       })
       .select(CAMPAIGN_COLUMNS)
       .single();
@@ -162,6 +166,14 @@ export class SupabaseCampaignRepository implements CampaignRepository {
     const { error } = await this.admin
       .from("campaigns")
       .update({ deprioritize_members: deprioritizeMembers })
+      .eq("id", campaignId);
+    if (error) throw error;
+  }
+
+  async updateCallbacksEnabled(campaignId: string, callbacksEnabled: boolean): Promise<void> {
+    const { error } = await this.admin
+      .from("campaigns")
+      .update({ callbacks_enabled: callbacksEnabled })
       .eq("id", campaignId);
     if (error) throw error;
   }

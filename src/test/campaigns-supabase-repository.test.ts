@@ -28,6 +28,7 @@ const campaignRow = {
   is_active: true,
   repeat_contacts: false,
   sync_to_qomon: true,
+  callbacks_enabled: false,
   created_at: "2026-08-18T12:00:00.000Z",
   updated_at: "2026-08-18T12:00:00.000Z",
 };
@@ -40,6 +41,7 @@ const expectedCampaign = {
   isActive: true,
   repeatContacts: false,
   syncToQomon: true,
+  callbacksEnabled: false,
   createdAt: "2026-08-18T12:00:00.000Z",
   updatedAt: "2026-08-18T12:00:00.000Z",
 };
@@ -65,6 +67,7 @@ describe("SupabaseCampaignRepository.create", () => {
       passwordHash: "scrypt:aa:bb",
       repeatContacts: false,
       syncToQomon: true,
+      callbacksEnabled: false,
     });
 
     expect(from).toHaveBeenCalledWith("campaigns");
@@ -74,6 +77,7 @@ describe("SupabaseCampaignRepository.create", () => {
       volunteer_password_hash: "scrypt:aa:bb",
       repeat_contacts: false,
       sync_to_qomon: true,
+      callbacks_enabled: false,
     });
     expect(result).toEqual(expectedCampaign);
   });
@@ -93,6 +97,7 @@ describe("SupabaseCampaignRepository.create", () => {
       passwordHash: "scrypt:aa:bb",
       repeatContacts: true,
       syncToQomon: false,
+      callbacksEnabled: false,
     });
 
     expect(insert).toHaveBeenCalledWith({
@@ -101,6 +106,7 @@ describe("SupabaseCampaignRepository.create", () => {
       volunteer_password_hash: "scrypt:aa:bb",
       repeat_contacts: true,
       sync_to_qomon: false,
+      callbacks_enabled: false,
     });
     expect(result.repeatContacts).toBe(true);
     expect(result.syncToQomon).toBe(false);
@@ -118,6 +124,7 @@ describe("SupabaseCampaignRepository.create", () => {
         passwordHash: "scrypt:aa:bb",
         repeatContacts: false,
         syncToQomon: true,
+        callbacksEnabled: false,
       }),
     ).rejects.toBe(dbError);
   });
