@@ -133,6 +133,35 @@ Every campaign after that is created directly from `/admin` — no script involv
 npm run import-contacts -- <campaign-slug> path/to/file.csv
 ```
 
+### Set up a campaign from the inbox folder
+
+`npm run new-campaign` does the whole setup in one command, so a campaign can be handed over as a folder of files rather than a sequence of steps. Drop the contact list, the voicemail, and (optionally) the call script into a folder under `campaign-inbox/`, then:
+
+```bash
+npm run new-campaign -- [--prod] \
+  --name "Campaign Name" \
+  --password <volunteer-password> \
+  --csv campaign-inbox/<folder>/contacts.csv \
+  --voicemail campaign-inbox/<folder>/voicemail.mp3 \
+  [--script campaign-inbox/<folder>/call-script.md]
+```
+
+It validates every input before it writes anything — files readable, voicemail a non-empty MP3, at least one usable contact, password long enough and not already used by another active campaign, slug not taken — so a failure leaves no half-built campaign behind. Then it creates the campaign, saves the call script (defaulting to `src/lib/call-script.ts` when `--script` is omitted), uploads the voicemail, and imports the contacts.
+
+The new campaign gets no owners; super-admins see every campaign in `/admin`, so add owners there if a non-super-admin needs to manage it. An existing slug is refused rather than turned into `name-2` — load more contacts into a campaign that already exists with `npm run import-contacts` instead. `campaign-inbox/` is gitignored apart from its README, since contact lists are personal information. See `campaign-inbox/README.md` for the drop-folder instructions themselves.
+
+### Move contacts between campaigns
+
+A contact belongs to exactly one campaign, so `import-contacts` and `new-campaign` skip any row whose `qomon_id` already sits elsewhere rather than silently taking it. When the move is the point — carving a region out of a larger list, say — do it deliberately:
+
+```bash
+npm run reassign-contacts -- [--prod] --csv path/to/file.csv --to <campaign-slug> [--confirm]
+```
+
+Without `--confirm` it only prints what would happen: how many contacts would move, which campaigns they would leave, how many of those have already been called, and how many rows in the CSV have no contact to move. Re-run with `--confirm` to apply it. (Note the inverted default compared with `migrate --dry-run`: this one takes contacts away from a live campaign, so the safe direction is what you get by not asking.)
+
+Only `contacts.campaign_id` changes. `contacted` travels with the contact, so someone already called is never re-queued by their new campaign, and `call_audit` and `contact_interactions` rows keep pointing at the campaign the call actually happened under — moving a contact doesn't rewrite what a past volunteer did. Contacts already in the target are left alone, and contacts absent from the CSV are never touched.
+
 ### Add an admin
 
 Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. An admin session gets an "Admin panel" link in the global nav (`src/components/global-nav.tsx`) on every page, and `/dialer` also redirects any non-volunteer session to `/admin`. `/admin` is where they change their own password and reach the campaigns they manage.
@@ -175,9 +204,106 @@ The CSV needs a header row (column order doesn't matter). Either Qomon's own exp
 
 Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a column count that doesn't match the header after parsing) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
 
+### Backfill missing cities
+
+A large share of Qomon contacts carry a postal code but no city — mostly the
+national membership import, which arrived with a street and a postal code and
+nothing else. This script works the city out from the contacts that already
+have one, so the values match the spellings already in the account and no
+external postal-code database is involved.
+
+```bash
+npm run backfill-city -- path/to/qomon-export.csv [--out <dir>]
+```
+
+Export `Qomon ID`, `Postal code` and `City` together, for **all** contacts —
+the rows that have a city are what the rows without one are derived from, so a
+filtered export makes the result much worse.
+
+It reads a file and writes files. Nothing reaches Qomon or the database until
+someone uploads the result. Three CSVs land in `city-backfill/`:
+
+| File | What it is |
+|---|---|
+| `city-backfill-import.csv` | `Qomon ID,City` — upload this to Qomon after review |
+| `city-backfill-review.csv` | the same rows plus how each was derived |
+| `city-backfill-unresolved.csv` | blanks it refused to guess, and why |
+
+A city is taken from an exact postal code match first, and only otherwise from
+the surrounding FSA — and then only when at least 5 contacts share that FSA and
+at least 90% of them agree. Holding out 20% of the contacts that already have a
+city and re-deriving it, an exact postal code match was right 72/72; an FSA
+backed by 3 contacts got 213/215, with both misses landing on a neighbouring
+municipality, while requiring 5 made it 169/169. Rural FSAs (a `0` in the second
+position) span several communities, so those fills are flagged `Rural` in the
+review CSV — check them first.
+
+Rows it can't resolve are left blank rather than guessed at, on the grounds that
+an empty city is visibly missing while a wrong one looks correct. The summary
+groups the leftovers by FSA so the biggest gaps are obvious.
+
+### Tag contacts as mobile or landline
+
+Optional, and it costs money. `npm run lookup-line-types` fills `line_type` on each contact
+(`mobile`, `landline`, `voip`, `tollfree`, `unknown`) from [Telnyx Number Lookup](https://telnyx.com/pricing/number-lookup),
+at $0.0015 per distinct number — about $18 for a 12k list. It needs `TELNYX_API_KEY` in the
+target env file, alongside the Supabase credentials.
+
+**Test one number first.** The published Telnyx docs name the response fields but not their
+values, so confirm the shape against a phone whose line type you already know before running
+the batch:
+
+```bash
+npm run lookup-line-types -- --number +15551234567
+```
+
+That prints the request URL, the full raw JSON, and how this script reads it. It writes
+nothing to the database. If it reports `unknown`, the output says what to change — either the
+query parameter (`type[]=carrier` rather than `type=carrier`) or a new entry in `SPELLINGS` in
+`scripts/lib/line-type.ts`.
+
+Then the batch, optionally scoped to one campaign:
+
+```bash
+npm run lookup-line-types -- --dry-run          # counts and cost, no lookups
+npm run lookup-line-types -- <campaign-slug>    # prompts before spending anything
+```
+
+| Flag | Effect |
+|---|---|
+| `--number <e164>` | Single lookup, raw JSON, no database write |
+| `--dry-run` | Print how many numbers and what they'd cost, then stop |
+| `--yes` | Skip the confirmation prompt |
+| `--recheck` | Include contacts already checked (re-bills them) |
+| `--limit <n>` | Cap the run at n numbers |
+| `--concurrency <n>` | Parallel lookups, default 8 |
+
+Three things keep the bill down and make an interrupted run safe to repeat:
+
+- **Contacts sharing a number are looked up once.** Billing is per number, and a CRM export
+  re-lists a household landline under each family member.
+- **Each result is written as it arrives**, not batched to the end, and `line_type_checked_at`
+  is the resume marker — a re-run only looks at numbers still null, so nothing already paid
+  for is bought twice.
+- **A rate-limited or 5xx response leaves the number unchecked** so a later run retries it,
+  while a permanent 4xx records `unknown` so it is never re-billed. A rejected API key stops
+  the run outright rather than failing 12,000 times.
+
+`line_type_raw` stores the provider's own string next to the normalized value, so a mapping
+we got wrong is a SQL update rather than another billing run.
+
+Note that no lookup tells you a line is *in service* — only dialing does. This distinguishes
+mobile from landline, which matters for SMS; it is not a disconnect scrub.
+
 ### Upload the voicemail
 
-Each campaign has its own voicemail recording, uploaded as an MP3 from its settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed). Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
+Each campaign holds one or more voicemail recordings, managed from its settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed). Each recording has a name, an MP3 (keep it under 10 MB), and one condition over the contact's imported fields — membership status, preferred language, or tags. Values are chosen from checkboxes showing what actually appears in that campaign's contacts, so a rule can't be written against a value that isn't there.
+
+Recordings are evaluated top to bottom when a volunteer drops a voicemail, and the first matching one plays. Every campaign needs a **default** recording — shown last, labelled "Everyone else" — which is where contacts that match no rule go, including contacts with no membership status recorded.
+
+**Upload the default first.** A campaign has either no recordings at all, or exactly one default plus any number of rules; it can never hold rules without a default, so a new campaign's settings page offers only "Everyone else" until that recording exists. For the same reason the default can't be deleted while conditional recordings remain, and can't be converted into a rule. Deleting the default when it is the last recording is allowed — that returns the campaign to having no voicemail configured.
+
+Place a staging call to a real mobile voicemail box after every replacement and listen through to the end. Do this once per recording, not once per campaign.
 
 ## 3. Twilio setup
 
@@ -321,7 +447,7 @@ Real carrier calls and 30-call concurrency cannot be proven by the local automat
 
 ### Replace the voicemail
 
-Upload a new MP3 from that campaign's settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
+Use **Replace MP3** on the recording you want to change, from that campaign's settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
 
 ### Review recent calls
 
@@ -363,4 +489,4 @@ npm run typecheck
 npm run build
 ```
 
-The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.
+The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, conditional voicemail selection, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.

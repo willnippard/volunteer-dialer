@@ -21,6 +21,7 @@ These apply to every task. Values are copied verbatim from the spec.
 - **`preferred_language` is normalised on both sides**: lowercase and trim; a value starting with `en` becomes `en`; one starting with `fr` becomes `fr`; anything else stays the lowercased value. No other field is normalised beyond trim + case folding.
 - **One condition per recording.** `match_values` covers OR-within-a-field. No AND across fields.
 - **At most one default row per campaign** (`match_field is null`). Zero is legal and means "no voicemail configured".
+- **The invariant: a campaign has either zero recordings, or exactly one default plus any number of rules — never rules without a default.** Creating a rule requires an existing default; deleting the default is refused while any other row exists; converting the default into a rule is always refused. Deleting the sole default stays allowed, since that returns the campaign to the legal zero state.
 - **`object_path` is stored, never derived.** Seeded rows keep the legacy `${campaignId}.mp3`; new rows get `${campaignId}/${voicemailId}.mp3`.
 - **Run `npm run lint` and `npm run typecheck` before every commit.** Lint runs with `--max-warnings=0`.
 - Tests are Vitest (`npm test`), jsdom environment, `@/` aliases `./src`.
@@ -1531,11 +1532,15 @@ git commit -m "feat: build voicemail TwiML from the claimed call session"
 
 **Files:**
 - Modify: `src/app/api/calls/[id]/voicemail/route.ts` (replace entire contents)
+- Modify: `src/app/(volunteer)/dialer/page.tsx:11` and `:56`
 - Test: `src/test/voicemail-drop-route.test.ts` (create)
 
 **Interfaces:**
 - Consumes: `selectVoicemail` (Task 2), `createVoicemailSignedUrl` (Task 3), `SupabaseCampaignVoicemailRepository` (Task 4), `getVoicemailMatchContext` (Task 5), the factory signature (Task 6).
 - Produces: no new exports. Response shape is unchanged: `{ call: publicCall(call) }`.
+- Also repairs `src/app/(volunteer)/dialer/page.tsx`, which Task 3's removal of
+  `hasCampaignVoicemail` broke. The plan originally missed this caller; it is
+  volunteer-facing, so it belongs here rather than with the admin UI in Task 9.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1551,7 +1556,20 @@ const createVoicemailSignedUrl = vi.fn();
 const getVoicemailMatchContext = vi.fn();
 const listByCampaign = vi.fn();
 
-vi.mock("@/lib/auth/session", () => ({ requireVolunteerSession }));
+// The route reaches getServerConfig() directly for appBaseUrl, unlike sibling
+// route tests where the module that touches config is itself mocked. Without
+// this mock the file only passes when the developer happens to have sourced
+// .env.local -- i.e. it fails in CI and on a fresh clone.
+vi.mock("@/lib/config", () => ({
+  getServerConfig: () => ({ appBaseUrl: "http://localhost:3000" }),
+}));
+// safeErrorResponse does an `instanceof AuthorizationError` check, so the mocked
+// session module has to export it -- otherwise the check itself throws and masks
+// whatever the real failure was.
+vi.mock("@/lib/auth/session", () => ({
+  requireVolunteerSession,
+  AuthorizationError: class AuthorizationError extends Error {},
+}));
 vi.mock("@/lib/calls/service", () => ({ leaveVoicemailOwnedCall }));
 vi.mock("@/lib/calls/supabase-repository", () => ({
   SupabaseCallRepository: class {},
@@ -1746,11 +1764,42 @@ export async function POST(
 Run: `npm test -- src/test/voicemail-drop-route.test.ts`
 Expected: PASS, all four tests green.
 
-- [ ] **Step 5: Lint and commit**
+- [ ] **Step 5: Repair the volunteer dialer page**
+
+`src/app/(volunteer)/dialer/page.tsx` imports `hasCampaignVoicemail` at line 11 and
+uses it at line 56 to set `voicemailAvailable`, which gates the **Leave voicemail**
+button passed to `<Dialer>` at line 68. Task 3 removed that function, so this page
+does not compile until it is repaired here.
+
+Replace the import:
+
+```ts
+import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
+```
+
+and replace the `voicemailAvailable` line:
+
+```ts
+  // The button is enabled when the campaign has at least one recording with an
+  // MP3 actually behind it. Per-contact precision isn't possible here — the page
+  // renders before a contact is claimed — and campaign-level presence is exactly
+  // what this check meant before conditional voicemails existed. The drop route
+  // still refuses safely if no rule matches for the specific contact.
+  const [voicemailRows, presentObjects] = await Promise.all([
+    new SupabaseCampaignVoicemailRepository().listByCampaign(session.campaignId),
+    listExistingVoicemailObjects(session.campaignId),
+  ]);
+  const voicemailAvailable = voicemailRows.some((row) => presentObjects.has(row.objectPath));
+```
+
+Leave everything else on the page unchanged.
+
+- [ ] **Step 6: Lint and commit**
 
 ```bash
 npm run lint
-git add src/app/api/calls/[id]/voicemail/route.ts src/test/voicemail-drop-route.test.ts
+git add src/app/api/calls/[id]/voicemail/route.ts "src/app/(volunteer)/dialer/page.tsx" src/test/voicemail-drop-route.test.ts
 git commit -m "feat: select the matching voicemail when a volunteer drops one"
 ```
 
@@ -2204,6 +2253,15 @@ export async function PATCH(
 
     const formData = await request.formData();
 
+    // Validate EVERYTHING before writing anything. Updating the label first meant
+    // a request bundling a valid label with an invalid condition returned 400
+    // having already committed the label -- an error that implies nothing
+    // happened, while something did.
+    const condition = formData.has("matchField") ? parseConditionInput(formData) : null;
+    if (condition && !condition.ok) {
+      return NextResponse.json({ error: condition.error }, { status: 400 });
+    }
+
     const label = formData.get("label");
     if (typeof label === "string" && label.trim()) {
       await repository.updateLabel(voicemailId, label.trim());
@@ -2214,12 +2272,8 @@ export async function PATCH(
     // Absent field => no condition change requested; an explicit empty
     // matchField would mean "make this the default", which the service
     // rejects unless it is the only recording.
-    if (formData.has("matchField")) {
-      const parsed = parseConditionInput(formData);
-      if (!parsed.ok) {
-        return NextResponse.json({ error: parsed.error }, { status: 400 });
-      }
-      await updateVoicemailCondition(voicemailId, parsed.condition, repository);
+    if (condition && condition.ok) {
+      await updateVoicemailCondition(voicemailId, condition.condition, repository);
     }
 
     const uploaded = formData.get("file");
@@ -2249,7 +2303,18 @@ export async function DELETE(
     const { id, voicemailId } = await params;
     await getManagedCampaign(id, actor, new SupabaseCampaignRepository());
 
-    const removed = await deleteVoicemail(voicemailId, new SupabaseCampaignVoicemailRepository());
+    // getManagedCampaign authorises the CAMPAIGN in the URL, not this voicemail
+    // id. Without this check an owner of campaign A could delete campaign B's
+    // recording by pairing A's id with B's voicemailId -- the service takes an id
+    // alone, and the repository deletes through a service-role client that
+    // bypasses RLS, so there is no backstop below this line.
+    const repository = new SupabaseCampaignVoicemailRepository();
+    const existing = await repository.findById(voicemailId);
+    if (!existing || existing.campaignId !== id) {
+      return NextResponse.json({ error: "That recording could not be found." }, { status: 404 });
+    }
+
+    const removed = await deleteVoicemail(voicemailId, repository);
     // The row goes before the object, so a storage failure leaves an orphaned
     // object rather than a row pointing at nothing.
     await deleteVoicemailObject(removed.objectPath);
@@ -2287,12 +2352,21 @@ export async function POST(
     const { id, voicemailId } = await params;
     await getManagedCampaign(id, actor, new SupabaseCampaignRepository());
 
+    // Same ownership guard as DELETE and PATCH: the move RPC derives the campaign
+    // FROM the row and never compares it against a caller-supplied campaign, so
+    // without this an owner of one campaign could reorder another's recordings.
+    const repository = new SupabaseCampaignVoicemailRepository();
+    const existing = await repository.findById(voicemailId);
+    if (!existing || existing.campaignId !== id) {
+      return NextResponse.json({ error: "That recording could not be found." }, { status: 404 });
+    }
+
     const body = (await request.json().catch(() => ({}))) as { direction?: string };
     if (body.direction !== "up" && body.direction !== "down") {
       return NextResponse.json({ error: "Choose a direction." }, { status: 400 });
     }
 
-    await new SupabaseCampaignVoicemailRepository().move(voicemailId, body.direction);
+    await repository.move(voicemailId, body.direction);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return safeErrorResponse(error);
@@ -2511,10 +2585,18 @@ export function CampaignVoicemailConditionFields({
             onSelectedChange([]);
           }}
         >
-          {allowDefault ? <option value="">Everyone else (default)</option> : null}
-          <option value="member_status">Membership status</option>
-          <option value="preferred_language">Preferred language</option>
-          <option value="tags">Tags</option>
+          {/* While a campaign has no default, the ONLY legal thing to add is the
+              default -- the service refuses a rule without one. Offering the other
+              fields here would invite an error the service is going to reject. */}
+          {allowDefault ? (
+            <option value="">Everyone else (default)</option>
+          ) : (
+            <>
+              <option value="member_status">Membership status</option>
+              <option value="preferred_language">Preferred language</option>
+              <option value="tags">Tags</option>
+            </>
+          )}
         </select>
       </div>
 
@@ -2907,8 +2989,16 @@ In the test-coverage paragraph near the end, add conditional voicemail selection
 
 - [ ] **Step 9: Run the full suite**
 
-Run: `npm test && npm run lint && npm run typecheck`
-Expected: all three PASS, with no remaining references to `hasCampaignVoicemail`, `uploadCampaignVoicemail`, `createCampaignVoicemailSignedUrl`, or `voicemailObjectPath`.
+Run: `npx vitest run --exclude '**/node_modules/**' --exclude '.claude/**' && npm run lint && npm run typecheck`
+
+Expected: tests and lint PASS, with no remaining references to `hasCampaignVoicemail`,
+`uploadCampaignVoicemail`, or `createCampaignVoicemailSignedUrl` anywhere in `src/`.
+
+`npm run typecheck` is expected to report errors in exactly ONE file:
+`scripts/new-campaign.ts`, which is the repository owner's uncommitted,
+untracked work-in-progress and is deliberately out of scope (it calls the removed
+`voicemailObjectPath`). Every other file must be clean. If any other file reports an
+error, that is a real failure.
 
 - [ ] **Step 10: Commit**
 

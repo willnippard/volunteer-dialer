@@ -24,7 +24,13 @@ The model is general enough that the next rule — language, donor tier, a tag
   call. No new Qomon API call, no per-contact lookup at dial time, and the
   browser never learns which recording played.
 - Every campaign has a default recording that unmatched contacts fall to, so
-  an unanticipated field value can never produce a *wrong* message.
+  an unanticipated field value can never produce a *wrong* message. Stated as an
+  invariant: **a campaign has either zero recordings, or exactly one default plus
+  any number of rules — never rules without a default.** All three write operations
+  enforce it. Creating a rule requires a default to already exist; deleting the
+  default is refused while any other row exists; converting the default into a rule
+  is always refused. Deleting the *sole* default stays allowed, because that returns
+  the campaign to the legal zero-recordings state rather than to a rule-only one.
 - Existing campaigns keep working untouched: their current recording becomes
   their default, with no storage-object migration and no backfill script.
 - Rules are built from values that actually exist in the campaign's imported

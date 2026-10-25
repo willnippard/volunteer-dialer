@@ -15,10 +15,14 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "migrate": "tsx scripts/migrate.ts",
+    "new-campaign": "tsx scripts/new-campaign.ts",
+    "reassign-contacts": "tsx scripts/reassign-contacts.ts",
     "import-contacts": "tsx scripts/import-contacts.ts",
+    "lookup-line-types": "tsx scripts/lookup-line-types.ts",
     "backfill-campaign": "tsx scripts/backfill-campaign.ts",
     "create-admin": "tsx scripts/create-admin.ts",
-    "dump-db": "tsx scripts/dump-db.ts"
+    "dump-db": "tsx scripts/dump-db.ts",
+    "backfill-city": "tsx scripts/backfill-city.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.0",

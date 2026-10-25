@@ -10,3 +10,12 @@ coverage/
 .worktrees/
 .superpowers/
 dumps/
+# Contact exports are PII and must never be tracked, wherever they land.
+*.csv
+
+# Staged contact lists and voicemail are PII; only the instructions are tracked.
+campaign-inbox/*
+!campaign-inbox/README.md
+
+# Backfill output is derived contact data; same PII rule as campaign-inbox.
+city-backfill/
