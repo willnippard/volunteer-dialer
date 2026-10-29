@@ -46,6 +46,26 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
     expect(await repository.campaignSyncsToQomon("contact-1")).toBe(false);
   });
 
+  // The stubs above hand back whatever row they are given regardless of the
+  // columns asked for, so they can't catch the query selecting a column that
+  // no longer exists -- which in production fails every lookup, and with it
+  // every background sync, with nothing written to qomon_sync_log.
+  it("asks the campaigns table for the sync_to_qomon column", async () => {
+    const selected: Record<string, string> = {};
+    from.mockImplementation((table: string) => ({
+      select: (columns: string) => {
+        selected[table] = columns;
+        const row = table === "contacts" ? { campaign_id: "campaign-real" } : { sync_to_qomon: true };
+        return { eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }) }) };
+      },
+    }));
+
+    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    await repository.campaignSyncsToQomon("contact-1");
+
+    expect(selected.campaigns).toBe("sync_to_qomon");
+  });
+
   it("reports an ordinary campaign as syncing", async () => {
     mockLookup({ rows: [{ campaign_id: "campaign-real" }] }, { rows: [{ sync_to_qomon: true }] });
 

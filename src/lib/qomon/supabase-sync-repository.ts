@@ -220,7 +220,7 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
 
     const { data: campaign, error: campaignError } = await this.admin
       .from("campaigns")
-      .select("is_demo")
+      .select("sync_to_qomon")
       .eq("id", (contact as { campaign_id: string }).campaign_id)
       .maybeSingle();
     if (campaignError) throw campaignError;
