@@ -180,4 +180,61 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
 
     expect(filters.some(([kind]) => kind.startsWith("not."))).toBe(false);
   });
+
+  // The sync-log lookup filters by every interaction id in the pool, and
+  // PostgREST carries `in` filters in the URL. With a full pool that URL runs
+  // to ~38KB and the request is rejected outright, failing the whole retry
+  // run -- so the ids have to go in batches small enough to stay well under
+  // URL limits, and every batch's log rows have to count.
+  it("looks up sync history in URL-safe batches that together cover the pool", async () => {
+    const poolRows = Array.from({ length: 1000 }, (_, i) => ({
+      id: `interaction-${i}`,
+      contact_id: "contact-1",
+      call_id: null,
+      volunteer_name: "Jamie",
+      outcome: "reached",
+      notes: null,
+      support_level: null,
+      update_needed: false,
+      update_needed_notes: null,
+      callback_requested: false,
+      callback_days: [],
+      callback_times: [],
+      data_team_notes: null,
+      created_at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString(),
+    }));
+    const lookups: string[][] = [];
+
+    from.mockImplementation((table: string) => {
+      if (table === "campaigns") {
+        return { select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }) };
+      }
+      if (table === "qomon_sync_log") {
+        return {
+          select: () => ({
+            in: (_column: string, ids: string[]) => {
+              lookups.push(ids);
+              // Everything except the very last interaction has already synced.
+              const data = ids
+                .filter((id) => id !== "interaction-999")
+                .map((id) => ({ contact_interaction_id: id, target: "interaction", success: true }));
+              return Promise.resolve({ data, error: null });
+            },
+          }),
+        };
+      }
+      const transform = {
+        order: () => transform,
+        limit: () => Promise.resolve({ data: poolRows, error: null }),
+      };
+      return { select: () => transform };
+    });
+
+    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const pending = await repository.listUnsyncedInteractions();
+
+    expect(Math.max(...lookups.map((ids) => ids.length))).toBeLessThanOrEqual(200);
+    expect(lookups.flat().sort()).toEqual(poolRows.map((row) => row.id).sort());
+    expect(pending.map((entry) => entry.interaction.id)).toEqual(["interaction-999"]);
+  });
 });

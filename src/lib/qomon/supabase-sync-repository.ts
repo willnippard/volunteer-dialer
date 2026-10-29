@@ -83,6 +83,10 @@ export const UNSYNCED_INTERACTIONS_LIMIT = 500;
 // match.
 const CANDIDATE_POOL_LIMIT = 1000;
 
+// How many interaction ids go into each qomon_sync_log lookup. See
+// listUnsyncedInteractions for why the lookup is batched at all.
+const SYNC_LOG_LOOKUP_BATCH_SIZE = 200;
+
 // Caps how many times a single interaction+target is retried. Without this,
 // a permanently-failing sync (e.g. a bad Qomon contact id) would be
 // re-attempted on every single cron invocation forever. Once a target has
@@ -284,13 +288,21 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
     // Scoped to just this pool's interaction ids (rather than a full,
     // ever-growing scan of qomon_sync_log) so this stays bounded too, and
     // includes failed rows so we can enforce MAX_SYNC_ATTEMPTS_PER_TARGET.
-    const { data: logRows, error: logError } = await this.admin
-      .from("qomon_sync_log")
-      .select("contact_interaction_id, target, success")
-      .in("contact_interaction_id", candidateIds);
-    if (logError) throw logError;
+    //
+    // Batched because PostgREST carries the `in` list in the URL: a full
+    // pool's worth of uuids is ~38KB, which gets the request rejected and
+    // fails the whole run. Each batch is ~7KB.
+    const logRows: SyncLogRow[] = [];
+    for (let i = 0; i < candidateIds.length; i += SYNC_LOG_LOOKUP_BATCH_SIZE) {
+      const { data, error: logError } = await this.admin
+        .from("qomon_sync_log")
+        .select("contact_interaction_id, target, success")
+        .in("contact_interaction_id", candidateIds.slice(i, i + SYNC_LOG_LOOKUP_BATCH_SIZE));
+      if (logError) throw logError;
+      logRows.push(...((data || []) as SyncLogRow[]));
+    }
 
-    return selectUnsyncedInteractions(candidateRows, (logRows || []) as SyncLogRow[]);
+    return selectUnsyncedInteractions(candidateRows, logRows);
   }
 
   async refreshSupportLevels(levels: QomonSupportLevelOption[]): Promise<void> {
