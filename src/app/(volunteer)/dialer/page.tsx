@@ -10,6 +10,8 @@ import { CampaignServiceError, getCampaignOrThrow } from "@/lib/campaigns/servic
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
 import { hasPublicSupabaseConfig } from "@/lib/config";
+import { countRemainingContacts } from "@/lib/contacts/service";
+import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +56,13 @@ export default async function DialerPage() {
   }
 
   const voicemailAvailable = await hasCampaignVoicemail(session.campaignId);
+  // A repeating campaign never runs out, and one with no contacts yet hasn't
+  // been finished, so neither gets a count or the all-called celebration.
+  const { total, remaining } = await countRemainingContacts(
+    session.campaignId,
+    new SupabaseContactRepository(),
+  );
+  const remainingContacts = campaign.repeatContacts || total === 0 ? null : remaining;
   const today = new Date().toLocaleDateString(toIntlLocale(await getLocale()), {
     weekday: "long",
     month: "long",
@@ -67,6 +76,7 @@ export default async function DialerPage() {
       callScript={campaign.callScript}
       voicemailAvailable={voicemailAvailable}
       callbacksEnabled={campaign.callbacksEnabled}
+      remainingContacts={remainingContacts}
       dictionary={dictionary}
     />
   );

@@ -530,4 +530,75 @@ describe("Dialer", () => {
 
     expect(await screen.findByText("Say hi")).toBeInTheDocument();
   });
+
+  it("shows how many people are left to call in the campaign", () => {
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} remainingContacts={1286} />);
+    expect(screen.getByText("1,286 people left to call")).toBeInTheDocument();
+  });
+
+  it("uses the singular when one person is left", () => {
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} remainingContacts={1} />);
+    expect(screen.getByText("1 person left to call")).toBeInTheDocument();
+  });
+
+  it("shows no count for a campaign that never runs out", () => {
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} remainingContacts={null} />);
+    expect(screen.queryByText(/left to call/)).not.toBeInTheDocument();
+  });
+
+  it("updates the count after claiming a contact", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/contacts/next") return json({ contact: claimedContact(), remaining: 4 });
+      return defaultFetchHandler(url) || json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} remainingContacts={5} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+    await user.click(await screen.findByRole("button", { name: "Skip — return to pool" }));
+
+    // The skip response carries no count here, so the claim's count stands.
+    expect(await screen.findByText("4 people left to call")).toBeInTheDocument();
+  });
+
+  it("celebrates instead of showing an error once everyone has been called", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/contacts/next") return json({ available: false, remaining: 0 });
+      return defaultFetchHandler(url) || json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} remainingContacts={2} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+
+    expect(await screen.findByRole("heading", { name: "Congratulations!" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/All individuals in this campaign have been called!/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next Contact" })).not.toBeInTheDocument();
+  });
+
+  it("opens straight on the celebration when the campaign is already finished", () => {
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} remainingContacts={0} />);
+    expect(screen.getByRole("heading", { name: "Congratulations!" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next Contact" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the old message when no contact came back but the campaign isn't finished", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/contacts/next") return json({ available: false });
+      return defaultFetchHandler(url) || json({});
+    });
+    const user = userEvent.setup();
+    render(<Dialer device={new FakeVoiceDevice()} {...defaultDialerProps} />);
+
+    await user.click(screen.getByRole("button", { name: "Next Contact" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("No contacts are available right now.");
+    expect(screen.queryByRole("heading", { name: "Congratulations!" })).not.toBeInTheDocument();
+  });
 });

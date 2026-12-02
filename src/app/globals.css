@@ -2114,3 +2114,72 @@ textarea:focus-visible {
     }
   }
 }
+
+.campaign-banner-remaining {
+  margin: 6px 0 0;
+  color: var(--field-green);
+  font: 600 0.85rem/1.4 "IBM Plex Mono", monospace;
+  letter-spacing: 0.04em;
+}
+
+.all-called {
+  margin-top: 8px;
+  padding: clamp(22px, 4vw, 36px);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--field-green);
+  border-radius: var(--radius);
+  background: rgb(22 112 90 / 6%);
+}
+
+.all-called h2 {
+  margin: 6px 0 10px;
+  color: var(--field-green);
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  letter-spacing: -0.035em;
+}
+
+.all-called p:last-child {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.4, 0.5, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-drift), 105vh, 0) rotate(var(--confetti-spin));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}

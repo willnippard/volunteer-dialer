@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   claimNextContact,
+  countRemainingContacts,
   getContactStats,
   listSupportLevels,
   skipContact,
@@ -133,6 +134,20 @@ describe("getContactStats", () => {
       called: 12,
       claimed: 18,
     });
+  });
+});
+
+describe("countRemainingContacts", () => {
+  it("counts every contact not yet handed out", async () => {
+    const repository = new FakeContactRepository();
+    repository.stats = { total: 40, called: 12, claimed: 18 };
+    expect(await countRemainingContacts("campaign-1", repository)).toEqual({ total: 40, remaining: 22 });
+  });
+
+  it("never reports a negative count", async () => {
+    const repository = new FakeContactRepository();
+    repository.stats = { total: 3, called: 3, claimed: 5 };
+    expect(await countRemainingContacts("campaign-1", repository)).toEqual({ total: 3, remaining: 0 });
   });
 });
 

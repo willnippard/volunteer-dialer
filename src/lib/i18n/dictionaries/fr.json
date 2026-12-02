@@ -156,6 +156,13 @@
   "dialer": {
     "pageHeading": "Faites compter le prochain appel.",
     "callingForEyebrow": "Vous appelez pour",
+    "remainingOne": "1 personne à appeler",
+    "remainingMany": "{count} personnes à appeler",
+    "allCalled": {
+      "eyebrow": "Campagne terminée",
+      "title": "Félicitations !",
+      "body": "Toutes les personnes de cette campagne ont été appelées ! Si vous souhaitez faire d’autres appels, communiquez avec les responsables des appels et demandez à vous joindre à une autre campagne d’appels."
+    },
     "nextContactButton": "Prochain contact",
     "findingContact": "Recherche d’un contact",
     "onTheLineWithEyebrow": "En ligne avec",
