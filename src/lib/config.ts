@@ -77,6 +77,13 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig {
   };
 }
 
+// Also independent of getServerConfig(): the dialer and admin campaign pages
+// only check whether a voicemail exists, and shouldn't fail to render just
+// because Twilio isn't configured (local development, previews).
+export function getVoicemailBucket(): string {
+  return process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail";
+}
+
 export function getAuthConfig(): AuthConfig {
   return {
     authSessionSecret: requireEnv("AUTH_SESSION_SECRET"),
@@ -95,7 +102,7 @@ export function getServerConfig(): ServerConfig {
     twilioAuthToken: requireEnv("TWILIO_AUTH_TOKEN"),
     twilioTwimlAppSid: requireEnv("TWILIO_TWIML_APP_SID"),
     twilioPhoneNumber: requireEnv("TWILIO_PHONE_NUMBER"),
-    voicemailBucket: process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail",
+    voicemailBucket: getVoicemailBucket(),
     maxConcurrentCalls: getMaxConcurrentCalls(),
   };
 }
