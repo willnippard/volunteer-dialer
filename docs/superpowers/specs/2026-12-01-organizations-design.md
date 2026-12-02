@@ -124,7 +124,7 @@ For the default organization only, any null credential falls back to today's
 env vars (`QOMON_API_KEY`, `TWILIO_*`), so the deployment keeps working before
 credentials are moved into the table.
 
-### `staff` (replaces `admins`)
+### Staff (the `admins` table)
 
 | column | type | notes |
 |---|---|---|
@@ -136,8 +136,11 @@ credentials are moved into the table.
 | `must_change_password` | boolean not null default false | set when an org admin creates the account with a temporary password |
 | `created_at`, `updated_at` | timestamptz | |
 
-`admins` is renamed to `staff` in Migration A (with a compatibility view named
-`admins` until Migration B so the currently deployed app keeps working).
+The table keeps its name, `admins`; the code calls the concept "staff".
+Migration A adds `must_change_password` to it. *(Changed during the build:
+renaming the table while the previous release is live needs a compatibility
+view, and writes through it -- including `create-admin`'s upsert -- are
+fragile. The name is cosmetic, so it stays.)*
 
 ### `org_memberships` (new)
 
@@ -381,34 +384,44 @@ campaigns cutover:
    - Enable `pg_trgm`.
    - Create `organizations`, `org_memberships`, `volunteers`,
      `campaign_volunteers`.
-   - Rename `admins` → `staff`, add the new columns, and create an `admins`
-     compatibility view.
+   - Add `admins.must_change_password`.
    - Add nullable `org_id` / `volunteer_id` / `claimed_by_volunteer_id` /
      `price` columns.
    - Add `campaigns.require_roster`.
-   - Swap the contacts unique constraint.
    - Add `org_id` to the Qomon and event tables.
+   - Stamp `org_id` on new calls and interactions by trigger, from the
+     campaign, so rows the previous release writes are covered too.
    - Create the org-aware SQL functions **alongside** the old signatures.
+
+   The contacts unique-constraint swap is *not* in part A: the previous
+   release's import script upserts on `qomon_id`, so the swap ships in its own
+   migration with the cutover release that changes the script.
 2. **Backfill** — `npm run backfill-organizations -- "Org Name"` (idempotent):
-   - Create the default organization, encrypting the current env credentials
-     into it.
+   - Create the default organization. *(Changed during the build: it does
+     not copy the env credentials into the row. The default organization
+     falls back to the env for anything unset, so there's nothing to copy,
+     and keeping secrets out of the script is simpler. Credentials are
+     entered through `/platform`.)*
    - Set `org_id` on every campaign and tenant row.
    - Convert each `campaign_owners` row into an `organizer` membership with
      `phonebank_settings` and `phonebank_launch`.
    - Super admins keep `is_super_admin` and get an `org_admin` membership in
      the default org.
    - Create volunteers from distinct normalized `volunteer_name` values in
-     `call_audit` and `contact_interactions` (keeping the most common original
-     spelling as `display_name`), link `volunteer_id`, and add roster entries
-     for the campaigns each worked.
+     `call_audit`, `contact_interactions` and `contacts.claimed_by`, link
+     `volunteer_id` / `claimed_by_volunteer_id` by row id, and add roster
+     entries for the campaigns each worked. The display name is the tidiest
+     spelling (capitalized, accents kept, not all-caps), then the most used.
+   - Run it again after step 3 to pick up rows the previous release wrote in
+     between.
 3. **Deploy** the new application code (uses only the new functions).
 4. **Verify** — every `org_id` is non-null; `volunteer_id` is non-null wherever
    `volunteer_name` is. The backfill script prints these counts and exits
    non-zero if any remain.
 5. **Migration B**:
    - Set `org_id` not null everywhere.
-   - Drop `campaign_owners`, the `admins` view, and the old function
-     signatures.
+   - Drop `campaign_owners`, the old function signatures, and the old
+     single-column Qomon unique keys.
 
 New required env var: `ORG_SECRETS_KEY`. The deploy signs everyone out once
 because of the cookie format change.
