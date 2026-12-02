@@ -1,4 +1,4 @@
-import { getServerConfig } from "@/lib/config";
+import { getVoicemailBucket } from "@/lib/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export function voicemailObjectPath(campaignId: string): string {
@@ -7,7 +7,7 @@ export function voicemailObjectPath(campaignId: string): string {
 
 export async function hasCampaignVoicemail(campaignId: string): Promise<boolean> {
   const supabase = createAdminSupabaseClient();
-  const { voicemailBucket } = getServerConfig();
+  const voicemailBucket = getVoicemailBucket();
   const objectPath = voicemailObjectPath(campaignId);
   const { data, error } = await supabase.storage.from(voicemailBucket).list("", { search: objectPath });
   if (error) return false;
@@ -16,7 +16,7 @@ export async function hasCampaignVoicemail(campaignId: string): Promise<boolean>
 
 export async function createCampaignVoicemailSignedUrl(campaignId: string): Promise<string | null> {
   const supabase = createAdminSupabaseClient();
-  const { voicemailBucket } = getServerConfig();
+  const voicemailBucket = getVoicemailBucket();
   const { data, error } = await supabase.storage
     .from(voicemailBucket)
     .createSignedUrl(voicemailObjectPath(campaignId), 600);
@@ -26,7 +26,7 @@ export async function createCampaignVoicemailSignedUrl(campaignId: string): Prom
 
 export async function uploadCampaignVoicemail(campaignId: string, file: Blob): Promise<void> {
   const supabase = createAdminSupabaseClient();
-  const { voicemailBucket } = getServerConfig();
+  const voicemailBucket = getVoicemailBucket();
   const { error } = await supabase.storage
     .from(voicemailBucket)
     .upload(voicemailObjectPath(campaignId), file, { contentType: "audio/mpeg", upsert: true });
