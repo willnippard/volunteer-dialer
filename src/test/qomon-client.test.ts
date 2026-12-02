@@ -78,17 +78,20 @@ describe("QomonHttpClient", () => {
     ).rejects.toMatchObject({ status: 500 });
   });
 
-  it("PATCHes the contact's status field to update support level", async () => {
-    vi.mocked(fetch).mockResolvedValue(json({ id: 555 }));
+  it("upserts only the contact's level of support, never PATCHing the whole contact", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response("Accepted", { status: 202 }));
     const client = new QomonHttpClient({ apiKey: "key-123", baseUrl: "https://incoming.qomon.app" });
 
-    await client.updateSupportLevel(555, 9);
+    await client.updateSupportLevel(555, { formId: 120157, value: "undecided" });
 
     expect(fetch).toHaveBeenCalledWith(
-      "https://incoming.qomon.app/v1/contacts/555",
+      "https://incoming.qomon.app/contacts/upsert",
       expect.objectContaining({
-        method: "PATCH",
-        body: JSON.stringify({ status: [{ id: 9 }] }),
+        method: "POST",
+        body: JSON.stringify({
+          kind: "contact",
+          data: { id: 555, status: [{ id: 120157, value: "undecided" }] },
+        }),
       }),
     );
   });
@@ -130,9 +133,9 @@ describe("QomonHttpClient", () => {
     const levels = await client.listSupportLevels();
 
     expect(levels).toEqual([
-      { id: 286176, label: "Convinced" },
-      { id: 286177, label: "Undecided" },
-      { id: 286178, label: "Not convinced" },
+      { id: 286176, label: "Convinced", formId: 120157, value: "convinced" },
+      { id: 286177, label: "Undecided", formId: 120157, value: "undecided" },
+      { id: 286178, label: "Not convinced", formId: 120157, value: "not_convinced" },
     ]);
   });
 

@@ -1,6 +1,10 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
-import type { QomonClient, QomonSupportLevelOption } from "@/lib/qomon/client";
+import type {
+  QomonClient,
+  QomonSupportLevelOption,
+  QomonSupportLevelTarget,
+} from "@/lib/qomon/client";
 import type { QomonSyncLogWriter, TagCache } from "@/lib/qomon/sync";
 
 // Exported (rather than kept module-private) so selectUnsyncedInteractions
@@ -242,14 +246,16 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
     return ((data || []) as Array<{ id: string }>).map((row) => row.id);
   }
 
-  async getSupportLevelOptionId(label: string): Promise<number | null> {
+  async getSupportLevelTarget(label: string): Promise<QomonSupportLevelTarget | null> {
     const { data, error } = await this.admin
       .from("qomon_support_levels")
-      .select("qomon_option_id")
+      .select("qomon_form_id, qomon_value")
       .eq("label", label)
       .maybeSingle();
     if (error) throw error;
-    return data ? (data.qomon_option_id as number) : null;
+    const row = data as { qomon_form_id: number | null; qomon_value: string | null } | null;
+    if (!row || row.qomon_form_id === null || row.qomon_value === null) return null;
+    return { formId: row.qomon_form_id, value: row.qomon_value };
   }
 
   async listUnsyncedInteractions(): Promise<UnsyncedInteraction[]> {
@@ -311,6 +317,8 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
       const { error } = await this.admin.from("qomon_support_levels").upsert(
         {
           qomon_option_id: level.id,
+          qomon_form_id: level.formId,
+          qomon_value: level.value,
           label: level.label,
           is_active: true,
           synced_at: new Date().toISOString(),

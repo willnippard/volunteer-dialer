@@ -15,11 +15,21 @@ export interface QomonLogInteractionInput {
 export interface QomonSupportLevelOption {
   id: number;
   label: string;
+  formId: number;
+  value: string;
+}
+
+// What Qomon needs to set a contact's level of support: the
+// level-of-support form's id and the chosen option's technical value
+// (e.g. "undecided"), not the option's numeric id.
+export interface QomonSupportLevelTarget {
+  formId: number;
+  value: string;
 }
 
 export interface QomonClient {
   logInteraction(qomonContactId: number, input: QomonLogInteractionInput): Promise<void>;
-  updateSupportLevel(qomonContactId: number, qomonOptionId: number): Promise<void>;
+  updateSupportLevel(qomonContactId: number, target: QomonSupportLevelTarget): Promise<void>;
   listSupportLevels(): Promise<QomonSupportLevelOption[]>;
   findOrCreateTag(label: string): Promise<{ id: number }>;
 }
@@ -75,15 +85,19 @@ export class QomonHttpClient implements QomonClient {
     });
   }
 
-  async updateSupportLevel(qomonContactId: number, qomonOptionId: number): Promise<void> {
-    // Body shape follows Qomon's contact-write schema documented for the
-    // upsert endpoint; the by-ID PATCH endpoint's own schema page wasn't
-    // fetched in detail during design — verify against a live account
-    // before first production use (spec §13).
-    await this.request(`/v1/contacts/${qomonContactId}`, {
-      method: "PATCH",
+  async updateSupportLevel(qomonContactId: number, target: QomonSupportLevelTarget): Promise<void> {
+    // Upsert, never PATCH. On incoming.qomon.app the contact resource is
+    // unversioned (/contacts/{id}; /v1/contacts/{id} 404s), and PATCH
+    // /contacts/{id} is a full replacement that clears every field left out
+    // of the body. Verified against a live account on a throwaway contact:
+    // this upsert sets only the level of support, replaces any previous
+    // level (the form is a radio), and leaves name, phone, address and tags
+    // untouched. Qomon applies it asynchronously and answers 202.
+    await this.request("/contacts/upsert", {
+      method: "POST",
       body: JSON.stringify({
-        status: [{ id: qomonOptionId }],
+        kind: "contact",
+        data: { id: qomonContactId, status: [{ id: target.formId, value: target.value }] },
       }),
     });
   }
@@ -96,18 +110,22 @@ export class QomonHttpClient implements QomonClient {
     const response = (await this.request("/v1/forms/type/level_of_support", {
       method: "GET",
     })) as {
-      data?: { forms?: { refvalues?: { id: number; label: string }[] }[] };
+      data?: { forms?: { id: number; refvalues?: { id: number; label: string; value: string }[] }[] };
     } | null;
     const forms = response?.data?.forms || [];
     return forms.flatMap((form) =>
-      (form.refvalues || []).map((option) => ({ id: option.id, label: option.label })),
+      (form.refvalues || []).map((option) => ({
+        id: option.id,
+        label: option.label,
+        formId: form.id,
+        value: option.value,
+      })),
     );
   }
 
   async findOrCreateTag(label: string): Promise<{ id: number }> {
-    // Exact path/shape for list/create interaction tags wasn't confirmed
-    // against Qomon's live docs during design — verify before first
-    // production use (spec §13).
+    // Confirmed in production: every outcome tag in qomon_interaction_tags
+    // was resolved through this path, and interactions carrying them sync.
     const existing = (await this.request("/v1/interactions/tags", { method: "GET" })) as
       | { id: number; name: string }[]
       | null;

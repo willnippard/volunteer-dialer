@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { syncInteractionToQomon, type QomonSyncLogWriter, type TagCache } from "@/lib/qomon/sync";
-import type { QomonClient, QomonLogInteractionInput } from "@/lib/qomon/client";
+import type {
+  QomonClient,
+  QomonLogInteractionInput,
+  QomonSupportLevelTarget,
+} from "@/lib/qomon/client";
 import type { ContactInteraction } from "@/lib/contacts/domain";
 
 const baseInteraction: ContactInteraction = {
@@ -54,8 +58,10 @@ class FakeQomonClient implements QomonClient {
     this.interactionLogged = true;
     this.loggedInput = input;
   }
-  async updateSupportLevel(): Promise<void> {
+  updatedSupportLevel: QomonSupportLevelTarget | null = null;
+  async updateSupportLevel(_qomonContactId: number, target: QomonSupportLevelTarget): Promise<void> {
     this.supportLevelUpdated = true;
+    this.updatedSupportLevel = target;
   }
   async listSupportLevels() {
     return [];
@@ -77,13 +83,13 @@ describe("syncInteractionToQomon", () => {
       { interaction: true, supportLevel: true },
       client,
       tagCache,
-      7,
+      { formId: 120157, value: "undecided" },
       log,
     );
 
     expect(tagCache.calls).toEqual(["contacted"]);
     expect(client.interactionLogged).toBe(true);
-    expect(client.supportLevelUpdated).toBe(true);
+    expect(client.updatedSupportLevel).toEqual({ formId: 120157, value: "undecided" });
     expect(log.attempts).toEqual([
       { target: "interaction", success: true, errorMessage: null },
       { target: "support_level", success: true, errorMessage: null },
@@ -249,7 +255,7 @@ describe("syncInteractionToQomon", () => {
       { interaction: true, supportLevel: false },
       client,
       new FakeTagCache(),
-      7,
+      { formId: 120157, value: "undecided" },
       log,
     );
 
@@ -275,7 +281,7 @@ describe("syncInteractionToQomon", () => {
     expect(log.attempts).toEqual([{ target: "interaction", success: false, errorMessage: "boom" }]);
   });
 
-  it("never calls updateSupportLevel when no option id is resolved, even if requested", async () => {
+  it("never calls updateSupportLevel when no form value is resolved, even if requested", async () => {
     const client = new FakeQomonClient();
     const log = new FakeLog();
 
@@ -292,7 +298,7 @@ describe("syncInteractionToQomon", () => {
     expect(client.supportLevelUpdated).toBe(false);
   });
 
-  it("records a failed support_level attempt (not silence) when no option id is resolved for a requested support-level sync", async () => {
+  it("records a failed support_level attempt (not silence) when no form value is resolved for a requested support-level sync", async () => {
     // Regression test for Task 12 review Finding 1: an unresolved
     // support-level label used to produce no Qomon API call AND no log
     // row at all, so the failure was invisible in qomon_sync_log and the
@@ -315,7 +321,7 @@ describe("syncInteractionToQomon", () => {
       {
         target: "support_level",
         success: false,
-        errorMessage: 'No matching qomon_support_levels row for label "Strong supporter"',
+        errorMessage: 'No Qomon form value for support level "Strong supporter"',
       },
     ]);
   });
