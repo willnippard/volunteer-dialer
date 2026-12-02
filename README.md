@@ -6,6 +6,7 @@ A focused browser dialer for a configurable number of approved volunteers (30 by
 
 - Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
+- The call desk shows how many people are left to call in the campaign, and once nobody is left it shows a "Campaign complete" message instead of the **Next Contact** button. Campaigns that repeat contacts, and campaigns with no contacts yet, show no count.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
 - A collapsible call-script reminder shown from the contact-review step through the end of the call.
 - A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
@@ -82,7 +83,7 @@ Falling back to the Supabase CLI or pasting SQL into the project's SQL editor st
 - `call_audit`, atomic call reservation and callback-update functions, and a daily 90-day audit cleanup job
 - `contacts` and the atomic `claim_next_contact` function backing **Next Contact**
 - `contact_interactions`, the required-feedback record for every call outcome (never purged)
-- `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync
+- `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync, plus the `qomon_unsynced_interactions` function the scheduled retry uses to find interactions that still need syncing
 - Private `voicemail` storage
 - `admins`, one row per admin with their own hashed password, plus `is_super_admin` to mark the admins allowed to create campaigns
 - `campaigns`, one row per campaign with its own name, slug, hashed volunteer password, and call script
@@ -283,9 +284,13 @@ CRON_SECRET=replace_me
 - `QOMON_API_BASE_URL` — defaults to `https://incoming.qomon.app`; Qomon also documents a US alternative, `https://incoming-us.qomon.app`.
 - `CRON_SECRET` — a shared secret the retry endpoint expects as `Authorization: Bearer <value>`. Generate it the same way as `AUTH_SESSION_SECRET` (`openssl rand -hex 32`).
 
-When a volunteer submits feedback, the outcome is tagged and logged to the contact's Qomon record and, if a support level was chosen, the contact's support-level field is updated — both in the background, after the volunteer's own submission has already succeeded against our database. Every attempt (success or failure) is recorded in `qomon_sync_log`.
+When a volunteer submits feedback, the outcome is tagged and logged to the contact's Qomon record and, if a support level was chosen, the contact's level of support is set through Qomon's `POST /contacts/upsert` (which changes only that field) — both in the background, after the volunteer's own submission has already succeeded against our database. Every attempt (success or failure) is recorded in `qomon_sync_log`.
 
-`POST /api/qomon/sync` re-attempts any interaction that doesn't yet have a successful sync log row, and refreshes the cached `qomon_support_levels` list. It's protected by `CRON_SECRET` the same way other cron-triggered routes in this app are. This repo does not currently ship a Vercel Cron schedule wired to it — set one up (or hit the endpoint on your own schedule) before relying on background retries in production.
+`/api/qomon/sync` first refreshes the cached `qomon_support_levels` list (including each level's Qomon form id and value, which the support-level update needs), then re-attempts every interaction target that has no successful sync log row and fewer than 5 failed ones, oldest first, up to 500 per run. Interactions from campaigns with Qomon sync turned off are skipped. It's protected by `CRON_SECRET` (sent as the bearer token).
+
+`vercel.ts` runs it as a Vercel Schedule named `qomon-sync`, daily at 05:00 America/Toronto, so a failing target is retried for about five days before it's left in `qomon_sync_log` for someone to look at. To run it on demand, use the project's Schedules page or `vercel schedules invoke qomon-sync`. The schedule calls the route with `POST`; `GET` also works if you trigger it by hand.
+
+After applying the migration that adds the form id and value columns, support-level syncs fail (and are logged) until the support-level list has been refreshed once, so run the schedule on demand after deploying.
 
 ## 5. Vercel deployment
 
@@ -365,6 +370,8 @@ npm run build
 
 The unit/component suite covers Canadian validation, call-state monotonicity, ownership, idempotency, stored-destination dialing, voicemail handoff/failure, TwiML content, webhook signatures, sign-in interaction (including the required name field), contact claiming, the contact-privacy boundary (only name/donations/member status ever reach the browser), required-feedback submission, the Qomon client, leave-page protection, and the browser call controls.
 
+GitHub Actions CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests, and `npm audit --omit=dev --audit-level=high` on every pull request and push to `main`, and scans the full git history for secrets with gitleaks. Dependabot opens weekly npm and GitHub Actions update PRs. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 Copyright (C) 2026 Will Nippard
@@ -373,4 +380,4 @@ This program is free software: you can redistribute it and/or modify it under th
 
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU Affero General Public License](LICENSE) for more details.
 
-If you run a modified version of this app for others to use over a network, the AGPL requires you to offer those users the corresponding source code.
+If you run a modified version of this app for others to use over a network, the AGPL requires you to offer those users the corresponding source code. Every page has a "Source code" link in its footer for this; if you run a modified copy, change `SOURCE_CODE_URL` in `src/components/source-footer.tsx` to point at your own fork.
