@@ -70,8 +70,8 @@ export async function POST(
 
         const qomonContactId = await syncRepository.getQomonContactId(interaction.contactId);
         if (qomonContactId !== null) {
-          const supportLevelOptionId = interaction.supportLevel
-            ? await syncRepository.getSupportLevelOptionId(interaction.supportLevel)
+          const supportLevelTarget = interaction.supportLevel
+            ? await syncRepository.getSupportLevelTarget(interaction.supportLevel)
             : null;
           await syncInteractionToQomon(
             interaction,
@@ -79,7 +79,7 @@ export async function POST(
             { interaction: true, supportLevel: interaction.supportLevel !== null },
             client,
             syncRepository,
-            supportLevelOptionId,
+            supportLevelTarget,
             syncRepository,
           );
         } else {
@@ -98,7 +98,7 @@ export async function POST(
         // too: this can catch failures outside syncInteractionToQomon's own
         // per-target error handling (e.g. createQomonClient() throwing
         // because QOMON_API_KEY isn't configured, or a DB error inside
-        // getQomonContactId/getSupportLevelOptionId), which would otherwise
+        // getQomonContactId/getSupportLevelTarget), which would otherwise
         // leave no trace anywhere.
         console.error(
           `[qomon-sync] background sync failed for interaction ${interaction.id} (contact ${interaction.contactId})`,

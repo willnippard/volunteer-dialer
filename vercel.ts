@@ -1,8 +1,9 @@
 import type { VercelConfig } from "@vercel/config/v1";
 
 export const config: VercelConfig = {
-  // Cron disabled for now — Qomon sync failures are identified and handled
-  // independently from qomon_sync_log rather than auto-retried on a schedule.
-  // Re-enable once ready: crons: [{ path: "/api/qomon/sync", schedule: "*/5 * * * *" }],
-  crons: [],
+  // Daily, because the Hobby plan allows no more. Retries Qomon syncs that
+  // failed in the request's after() block (each interaction/target is capped
+  // at 5 attempts) and refreshes support levels. 10:00 UTC is early morning
+  // across Canada, before most calling starts.
+  crons: [{ path: "/api/qomon/sync", schedule: "0 10 * * *" }],
 };
