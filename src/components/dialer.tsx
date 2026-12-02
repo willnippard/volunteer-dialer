@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CallControls } from "@/components/call-controls";
 import { CallScript } from "@/components/call-script";
 import { CallStatusRail } from "@/components/call-status";
+import { Confetti } from "@/components/confetti";
 import { ContactCard, ContactSummary, type PublicContact } from "@/components/contact-card";
 import { FeedbackForm } from "@/components/feedback-form";
 import type { CallStatus, VoicemailState } from "@/lib/calls/domain";
@@ -51,6 +52,7 @@ async function readJson(response: Response) {
     call?: PublicCall;
     contact?: PublicContact;
     available?: boolean;
+    remaining?: number;
     token?: string;
     error?: string;
   };
@@ -63,6 +65,7 @@ export function Dialer({
   callScript,
   voicemailAvailable,
   callbacksEnabled,
+  remainingContacts = null,
   dictionary = getDictionary(DEFAULT_LOCALE),
 }: {
   device?: VoiceDeviceAdapter;
@@ -71,6 +74,9 @@ export function Dialer({
   callScript: string;
   voicemailAvailable: boolean;
   callbacksEnabled: boolean;
+  // null hides the count: a repeating campaign never runs out, and an empty
+  // one hasn't been finished.
+  remainingContacts?: number | null;
   dictionary?: Dictionary;
 }) {
   const strings = dictionary.dialer;
@@ -90,6 +96,9 @@ export function Dialer({
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const countVisible = remainingContacts !== null;
+  const [remaining, setRemaining] = useState(remainingContacts ?? 0);
+  const allCalled = countVisible && remaining === 0;
   const handedOffSessionIds = useRef(new Set<string>());
   const outputDeviceId = useRef<string | undefined>(undefined);
   // Guards against onAccepted firing more than once and dialing the
@@ -169,8 +178,11 @@ export function Dialer({
       const response = await fetch("/api/contacts/next", { method: "POST" });
       const result = await readJson(response);
       if (!response.ok) throw new Error(result.error || strings.errors.nextContactFailed);
+      if (typeof result.remaining === "number") setRemaining(result.remaining);
       if (!result.contact) {
-        setError(strings.errors.noContactsAvailable);
+        // Nobody left is the finish line, not a failure: the idle screen
+        // swaps to the celebration once `remaining` reaches zero.
+        if (!countVisible || result.remaining !== 0) setError(strings.errors.noContactsAvailable);
         return;
       }
       setContact(result.contact);
@@ -189,10 +201,9 @@ export function Dialer({
     setError(null);
     try {
       const response = await fetch(`/api/contacts/${contact.id}/skip`, { method: "POST" });
-      if (!response.ok) {
-        const result = await readJson(response);
-        throw new Error(result.error || strings.errors.skipFailed);
-      }
+      const result = await readJson(response);
+      if (!response.ok) throw new Error(result.error || strings.errors.skipFailed);
+      if (typeof result.remaining === "number") setRemaining(result.remaining);
       reset();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : strings.errors.skipFailed);
@@ -418,17 +429,36 @@ export function Dialer({
                 <p className="eyebrow">{strings.callingForEyebrow}</p>
                 <h2 className="campaign-banner-title">{campaignName}</h2>
                 <p className="campaign-banner-date">{today}</p>
+                {countVisible && !allCalled ? (
+                  <p className="campaign-banner-remaining">
+                    {remaining === 1
+                      ? strings.remainingOne
+                      : strings.remainingMany.replace(
+                          "{count}",
+                          new Intl.NumberFormat(dictionary.common.intlLocale).format(remaining),
+                        )}
+                  </p>
+                ) : null}
               </div>
-              <div className="primary-action-row">
-                <button
-                  className="button button--primary button--call"
-                  type="button"
-                  disabled={claiming}
-                  onClick={nextContact}
-                >
-                  {claiming ? strings.findingContact : strings.nextContactButton}
-                </button>
-              </div>
+              {allCalled ? (
+                <section className="all-called" role="status">
+                  <Confetti />
+                  <p className="eyebrow">{strings.allCalled.eyebrow}</p>
+                  <h2>{strings.allCalled.title}</h2>
+                  <p>{strings.allCalled.body}</p>
+                </section>
+              ) : (
+                <div className="primary-action-row">
+                  <button
+                    className="button button--primary button--call"
+                    type="button"
+                    disabled={claiming}
+                    onClick={nextContact}
+                  >
+                    {claiming ? strings.findingContact : strings.nextContactButton}
+                  </button>
+                </div>
+              )}
             </>
           ) : null}
 

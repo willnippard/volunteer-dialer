@@ -71,6 +71,17 @@ export async function claimNextContact(
   return repository.claimNext(volunteerName, campaignId);
 }
 
+// What Next Contact can still hand out. `claimed` counts contacts marked
+// contacted, which claim_next_contact sets the moment it hands one out (and a
+// skip clears), so total minus claimed is exactly the queue a volunteer sees.
+export async function countRemainingContacts(
+  campaignId: string,
+  repository: ContactRepository,
+): Promise<{ total: number; remaining: number }> {
+  const { total, claimed } = await repository.countByCampaign(campaignId);
+  return { total, remaining: Math.max(0, total - claimed) };
+}
+
 export async function submitInteraction(
   input: SubmitInteractionInput,
   repository: ContactRepository,

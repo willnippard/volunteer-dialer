@@ -156,6 +156,13 @@
   "dialer": {
     "pageHeading": "Make the next call count.",
     "callingForEyebrow": "You're calling for",
+    "remainingOne": "1 person left to call",
+    "remainingMany": "{count} people left to call",
+    "allCalled": {
+      "eyebrow": "Campaign complete",
+      "title": "Congratulations!",
+      "body": "All individuals in this campaign have been called! If you want to make more calls, please reach out to the call leads and ask about joining another calling campaign."
+    },
     "nextContactButton": "Next Contact",
     "findingContact": "Finding contact",
     "onTheLineWithEyebrow": "On the line with",
