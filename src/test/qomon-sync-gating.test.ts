@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const from = vi.fn();
+const rpc = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabaseClient: () => ({ from }),
+  createAdminSupabaseClient: () => ({ from, rpc }),
 }));
 
 // Imported after the mock is registered so the class's module-level
@@ -108,133 +109,104 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
 });
 
 describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
-  // Records the filters applied to the contact_interactions query so the
-  // exclusion can be asserted, and serves the campaigns/qomon_sync_log
-  // lookups the method makes around it.
-  function mockPool(nonSyncingCampaignIds: string[]) {
-    const filters: Array<[string, string, unknown]> = [];
-
-    from.mockImplementation((table: string) => {
-      if (table === "campaigns") {
-        return {
-          select: () => ({
-            eq: (column: string, value: unknown) => {
-              filters.push(["campaigns.eq", column, value]);
-              return Promise.resolve({
-                data: nonSyncingCampaignIds.map((id) => ({ id })),
-                error: null,
-              });
-            },
-          }),
-        };
-      }
-      if (table === "qomon_sync_log") {
-        return { select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) };
-      }
-      // contact_interactions
-      const transform = {
-        order: () => transform,
-        limit: () => Promise.resolve({ data: [], error: null }),
-      };
-      const filter = {
-        ...transform,
-        not: (column: string, operator: string, value: unknown) => {
-          filters.push([`not.${operator}`, column, value]);
-          return filter;
-        },
-      };
-      return { select: () => filter };
-    });
-
-    return filters;
-  }
-
-  // Without this exclusion an opted-out interaction is never synced (correct)
-  // but also never reaches MAX_SYNC_ATTEMPTS_PER_TARGET, because it is skipped
-  // before any attempt is logged. contact_interactions is append-only and the
-  // candidate pool is the oldest CANDIDATE_POOL_LIMIT rows, so those rows
-  // would accumulate permanently at the front of the pool and eventually
-  // crowd out real interactions waiting to sync.
-  it("excludes interactions from campaigns that have opted out", async () => {
-    const filters = mockPool(["campaign-demo-a", "campaign-demo-b"]);
-
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
-    await repository.listUnsyncedInteractions();
-
-    expect(filters).toContainEqual(["campaigns.eq", "sync_to_qomon", false]);
-    expect(filters).toContainEqual([
-      "not.in",
-      "campaign_id",
-      '("campaign-demo-a","campaign-demo-b")',
-    ]);
-  });
-
-  // `not.in.()` with an empty list is not valid PostgREST, and applying any
-  // campaign_id filter at all would be a behaviour change for every
-  // deployment where every campaign syncs.
-  it("applies no campaign filter when every campaign syncs", async () => {
-    const filters = mockPool([]);
-
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
-    await repository.listUnsyncedInteractions();
-
-    expect(filters.some(([kind]) => kind.startsWith("not."))).toBe(false);
-  });
-
-  // The sync-log lookup filters by every interaction id in the pool, and
-  // PostgREST carries `in` filters in the URL. With a full pool that URL runs
-  // to ~38KB and the request is rejected outright, failing the whole retry
-  // run -- so the ids have to go in batches small enough to stay well under
-  // URL limits, and every batch's log rows have to count.
-  it("looks up sync history in URL-safe batches that together cover the pool", async () => {
-    const poolRows = Array.from({ length: 1000 }, (_, i) => ({
-      id: `interaction-${i}`,
+  function interactionRow(id: string) {
+    return {
+      id,
       contact_id: "contact-1",
       call_id: null,
       volunteer_name: "Jamie",
       outcome: "reached",
       notes: null,
-      support_level: null,
+      support_level: "Undecided",
       update_needed: false,
       update_needed_notes: null,
       callback_requested: false,
       callback_days: [],
       callback_times: [],
       data_team_notes: null,
-      created_at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString(),
-    }));
-    const lookups: string[][] = [];
+      created_at: "2026-11-20T00:00:00.000Z",
+    };
+  }
 
-    from.mockImplementation((table: string) => {
-      if (table === "campaigns") {
-        return { select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }) };
-      }
-      if (table === "qomon_sync_log") {
-        return {
-          select: () => ({
-            in: (_column: string, ids: string[]) => {
-              lookups.push(ids);
-              // Everything except the very last interaction has already synced.
-              const data = ids
-                .filter((id) => id !== "interaction-999")
-                .map((id) => ({ contact_interaction_id: id, target: "interaction", success: true }));
-              return Promise.resolve({ data, error: null });
-            },
-          }),
-        };
-      }
-      const transform = {
-        order: () => transform,
-        limit: () => Promise.resolve({ data: poolRows, error: null }),
-      };
-      return { select: () => transform };
-    });
+  // Serves contact_interactions lookups by id and records each batch.
+  function mockInteractionLookups() {
+    const lookups: string[][] = [];
+    from.mockImplementation(() => ({
+      select: () => ({
+        in: (_column: string, ids: string[]) => {
+          lookups.push(ids);
+          return Promise.resolve({ data: ids.map(interactionRow), error: null });
+        },
+      }),
+    }));
+    return lookups;
+  }
+
+  // The database decides what needs syncing. Reading a fixed window of the
+  // oldest interactions in the app instead is what stranded everything newer
+  // than the 1000th in production.
+  it("asks the database for unsynced interactions with the batch size and attempt cap", async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    mockInteractionLookups();
 
     const repository = new SupabaseQomonSyncRepository(qomonClient);
-    const pending = await repository.listUnsyncedInteractions();
+    expect(await repository.listUnsyncedInteractions()).toEqual([]);
 
-    expect(Math.max(...lookups.map((ids) => ids.length))).toBeLessThanOrEqual(200);
-    expect(lookups.flat().sort()).toEqual(poolRows.map((row) => row.id).sort());
-    expect(pending.map((entry) => entry.interaction.id)).toEqual(["interaction-999"]);
+    expect(rpc).toHaveBeenCalledWith("qomon_unsynced_interactions", {
+      p_limit: 500,
+      p_max_attempts: 5,
+    });
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("returns each interaction with the targets the database says it needs, oldest first", async () => {
+    rpc.mockResolvedValue({
+      data: [
+        { contact_interaction_id: "older", needs_interaction: false, needs_support_level: true },
+        { contact_interaction_id: "newer", needs_interaction: true, needs_support_level: false },
+      ],
+      error: null,
+    });
+    mockInteractionLookups();
+
+    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const result = await repository.listUnsyncedInteractions();
+
+    expect(
+      result.map((entry) => [entry.interaction.id, entry.needsInteractionSync, entry.needsSupportLevelSync]),
+    ).toEqual([
+      ["older", false, true],
+      ["newer", true, false],
+    ]);
+  });
+
+  // PostgREST carries `in` filters in the URL, so a full batch of 500 ids has
+  // to be split to stay well under URL limits, and every batch has to count.
+  it("loads the interactions in URL-safe batches that together cover every id", async () => {
+    const ids = Array.from({ length: 500 }, (_, i) => `interaction-${i}`);
+    rpc.mockResolvedValue({
+      data: ids.map((id) => ({
+        contact_interaction_id: id,
+        needs_interaction: true,
+        needs_support_level: false,
+      })),
+      error: null,
+    });
+    const lookups = mockInteractionLookups();
+
+    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const result = await repository.listUnsyncedInteractions();
+
+    expect(lookups.length).toBeGreaterThan(1);
+    expect(Math.max(...lookups.map((batch) => batch.length))).toBeLessThanOrEqual(200);
+    expect(lookups.flat()).toEqual(ids);
+    expect(result).toHaveLength(500);
+  });
+
+  it("throws when the database lookup fails, so the run reports the error", async () => {
+    rpc.mockResolvedValue({ data: null, error: new Error("boom") });
+
+    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    await expect(repository.listUnsyncedInteractions()).rejects.toThrow("boom");
   });
 });
