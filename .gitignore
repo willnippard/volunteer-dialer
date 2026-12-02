@@ -43,3 +43,11 @@ paper-registration-attendees.xlsx
 
 # Demo campaign contact list (a real phone number)
 campaign-inbox/demo/contacts.csv
+
+# Qomon contact exports and printed attendee lists (contain supporter PII)
+/*UTC.csv
+attendees.pdf
+attendee-checklist.pdf
+
+# Supabase CLI link state
+supabase/.temp/
