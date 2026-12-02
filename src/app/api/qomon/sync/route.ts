@@ -43,9 +43,8 @@ async function retryUnsyncedInteractions(request: Request) {
   return Response.json({ retried: pending.length }, { headers: { "Cache-Control": "no-store" } });
 }
 
-// Vercel Cron invokes scheduled routes with GET. POST is also exported so the
-// route can still be triggered manually (e.g. via curl) the same way as the
-// scheduler.
+// The Vercel schedule calls this with POST (and sends CRON_SECRET as the
+// bearer token). GET is kept so it can still be triggered by hand.
 export async function GET(request: Request) {
   return retryUnsyncedInteractions(request);
 }
