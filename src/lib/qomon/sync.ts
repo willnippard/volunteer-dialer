@@ -1,6 +1,6 @@
 import { CALLBACK_DAYS, CALLBACK_TIMES } from "@/lib/contacts/domain";
 import type { ContactInteraction } from "@/lib/contacts/domain";
-import { QomonApiError, type QomonClient } from "@/lib/qomon/client";
+import { QomonApiError, type QomonClient, type QomonSupportLevelTarget } from "@/lib/qomon/client";
 
 export const OUTCOME_TAG_LABELS: Record<ContactInteraction["outcome"], string> = {
   reached: "contacted",
@@ -90,7 +90,7 @@ export async function syncInteractionToQomon(
   targets: SyncTargets,
   client: QomonClient,
   tagCache: TagCache,
-  supportLevelOptionId: number | null,
+  supportLevelTarget: QomonSupportLevelTarget | null,
   log: QomonSyncLogWriter,
 ): Promise<void> {
   if (targets.interaction) {
@@ -128,9 +128,9 @@ export async function syncInteractionToQomon(
   }
 
   if (targets.supportLevel) {
-    if (supportLevelOptionId !== null) {
+    if (supportLevelTarget !== null) {
       try {
-        await client.updateSupportLevel(qomonContactId, supportLevelOptionId);
+        await client.updateSupportLevel(qomonContactId, supportLevelTarget);
         await log.recordAttempt({
           contactInteractionId: interaction.id,
           target: "support_level",
@@ -149,7 +149,8 @@ export async function syncInteractionToQomon(
       }
     } else {
       // The volunteer's submitted support-level label has no matching row
-      // in qomon_support_levels, so there's no Qomon option id to send.
+      // in qomon_support_levels, or that row predates the form id/value
+      // columns and hasn't been refreshed, so there's nothing to send.
       // Record this as a failed attempt (rather than doing nothing) so it
       // shows up in qomon_sync_log instead of being a silent, invisible
       // gap — see Task 12 review Finding 1.
@@ -158,7 +159,7 @@ export async function syncInteractionToQomon(
         target: "support_level",
         success: false,
         httpStatus: null,
-        errorMessage: `No matching qomon_support_levels row for label "${interaction.supportLevel}"`,
+        errorMessage: `No Qomon form value for support level "${interaction.supportLevel}"`,
       });
     }
   }
