@@ -37,4 +37,5 @@ jobs:
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
             | tar -xz -C "$RUNNER_TEMP" gitleaks
       - name: Scan full history for secrets
-        run: "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --verbose
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --verbose
