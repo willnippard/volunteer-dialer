@@ -4,7 +4,8 @@
     "eyebrow": "Campaign call desk",
     "reconnecting": "Connection interrupted. Reconnecting…",
     "readyToGetCalling": "Ready to get calling?",
-    "intlLocale": "en-CA"
+    "intlLocale": "en-CA",
+    "sourceCode": "Source code"
   },
   "setupNeeded": {
     "eyebrow": "Setup needed",
