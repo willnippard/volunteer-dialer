@@ -89,6 +89,25 @@ textarea:focus-visible {
   text-decoration: underline;
 }
 
+.source-footer {
+  display: flex;
+  justify-content: center;
+  padding: 8px 16px 16px;
+}
+
+.source-footer a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font: 500 0.72rem/1.4 "IBM Plex Mono", monospace;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+}
+
+.source-footer a:hover {
+  text-decoration: underline;
+}
+
 .centered-page {
   display: grid;
   min-height: 100vh;

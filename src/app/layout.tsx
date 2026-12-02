@@ -4,6 +4,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { GlobalNav } from "@/components/global-nav";
+import { SourceFooter } from "@/components/source-footer";
 import { getSession } from "@/lib/auth/session";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { getLocale } from "@/lib/i18n/locale";
@@ -19,6 +20,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // to decide whether to show the admin nav link -- fall back to "no session"
   // and let each page's own session check surface the real problem.
   const [session, locale] = await Promise.all([getSession().catch(() => null), getLocale()]);
+  const dictionary = getDictionary(locale);
 
   return (
     <html lang="en">
@@ -26,9 +28,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <GlobalNav
           session={session}
           locale={locale}
-          signOutLabel={getDictionary(locale).common.signOutButton}
+          signOutLabel={dictionary.common.signOutButton}
         />
         {children}
+        <SourceFooter label={dictionary.common.sourceCode} />
       </body>
     </html>
   );

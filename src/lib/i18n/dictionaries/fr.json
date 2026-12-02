@@ -4,7 +4,8 @@
     "eyebrow": "Bureau d’appels de campagne",
     "reconnecting": "Connexion interrompue. Reconnexion en cours…",
     "readyToGetCalling": "Prêt à commencer à appeler?",
-    "intlLocale": "fr-CA"
+    "intlLocale": "fr-CA",
+    "sourceCode": "Code source"
   },
   "setupNeeded": {
     "eyebrow": "Configuration requise",
