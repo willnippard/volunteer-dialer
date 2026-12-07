@@ -1,5 +1,6 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { Volunteer, VolunteerSuggestion } from "@/lib/volunteers/domain";
+import type { VolunteerSummary, VolunteerSummaryRepository } from "@/lib/volunteers/admin";
 import type { VolunteerRepository } from "@/lib/volunteers/service";
 
 interface VolunteerRow {
@@ -29,7 +30,7 @@ function toVolunteer(row: VolunteerRow): Volunteer {
 // Postgres unique_violation.
 const UNIQUE_VIOLATION = "23505";
 
-export class SupabaseVolunteerRepository implements VolunteerRepository {
+export class SupabaseVolunteerRepository implements VolunteerRepository, VolunteerSummaryRepository {
   private readonly admin = createAdminSupabaseClient();
 
   async findById(id: string): Promise<Volunteer | null> {
@@ -160,5 +161,28 @@ export class SupabaseVolunteerRepository implements VolunteerRepository {
       p_target_id: targetId,
     });
     if (error) throw error;
+  }
+
+  async listSummaries(orgId: string): Promise<VolunteerSummary[]> {
+    const { data, error } = await this.admin.rpc("volunteer_summaries", { p_org_id: orgId });
+    if (error) throw error;
+    return (
+      (data || []) as Array<{
+        volunteer_id: string;
+        display_name: string;
+        last_seen_at: string | null;
+        campaign_names: string[];
+        interaction_count: number | string;
+        aliases: string[];
+      }>
+    ).map((row) => ({
+      volunteerId: row.volunteer_id,
+      displayName: row.display_name,
+      lastSeenAt: row.last_seen_at,
+      campaignNames: row.campaign_names,
+      // bigint may arrive as a string.
+      interactionCount: Number(row.interaction_count),
+      aliases: row.aliases,
+    }));
   }
 }

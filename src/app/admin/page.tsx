@@ -4,15 +4,21 @@ import { AdminPasswordForm } from "@/components/admin-password-form";
 import { CreateCampaignForm } from "@/components/create-campaign-form";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { PasswordForm } from "@/components/password-form";
+import { PeoplePanel } from "@/components/people-panel";
 import { SetupNeededNotice } from "@/components/setup-needed-notice";
+import { VolunteersPanel } from "@/components/volunteers-panel";
 import { loadStaffPage } from "@/lib/auth/staff-page";
 import { listAccessibleCampaigns } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
+import { listPeople } from "@/lib/organizations/people";
+import { SupabasePeopleRepository } from "@/lib/organizations/supabase-people-repository";
+import { listVolunteerSummaries } from "@/lib/volunteers/admin";
+import { SupabaseVolunteerRepository } from "@/lib/volunteers/supabase-repository";
 
 export const dynamic = "force-dynamic";
 
-type TabKey = "account" | "campaigns" | "create";
+type TabKey = "account" | "campaigns" | "create" | "people" | "volunteers";
 
 export default async function AdminPage({
   searchParams,
@@ -73,10 +79,14 @@ export default async function AdminPage({
   const campaigns = await listAccessibleCampaigns(actor, new SupabaseCampaignRepository());
   const canCreate = actor.role === "org_admin";
 
+  const isOrgAdmin = actor.role === "org_admin";
+
   const tabs: { key: TabKey; label: string }[] = [
     { key: "account", label: "Account Settings" },
     { key: "campaigns", label: "Campaigns" },
     ...(canCreate ? [{ key: "create" as const, label: "Create a campaign" }] : []),
+    { key: "volunteers", label: "Volunteers" },
+    ...(isOrgAdmin ? [{ key: "people" as const, label: "People" }] : []),
   ];
 
   // Someone signed in with a temporary password changes it before anything else.
@@ -87,6 +97,12 @@ export default async function AdminPage({
       ? (requestedTab as TabKey)
       : "campaigns";
 
+  // Loaded only for the tab that shows them.
+  const [people, volunteers] = await Promise.all([
+    activeTab === "people" && isOrgAdmin ? listPeople(actor, new SupabasePeopleRepository()) : null,
+    activeTab === "volunteers" ? listVolunteerSummaries(actor, new SupabaseVolunteerRepository()) : null,
+  ]);
+
   return (
     <main className="admin-shell">
       <div className="admin-header">
@@ -94,12 +110,19 @@ export default async function AdminPage({
           <p className="eyebrow">{organization.name}</p>
           <h1 className="admin-title">Dashboard</h1>
         </div>
-        {organizations.length > 1 ? (
-          <OrgSwitcher
-            organizations={organizations.map((org) => ({ id: org.id, name: org.name }))}
-            currentOrgId={organization.id}
-          />
-        ) : null}
+        <div className="admin-header__tools">
+          {actor.isSuperAdmin ? (
+            <Link className="back-link" href="/platform">
+              Platform: all organizations
+            </Link>
+          ) : null}
+          {organizations.length > 1 ? (
+            <OrgSwitcher
+              organizations={organizations.map((org) => ({ id: org.id, name: org.name }))}
+              currentOrgId={organization.id}
+            />
+          ) : null}
+        </div>
       </div>
 
       {actor.mustChangePassword ? (
@@ -156,6 +179,24 @@ export default async function AdminPage({
             <>
               <h2>Create a campaign</h2>
               <CreateCampaignForm />
+            </>
+          ) : null}
+
+          {activeTab === "volunteers" && volunteers ? (
+            <>
+              <h2>Volunteers</h2>
+              <VolunteersPanel volunteers={volunteers} />
+            </>
+          ) : null}
+
+          {activeTab === "people" && people ? (
+            <>
+              <h2>People</h2>
+              <p>
+                Staff who manage {organization.name}. Org admins can do everything here; organizers run campaigns
+                with the permissions you give them.
+              </p>
+              <PeoplePanel people={people} selfId={actor.staffId} />
             </>
           ) : null}
         </div>

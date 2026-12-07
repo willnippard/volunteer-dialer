@@ -1,4 +1,4 @@
-import { decryptSecret } from "@/lib/organizations/secrets";
+import { decryptSecret, secretHint } from "@/lib/organizations/secrets";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 // The one place an organization's Qomon and Twilio secrets are decrypted.
@@ -137,4 +137,30 @@ export async function getDefaultOrganizationId(): Promise<string> {
   if (error) throw error;
   if (!data) throw new OrganizationNotConfiguredError("No default organization exists yet.");
   return (data as { id: string }).id;
+}
+
+export interface CredentialHints {
+  qomonApiKey: string | null;
+  twilioAuthToken: string | null;
+  twilioApiKeySecret: string | null;
+}
+
+// For the platform page: whether each stored secret is set and enough of its
+// end to tell keys apart, never the value. A secret that won't decrypt (the
+// ORG_SECRETS_KEY changed or is missing) says so instead of failing the page.
+export async function getCredentialHints(orgId: string): Promise<CredentialHints> {
+  const row = await loadCredentialRow(orgId);
+  const hint = (stored: string | null) => {
+    if (!stored) return null;
+    try {
+      return secretHint(decryptSecret(stored));
+    } catch {
+      return "set, but unreadable with the current ORG_SECRETS_KEY";
+    }
+  };
+  return {
+    qomonApiKey: hint(row.qomon_api_key_enc),
+    twilioAuthToken: hint(row.twilio_auth_token_enc),
+    twilioApiKeySecret: hint(row.twilio_api_key_secret_enc),
+  };
 }
