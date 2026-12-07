@@ -51,3 +51,6 @@ attendee-checklist.pdf
 
 # Supabase CLI link state
 supabase/.temp/
+
+# Design specs and plans are kept outside the repo.
+/docs/
