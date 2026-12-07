@@ -5,92 +5,158 @@ import { getAuthConfig } from "@/lib/config";
 export const SESSION_COOKIE_NAME = "dialer_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
-// "event" is door staff at a check-in shift: one shared event password, no
-// campaign, and no access to the dialer or the admin console.
-export type SessionRole = "volunteer" | "admin" | "event";
+// Bumped whenever the token's shape changes. A token in any other format
+// fails verification, which signs its holder out rather than misreading it.
+const TOKEN_VERSION = "v2";
 
-export interface Session {
+// "staff" signs in with their own name and password and works in one
+// organization at a time; "volunteer" signs in with a campaign's shared
+// password and is a volunteers row in that campaign's organization; "event"
+// is door staff at a check-in shift, with no campaign and no admin access.
+export type SessionRole = "staff" | "volunteer" | "event";
+
+export interface StaffSession {
   id: string;
+  role: "staff";
+  staffId: string;
+  // The organization the staff member is currently working in; switched from
+  // the global nav, and re-checked against their memberships on every request.
+  orgId: string;
   name: string;
-  role: SessionRole;
-  campaignId: string | null;
 }
 
-export interface VolunteerSession extends Session {
+export interface VolunteerSession {
+  id: string;
   role: "volunteer";
+  volunteerId: string;
   campaignId: string;
+  orgId: string;
+  // The display name at sign-in, kept as the snapshot written alongside each
+  // call and interaction.
+  name: string;
 }
 
+export interface EventSession {
+  id: string;
+  role: "event";
+  orgId: string;
+  name: string;
+}
+
+export type Session = StaffSession | VolunteerSession | EventSession;
+
+export type SessionClaims =
+  | Omit<StaffSession, "id">
+  | Omit<VolunteerSession, "id">
+  | Omit<EventSession, "id">;
+
+// Not signed in, or signed in as something that no longer exists (401).
 export class AuthorizationError extends Error {
-  constructor() {
-    super("You are not authorized to use the call desk.");
+  constructor(message = "You are not authorized to use the call desk.") {
+    super(message);
     this.name = "AuthorizationError";
   }
+}
+
+// Signed in, but without the role or permission this needs (403).
+export class ForbiddenError extends Error {
+  constructor(message = "You don't have permission to do that.") {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
+// Every field is URI-encoded so none can contain the "." separator.
+function encode(value: string): string {
+  return encodeURIComponent(value).replace(/\./g, "%2E");
+}
+
+function sign(secret: string, payload: string): string {
+  return createHmac("sha256", secret).update(payload).digest("hex");
 }
 
 export function signSessionToken(
   secret: string,
   sessionId: string,
-  name: string,
-  role: SessionRole,
-  campaignId: string | null,
+  claims: SessionClaims,
   expiresAtMs: number,
 ): string {
-  const encodedName = encodeURIComponent(name).replace(/\./g, '%2E');
-  const payload = `${sessionId}.${encodedName}.${role}.${campaignId ?? ""}.${expiresAtMs}`;
-  const signature = createHmac("sha256", secret).update(payload).digest("hex");
-  return `${payload}.${signature}`;
+  const subjectId =
+    claims.role === "staff" ? claims.staffId : claims.role === "volunteer" ? claims.volunteerId : "";
+  const campaignId = claims.role === "volunteer" ? claims.campaignId : "";
+  const payload = [
+    TOKEN_VERSION,
+    sessionId,
+    claims.role,
+    subjectId,
+    claims.orgId,
+    campaignId,
+    claims.name,
+    String(expiresAtMs),
+  ]
+    .map(encode)
+    .join(".");
+  return `${payload}.${sign(secret, payload)}`;
 }
 
-export function verifySessionToken(
-  secret: string,
-  token: string,
-  now = Date.now(),
-): { sessionId: string; name: string; role: SessionRole; campaignId: string | null } | null {
+export function verifySessionToken(secret: string, token: string, now = Date.now()): Session | null {
   const parts = token.split(".");
-  if (parts.length !== 6) return null;
-  const [sessionId, encodedName, roleRaw, campaignIdRaw, expiresAtRaw, signature] = parts;
-  const expiresAtMs = Number(expiresAtRaw);
-  if (!sessionId || !encodedName || !signature || !Number.isFinite(expiresAtMs)) return null;
-  if (roleRaw !== "volunteer" && roleRaw !== "admin" && roleRaw !== "event") return null;
-  // A volunteer session must always carry the campaign it signed into; no
-  // other role ever carries one (admin campaign access is looked up live from
-  // campaign_owners/is_super_admin, not from the token, and door staff have no
-  // campaign at all). Reject either mismatch here so a tampered or malformed
-  // token can't produce a Session that violates that invariant downstream.
-  if (roleRaw === "volunteer" && !campaignIdRaw) return null;
-  if (roleRaw !== "volunteer" && campaignIdRaw) return null;
+  if (parts.length !== 9) return null;
+  const signature = parts[8];
+  const payload = parts.slice(0, 8).join(".");
 
-  const expectedSignature = createHmac("sha256", secret)
-    .update(`${sessionId}.${encodedName}.${roleRaw}.${campaignIdRaw}.${expiresAtRaw}`)
-    .digest("hex");
-  const expectedBuffer = Buffer.from(expectedSignature, "hex");
-  const actualBuffer = Buffer.from(signature, "hex");
-  if (expectedBuffer.length !== actualBuffer.length) return null;
-  if (!timingSafeEqual(expectedBuffer, actualBuffer)) return null;
-  if (expiresAtMs <= now) return null;
+  const expected = Buffer.from(sign(secret, payload), "hex");
+  const actual = Buffer.from(signature, "hex");
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
 
-  let name: string;
+  let fields: string[];
   try {
-    name = decodeURIComponent(encodedName);
+    fields = parts.slice(0, 8).map((part) => decodeURIComponent(part));
   } catch {
     return null;
   }
+  const [version, sessionId, role, subjectId, orgId, campaignId, name, expiresAtRaw] = fields;
+  if (version !== TOKEN_VERSION) return null;
 
-  return { sessionId, name, role: roleRaw, campaignId: campaignIdRaw || null };
+  const expiresAtMs = Number(expiresAtRaw);
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now) return null;
+
+  if (!sessionId || !orgId || !name) return null;
+
+  // Each role carries exactly the ids it needs and no others, so a malformed
+  // or hand-edited token can't produce a session that breaks the invariants
+  // downstream code relies on.
+  if (role === "staff") {
+    if (!subjectId || campaignId) return null;
+    return { id: sessionId, role, staffId: subjectId, orgId, name };
+  }
+  if (role === "volunteer") {
+    if (!subjectId || !campaignId) return null;
+    return { id: sessionId, role, volunteerId: subjectId, campaignId, orgId, name };
+  }
+  if (role === "event") {
+    if (subjectId || campaignId) return null;
+    return { id: sessionId, role, orgId, name };
+  }
+  return null;
 }
 
-export function createSessionToken(
-  name: string,
-  role: SessionRole,
-  campaignId: string | null,
-): { token: string; maxAgeSeconds: number } {
+export function createSessionToken(claims: SessionClaims): { token: string; maxAgeSeconds: number } {
   const { authSessionSecret } = getAuthConfig();
-  const sessionId = randomUUID();
   const expiresAtMs = Date.now() + SESSION_MAX_AGE_SECONDS * 1000;
   return {
-    token: signSessionToken(authSessionSecret, sessionId, name, role, campaignId, expiresAtMs),
+    token: signSessionToken(authSessionSecret, randomUUID(), claims, expiresAtMs),
     maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
+  };
+}
+
+export function sessionCookieOptions(maxAgeSeconds: number) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: maxAgeSeconds,
   };
 }
 
@@ -99,11 +165,7 @@ export async function getSession(): Promise<Session | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
-
-  const verified = verifySessionToken(authSessionSecret, token);
-  return verified
-    ? { id: verified.sessionId, name: verified.name, role: verified.role, campaignId: verified.campaignId }
-    : null;
+  return verifySessionToken(authSessionSecret, token);
 }
 
 export async function requireSession(): Promise<Session> {
@@ -112,19 +174,21 @@ export async function requireSession(): Promise<Session> {
   return session;
 }
 
-export async function requireAdminSession(): Promise<Session> {
+// Checks the cookie only. Routes that act on organization data go through
+// requireStaff (src/lib/auth/guards.ts), which also re-checks the membership.
+export async function requireStaffSession(): Promise<StaffSession> {
   const session = await requireSession();
-  if (session.role !== "admin") throw new AuthorizationError();
+  if (session.role !== "staff") throw new AuthorizationError();
   return session;
 }
 
 export async function requireVolunteerSession(): Promise<VolunteerSession> {
   const session = await requireSession();
-  if (session.role !== "volunteer" || !session.campaignId) throw new AuthorizationError();
-  return session as VolunteerSession;
+  if (session.role !== "volunteer") throw new AuthorizationError();
+  return session;
 }
 
-export async function requireEventSession(): Promise<Session> {
+export async function requireEventSession(): Promise<EventSession> {
   const session = await requireSession();
   if (session.role !== "event") throw new AuthorizationError();
   return session;

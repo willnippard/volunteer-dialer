@@ -16,7 +16,7 @@ export default async function TestSetupPage() {
 
   const session = await getSession();
   if (!session) redirect("/");
-  if (session.role === "admin") redirect("/admin");
+  if (session.role === "staff") redirect("/admin");
 
   return <Landing dictionary={dictionary} />;
 }

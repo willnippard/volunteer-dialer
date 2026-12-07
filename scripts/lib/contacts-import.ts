@@ -165,8 +165,10 @@ export function readContactsCsv(text: string): ContactRowResult[] {
   });
 }
 
-// Writes the rows readContactsCsv accepted, warning per row on anything it
-// has to skip. A contact already owned by another campaign is never moved.
+// Writes the rows readContactsCsv accepted into one campaign, warning per row
+// on anything it has to skip. A person can be in several campaigns, so a
+// contact is matched within this campaign only; other campaigns' copies are
+// never touched.
 export async function importContactRows(
   admin: SupabaseClient,
   campaignId: string,
@@ -186,7 +188,8 @@ export async function importContactRows(
 
     const { data: existing, error: lookupError } = await admin
       .from("contacts")
-      .select("id, campaign_id")
+      .select("id")
+      .eq("campaign_id", campaignId)
       .eq("qomon_id", record.qomon_id)
       .maybeSingle();
     if (lookupError) {
@@ -194,17 +197,9 @@ export async function importContactRows(
       skipped += 1;
       continue;
     }
-    if (existing && existing.campaign_id !== campaignId) {
-      console.warn(
-        `Row ${rowNumber}: skipped — qomon_id ${record.qomon_id} already belongs to a different campaign.`,
-      );
-      skipped += 1;
-      continue;
-    }
-
     const { error: upsertError } = await admin
       .from("contacts")
-      .upsert({ ...record, campaign_id: campaignId }, { onConflict: "qomon_id" });
+      .upsert({ ...record, campaign_id: campaignId }, { onConflict: "campaign_id,qomon_id" });
     if (upsertError) {
       console.warn(`Row ${rowNumber}: skipped — ${upsertError.message}`);
       skipped += 1;

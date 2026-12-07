@@ -5,9 +5,8 @@ import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { toIntlLocale } from "@/lib/i18n/dictionaries";
 import { getLocale } from "@/lib/i18n/locale";
 import { getServerDictionary } from "@/lib/i18n/server-dictionary";
-import { getSession } from "@/lib/auth/session";
-import { CampaignServiceError, getCampaignOrThrow } from "@/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
+import { resolveVolunteerContext } from "@/lib/auth/guards";
+import { AuthorizationError, getSession } from "@/lib/auth/session";
 import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { countRemainingContacts } from "@/lib/contacts/service";
@@ -24,16 +23,16 @@ export default async function DialerPage() {
 
   const session = await getSession();
   if (!session) redirect("/");
-  if (session.role !== "volunteer" || !session.campaignId) redirect("/admin");
+  if (session.role !== "volunteer") redirect("/admin");
 
-  // The session outlives the campaign row, so a campaign deleted mid-session
-  // leaves a volunteer holding a cookie that points at nothing. Show them a
+  // The session outlives what it points at: a campaign can be closed or
+  // deleted, or the volunteer taken off its roster, mid-session. Show them a
   // panel explaining that rather than a raw Next.js error page.
   let campaign;
   try {
-    campaign = await getCampaignOrThrow(session.campaignId, new SupabaseCampaignRepository());
+    ({ campaign } = await resolveVolunteerContext(session));
   } catch (error) {
-    if (error instanceof CampaignServiceError) {
+    if (error instanceof AuthorizationError) {
       const strings = dictionary.dialer.campaignUnavailable;
       return (
         <main className="centered-page">

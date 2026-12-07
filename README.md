@@ -1,16 +1,18 @@
 # Campaign Call Desk
 
-A focused browser dialer for a configurable number of approved volunteers (30 by default) across one or more campaigns. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
+A focused browser dialer for volunteers across one or more organizations, each with its own campaigns, staff, volunteers, and Qomon and Twilio accounts. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
 
 ## What is included
 
-- Each campaign has its own volunteer password, changeable by its owners from `/admin`; that password plus a required name gates that campaign's call desk, with no per-volunteer accounts or email delivery.
+- Organizations, each with its own campaigns, staff, volunteers, and Qomon and Twilio credentials, kept apart in every query and SQL function.
+- Staff sign in with their own name and password as an org admin or organizer; organizers get four org-wide permissions (texting access, texting send, phone bank settings, phone bank launch) from their org admins. A super admin works across every organization.
+- Each campaign has its own volunteer password; that password plus a name gates its call desk. Every volunteer name becomes a volunteer record in the organization, and sign-in steers people back to the name they used before (remembered in the browser, with suggestions for near misses), so one person's calls stay together. A campaign can also require a roster, so only volunteers an organizer added can sign in.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
 - A collapsible call-script reminder shown from the contact-review step through the end of the call.
 - A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
 - Canadian-only server validation for the numbers dialed from stored contacts.
-- One shared Twilio outbound number with simultaneous calls.
+- Each organization calls through its own Twilio subaccount and number (billed to the parent account, reported per subaccount).
 - Separate browser and recipient call legs joined by a private conference.
 - Manual **Leave voicemail** handoff that keeps playing after the volunteer disconnects.
 - A 90-day audit of volunteer, destination, timing, duration, result, and voicemail state.
@@ -54,17 +56,20 @@ The values in the chosen file **override** anything already in the environment. 
 
 ## 2. Auth and Supabase setup
 
-### Set the session secret
+### Set the session secrets
 
-There's no more app-wide shared password. Each campaign has its own volunteer password, set when a super-admin creates the campaign and changeable afterward by any of its owners, both through `/admin`. Set this one variable in `.env.local` and in every deployment environment:
+Set these in `.env.local` and in every deployment environment:
 
 ```env
 AUTH_SESSION_SECRET=run-openssl-rand-hex-32-and-paste-the-output
+ORG_SECRETS_KEY=run-openssl-rand-hex-32-and-paste-the-output
 ```
 
-`AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs every volunteer out, across every campaign; rotating a single campaign's volunteer password from its settings page in `/admin` only blocks new sign-ins to that campaign, since existing sessions stay valid until they expire.
+`AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs everyone out; rotating a single campaign's volunteer password from its settings page in `/admin` only blocks new sign-ins to that campaign, since existing sessions stay valid until they expire. Closing the campaign from the same page stops its volunteers on their next click.
 
-The sign-in form itself also collects the volunteer's name. It is not a credential — it is trimmed and stored in the signed session cookie so calls, feedback, and Qomon interaction comments can be attributed to a volunteer by name.
+`ORG_SECRETS_KEY` encrypts each organization's stored Qomon and Twilio secrets (AES-256-GCM). Losing it makes those stored credentials unreadable, so keep it with the other secrets; the default organization's env-var fallbacks keep working without it.
+
+The name typed at sign-in resolves to a volunteer record in the campaign's organization (see "Volunteers" below), and is written alongside every call, interaction, and Qomon comment.
 
 ### Apply the database migrations
 
@@ -84,76 +89,58 @@ Falling back to the Supabase CLI or pasting SQL into the project's SQL editor st
 - `contact_interactions`, the required-feedback record for every call outcome (never purged)
 - `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync
 - Private `voicemail` storage
-- `admins`, one row per admin with their own hashed password, plus `is_super_admin` to mark the admins allowed to create campaigns
-- `campaigns`, one row per campaign with its own name, slug, hashed volunteer password, and call script
-- `campaign_owners`, the admins who can manage a given campaign's settings
-- `campaign_id` on `contacts`, `call_audit`, and `contact_interactions`, scoping every row to exactly one campaign, along with campaign-scoped replacements for `claim_next_contact` and `reserve_call_session`
+- `organizations`, each with its own (encrypted) Qomon and Twilio credentials
+- `admins`, one row per staff member with their own hashed password, plus `is_super_admin` for the platform owner; `org_memberships` gives each staff member a role and permissions in an organization
+- `campaigns`, one row per campaign in an organization, with its own name, slug, hashed volunteer password, call script, and whether it requires a roster
+- `volunteers`, one per normalized name per organization (merged names stay behind as aliases), and `campaign_volunteers`, each campaign's roster
+- `org_id` on campaigns, calls, interactions, and the Qomon and event tables, and organization-checked versions of `claim_next_contact` and `reserve_call_session`
 
-The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie. Because sign-in no longer identifies individual volunteers by email, `call_audit.volunteer_name` and `contact_interactions.volunteer_name` are populated from the name entered at sign-in rather than an email address.
+The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie and the caller's organization; the SQL functions that touch tenant data check the organization again themselves. `call_audit` and `contact_interactions` record both the volunteer's id and the name they had at the time.
 
-### Cutover on a deployment that already has data
+### Organizations rollout on a deployment that already has data
 
-A fresh install just applies every migration in order and starts at "Campaigns" below. A deployment that already holds real contacts and call history has to run the two campaigns migrations in a specific order, with the backfill in between, because the second one makes `campaign_id` mandatory:
+A fresh install applies every migration and starts at "Organizations and staff" below. A deployment from before organizations moves its data into a default organization. Every step leaves the running app working:
 
-1. Apply `supabase/migrations/20260823000000_add_campaigns.sql`. **This immediately drops the old `claim_next_contact(text)` and `reserve_call_session(uuid, text, uuid, uuid, integer)` signatures and replaces them with campaign-scoped versions.** Until the matching application code is deployed, volunteers on the currently-live app can't take a next contact or place a call. Ship this migration and the new app code in the same maintenance window, or plan for a brief outage.
-2. Run the one-time backfill (see "Campaigns" below for what it does and which environment variables it needs):
+1. Apply migration `20261203000000_add_organizations.sql` (`npm run migrate -- --prod`). It only adds tables, nullable columns, and new SQL functions alongside the old ones.
+2. Backfill: `npm run backfill-organizations -- --prod "Organization Name"`. It creates the default organization, moves campaigns, calls, interactions, and the Qomon and event rows into it, makes super admins org admins and campaign owners organizers (with phone bank settings and launch), and turns every volunteer name already typed into a volunteer record linked to their calls, interactions, and claims. It ends with a table of anything still unfilled, which must all be 0.
+3. Apply `20261203000100_scope_contact_qomon_id_to_campaign.sql` and deploy the release that uses organizations. Use that release's `import-contacts` from then on: the old one stops working once the contact constraint changes.
+4. Run the backfill once more, to pick up anything the previous release wrote between steps 2 and 3.
 
-   ```bash
-   npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"
-   ```
+The session cookie format changes with step 3, so everyone signs in again once. That's expected, not a fault.
 
-3. Confirm the backfill left nothing behind. Each of these must return `0`:
+### Organizations and staff
 
-   ```sql
-   select count(*) from contacts where campaign_id is null;
-   select count(*) from call_audit where campaign_id is null;
-   select count(*) from contact_interactions where campaign_id is null;
-   ```
+Everything belongs to an organization: campaigns, volunteers, contacts, calls, and each organization's own Qomon and Twilio credentials. The **default organization** is the one existing data was moved into; it falls back to the `QOMON_*` and `TWILIO_*` env vars for any credential it doesn't have stored. Every other organization needs its own.
 
-4. Only once all three return `0`, apply `supabase/migrations/20260823000100_require_campaign_id.sql`. It sets `campaign_id` to `not null` on all three tables and will fail outright if any row is still unassigned.
-5. Remove `DIALER_PASSWORD` from the environment once the cutover is verified. The running app no longer reads it — step 2 is the only thing that does, as the seed value for the first campaign's volunteer password.
+Staff sign in through the normal sign-in form with their own name and password; whatever name is typed is looked up (case-insensitively) against staff first, and a match is checked only against that person's own password — never a campaign's. Staff names are unique across the platform for that reason.
 
-The session cookie format changed in this release, so the deploy signs everyone out: volunteers and admins all have to sign in again afterward. That's expected, not a fault.
+- A **super admin** (`is_super_admin`) can work in any organization and switch between them from `/admin`.
+- An **org admin** does everything inside their organization: creates campaigns, and manages staff and permissions.
+- An **organizer** runs campaigns. They see every campaign in the organization; changing a phone bank's settings needs the *phone bank settings* permission, and opening or closing it needs *phone bank launch*. *Texting access* and *texting send* are stored for the texting features to come.
 
-### Campaigns
-
-Every volunteer, contact, and call belongs to a campaign. Campaigns are created from `/admin` by a super-admin, who sets the campaign's name, its initial volunteer password, and its initial owners (admins who can manage that campaign's settings, but not create new campaigns).
-
-Bootstrapping the very first super-admin needs a one-time script, since `/admin` itself requires one to already exist. First create that admin the normal way (`npm run create-admin`, below), then run:
+To create a staff account, or reset its password, run:
 
 ```bash
-npm run backfill-campaign -- "Campaign Name" "Existing Admin Name"
+npm run create-admin -- "Full Name" "their-password" [--super] [--org <org-slug> --role org_admin|organizer]
 ```
 
-Reading `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DIALER_PASSWORD` from the target env file (add `--prod` for production), this promotes the named admin to super-admin and owner, creates the campaign with `DIALER_PASSWORD` as its seed volunteer password, copies whatever voicemail already exists at `SUPABASE_VOICEMAIL_BUCKET`/`SUPABASE_VOICEMAIL_OBJECT` into the new campaign, and reassigns every existing `contacts`, `call_audit`, and `contact_interactions` row to it. Run it once; there's no need for `DIALER_PASSWORD` afterward.
+That writes to the `.env.local` database; add `--prod` for production (see "Which database the scripts write to" above). Someone signed in with a temporary password set this way is shown the password form first.
 
-Every campaign after that is created directly from `/admin` — no script involved. Each campaign's voicemail is uploaded from its own settings page at `/admin/campaigns/[id]`, not through Supabase Storage directly (see "Upload the voicemail" below). Each campaign's contact list is imported with its slug:
+Campaigns are created from `/admin` by an org admin, in the organization they're working in. From the command line, `npm run new-campaign -- --org <org-slug> ...` sets one up with its contacts and voicemail in one step.
 
-```bash
-npm run import-contacts -- <campaign-slug> path/to/file.csv
-```
+### Volunteers
 
-### Add an admin
-
-Admins are added by hand — there's no self-serve sign-up. An admin still signs in through the normal sign-in form, entering their name and their own password instead of a campaign's; whichever name they type is looked up (case-insensitively) against the `admins` table first. A match is checked only against that admin's own password — it never falls back to a campaign password. Only when no admin has that name is the password checked against every campaign's volunteer password, to sign the volunteer into the matching campaign. An admin session gets an "Admin panel" link in the global nav (`src/components/global-nav.tsx`) on every page, and `/dialer` also redirects any non-volunteer session to `/admin`. `/admin` is where they change their own password and reach the campaigns they manage.
-
-To create (or reset) an admin locally, run:
-
-```bash
-npm run create-admin -- "Full Name" "their-password"
-```
-
-That writes to the `.env.local` database; add `--prod` to create an admin in production instead (see "Which database the scripts write to" above).
-
-Because the volunteer name field doubles as the admin lookup key, once a name is registered as an admin, a volunteer typing that same name (in any casing) is checked against the admin's password rather than any campaign's.
+A volunteer is a name in an organization, matched ignoring case, spacing, and accents ("Zoé  Tremblay" and "zoe tremblay" are one person). When a typed name doesn't match exactly, sign-in offers up to five close names to pick from — "Sam" offers "Sam Lee" — and, in an open campaign, "I'm new". The browser also remembers the last name used and pre-fills it. Campaigns are open by default: anyone with the password can sign in, and doing so adds them to the campaign's roster. A campaign can instead require its roster, so volunteers pick their name from the list organizers keep and can't add themselves.
 
 ### Seed contacts
 
 Contacts are seeded from a CSV export, not synced live from Qomon (a future spec can add live sync). Run:
 
 ```bash
-npm run import-contacts -- <campaign-slug> path/to/file.csv
+npm run import-contacts -- <org-slug> <campaign-slug> path/to/file.csv
 ```
+
+The same person can be in several campaigns; importing only ever adds to or updates the named campaign.
 
 The CSV needs a header row (column order doesn't matter). Either Qomon's own export headers or the equivalent snake_case names work:
 
@@ -177,11 +164,11 @@ Rows are upserted by `qomon_id`; phone numbers are validated and normalized the 
 
 ### Upload the voicemail
 
-Each campaign has its own voicemail recording, uploaded as an MP3 from its settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed). Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
+Each campaign has its own voicemail recording, uploaded as an MP3 from its settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed). Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
 
 ## 3. Twilio setup
 
-The application needs five Twilio values. The Account Auth Token and the API Key Secret are different credentials and are not interchangeable.
+Each organization calls through its own Twilio **subaccount**, so its numbers and costs stay separate while billing rolls up to the parent account. The steps below set up the default organization through env vars; another organization gets the same six values from its own subaccount, stored encrypted on its organization row. The Account Auth Token and the API Key Secret are different credentials and are not interchangeable.
 
 | Environment variable | Format | Where to obtain it | Purpose |
 | --- | --- | --- | --- |
@@ -251,6 +238,8 @@ The application must already have a stable public HTTPS address. In **Voice → 
 4. Set the HTTP method to **POST** and save.
 5. Copy the resulting `AP...` SID into `TWILIO_TWIML_APP_SID`.
 
+For any organization other than the default, create the TwiML App inside that organization's subaccount and add its id to the URL — `https://dial.example.ca/api/twilio/browser?org=<organization-id>` — because Twilio signs each subaccount's webhooks with that subaccount's own auth token, and the app checks the signature against the organization the URL names. Every other webhook URL the app hands Twilio already carries it.
+
 Leave the TwiML App's fallback and status callback fields blank. Recipient status callback URLs are attached automatically by the application when each call begins.
 
 ### 6. Lock outbound calling to Canada
@@ -271,7 +260,7 @@ Before the pilot, configure Twilio usage triggers or spending alerts. The applic
 
 ## 4. Qomon setup
 
-Qomon is no longer a read-only reference — completed calls write outcomes and support-level updates back to it. Set:
+Qomon is no longer a read-only reference — completed calls write outcomes and support-level updates back to it. Each organization syncs to its own Qomon account (two organizations may share a key and are still kept apart); the env vars below are the default organization's. An organization with no key keeps its interactions and syncs them once one is set. Set:
 
 ```env
 QOMON_API_KEY=replace_me
@@ -321,7 +310,7 @@ Real carrier calls and 30-call concurrency cannot be proven by the local automat
 
 ### Replace the voicemail
 
-Upload a new MP3 from that campaign's settings page at `/admin/campaigns/[id]` (an owner or super-admin can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
+Upload a new MP3 from that campaign's settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
 
 ### Review recent calls
 

@@ -1,9 +1,10 @@
-import type { Campaign, CampaignOwner } from "@/lib/campaigns/domain";
+import type { Campaign } from "@/lib/campaigns/domain";
 import type { CampaignRepository } from "@/lib/campaigns/service";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 interface CampaignRow {
   id: string;
+  org_id: string;
   name: string;
   slug: string;
   call_script: string;
@@ -13,16 +14,18 @@ interface CampaignRow {
   repeat_contacts: boolean;
   sync_to_qomon: boolean;
   callbacks_enabled: boolean;
+  require_roster: boolean;
   created_at: string;
   updated_at: string;
 }
 
 const CAMPAIGN_COLUMNS =
-  "id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, repeat_contacts, sync_to_qomon, callbacks_enabled, created_at, updated_at";
+  "id, org_id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, repeat_contacts, sync_to_qomon, callbacks_enabled, require_roster, created_at, updated_at";
 
 function toCampaign(row: CampaignRow): Campaign {
   return {
     id: row.id,
+    orgId: row.org_id,
     name: row.name,
     slug: row.slug,
     callScript: row.call_script,
@@ -32,6 +35,7 @@ function toCampaign(row: CampaignRow): Campaign {
     repeatContacts: row.repeat_contacts,
     syncToQomon: row.sync_to_qomon,
     callbacksEnabled: row.callbacks_enabled,
+    requireRoster: row.require_roster,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -41,6 +45,7 @@ export class SupabaseCampaignRepository implements CampaignRepository {
   private readonly admin = createAdminSupabaseClient();
 
   async create(input: {
+    orgId: string;
     name: string;
     slug: string;
     passwordHash: string;
@@ -51,6 +56,7 @@ export class SupabaseCampaignRepository implements CampaignRepository {
     const { data, error } = await this.admin
       .from("campaigns")
       .insert({
+        org_id: input.orgId,
         name: input.name,
         slug: input.slug,
         volunteer_password_hash: input.passwordHash,
@@ -84,61 +90,14 @@ export class SupabaseCampaignRepository implements CampaignRepository {
     return data ? toCampaign(data as CampaignRow) : null;
   }
 
-  async listAll(): Promise<Campaign[]> {
-    const { data, error } = await this.admin.from("campaigns").select(CAMPAIGN_COLUMNS).order("name");
+  async listByOrg(orgId: string): Promise<Campaign[]> {
+    const { data, error } = await this.admin
+      .from("campaigns")
+      .select(CAMPAIGN_COLUMNS)
+      .eq("org_id", orgId)
+      .order("name");
     if (error) throw error;
     return ((data || []) as CampaignRow[]).map(toCampaign);
-  }
-
-  async listForOwner(adminId: string): Promise<Campaign[]> {
-    const { data, error } = await this.admin
-      .from("campaign_owners")
-      .select(`campaign:campaigns(${CAMPAIGN_COLUMNS})`)
-      .eq("admin_id", adminId);
-    if (error) throw error;
-    return ((data || []) as unknown as Array<{ campaign: CampaignRow | null }>)
-      .map((row) => row.campaign)
-      .filter((row): row is CampaignRow => Boolean(row))
-      .map(toCampaign)
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  async listOwners(campaignId: string): Promise<CampaignOwner[]> {
-    const { data, error } = await this.admin
-      .from("campaign_owners")
-      .select("admin_id, admin:admins(name)")
-      .eq("campaign_id", campaignId);
-    if (error) throw error;
-    return ((data || []) as unknown as Array<{ admin_id: string; admin: { name: string } | null }>).map(
-      (row) => ({ adminId: row.admin_id, name: row.admin?.name || "" }),
-    );
-  }
-
-  async isOwner(campaignId: string, adminId: string): Promise<boolean> {
-    const { data, error } = await this.admin
-      .from("campaign_owners")
-      .select("admin_id")
-      .eq("campaign_id", campaignId)
-      .eq("admin_id", adminId)
-      .maybeSingle();
-    if (error) throw error;
-    return Boolean(data);
-  }
-
-  async addOwner(campaignId: string, adminId: string): Promise<void> {
-    const { error } = await this.admin
-      .from("campaign_owners")
-      .upsert({ campaign_id: campaignId, admin_id: adminId }, { onConflict: "campaign_id,admin_id" });
-    if (error) throw error;
-  }
-
-  async removeOwner(campaignId: string, adminId: string): Promise<void> {
-    const { error } = await this.admin
-      .from("campaign_owners")
-      .delete()
-      .eq("campaign_id", campaignId)
-      .eq("admin_id", adminId);
-    if (error) throw error;
   }
 
   async updateName(campaignId: string, name: string): Promise<void> {
@@ -174,6 +133,19 @@ export class SupabaseCampaignRepository implements CampaignRepository {
     const { error } = await this.admin
       .from("campaigns")
       .update({ callbacks_enabled: callbacksEnabled })
+      .eq("id", campaignId);
+    if (error) throw error;
+  }
+
+  async updateActive(campaignId: string, isActive: boolean): Promise<void> {
+    const { error } = await this.admin.from("campaigns").update({ is_active: isActive }).eq("id", campaignId);
+    if (error) throw error;
+  }
+
+  async updateRequireRoster(campaignId: string, requireRoster: boolean): Promise<void> {
+    const { error } = await this.admin
+      .from("campaigns")
+      .update({ require_roster: requireRoster })
       .eq("id", campaignId);
     if (error) throw error;
   }

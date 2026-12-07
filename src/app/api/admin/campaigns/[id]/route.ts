@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveAdminActor } from "@/lib/auth/admins";
-import { requireAdminSession } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/guards";
 import {
   getManagedCampaign,
   renameCampaign,
@@ -8,16 +7,25 @@ import {
   setCampaignPrioritizeDonors,
   setCampaignDeprioritizeMembers,
   setCampaignCallbacksEnabled,
+  setCampaignActive,
+  setCampaignRequireRoster,
 } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdminSession();
-    const actor = await resolveAdminActor(session);
+    const actor = await requireStaff();
     const { id } = await params;
-    const body = (await request.json().catch(() => null)) as { name?: unknown; callScript?: unknown; prioritizeDonors?: unknown; deprioritizeMembers?: unknown; callbacksEnabled?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as {
+      name?: unknown;
+      callScript?: unknown;
+      prioritizeDonors?: unknown;
+      deprioritizeMembers?: unknown;
+      callbacksEnabled?: unknown;
+      isActive?: unknown;
+      requireRoster?: unknown;
+    } | null;
     const repository = new SupabaseCampaignRepository();
 
     if (typeof body?.name === "string") {
@@ -34,6 +42,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     if (typeof body?.callbacksEnabled === "boolean") {
       await setCampaignCallbacksEnabled(id, body.callbacksEnabled, actor, repository);
+    }
+    if (typeof body?.isActive === "boolean") {
+      await setCampaignActive(id, body.isActive, actor, repository);
+    }
+    if (typeof body?.requireRoster === "boolean") {
+      await setCampaignRequireRoster(id, body.requireRoster, actor, repository);
     }
 
     const campaign = await getManagedCampaign(id, actor, repository);

@@ -1,4 +1,4 @@
-import { requireVolunteerSession } from "@/lib/auth/session";
+import { requireVolunteerIdentity } from "@/lib/auth/guards";
 import { hangUpOwnedCall } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -9,12 +9,12 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireVolunteerSession();
+    const { session } = await requireVolunteerIdentity();
     const { id } = await params;
     const call = await hangUpOwnedCall(
-      { id, userId: user.id },
+      { id, userId: session.id },
       new SupabaseCallRepository(),
-      createTwilioVoiceProvider(),
+      await createTwilioVoiceProvider(session.orgId),
     );
     return Response.json({ call: publicCall(call) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

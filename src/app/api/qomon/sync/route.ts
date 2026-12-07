@@ -1,16 +1,13 @@
 import { getCronConfig } from "@/lib/config";
-import { createQomonClient } from "@/lib/qomon/client";
+import { SupabaseOrganizationRepository } from "@/lib/organizations/supabase-repository";
+import { createQomonClient, type QomonClient } from "@/lib/qomon/client";
 import { syncInteractionToQomon } from "@/lib/qomon/sync";
 import { SupabaseQomonSyncRepository } from "@/lib/qomon/supabase-sync-repository";
 
-async function retryUnsyncedInteractions(request: Request) {
-  const { cronSecret } = getCronConfig();
-  if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const client = createQomonClient();
-  const syncRepository = new SupabaseQomonSyncRepository(client);
+// One organization's pass: refresh its support levels, then retry what's
+// still unsynced, all with its own Qomon key.
+async function syncOrganization(orgId: string, client: QomonClient): Promise<number> {
+  const syncRepository = new SupabaseQomonSyncRepository(client, orgId);
 
   // Refresh before retrying, so the retries below see each level's current
   // form id and value. A failed refresh shouldn't block the retries: the
@@ -18,7 +15,7 @@ async function retryUnsyncedInteractions(request: Request) {
   try {
     await syncRepository.refreshSupportLevels(await client.listSupportLevels());
   } catch (error) {
-    console.error("[qomon-sync] support level refresh failed", error);
+    console.error(`[qomon-sync] support level refresh failed for organization ${orgId}`, error);
   }
 
   const pending = await syncRepository.listUnsyncedInteractions();
@@ -40,7 +37,35 @@ async function retryUnsyncedInteractions(request: Request) {
     );
   }
 
-  return Response.json({ retried: pending.length }, { headers: { "Cache-Control": "no-store" } });
+  return pending.length;
+}
+
+async function retryUnsyncedInteractions(request: Request) {
+  const { cronSecret } = getCronConfig();
+  if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const organizations = await new SupabaseOrganizationRepository().listAll();
+  const results: Array<{ organization: string; retried?: number; skipped?: string; failed?: string }> = [];
+
+  // One organization failing -- a revoked key, Qomon down for that account --
+  // mustn't stop the others from syncing.
+  for (const organization of organizations) {
+    try {
+      const client = await createQomonClient(organization.id);
+      if (!client) {
+        results.push({ organization: organization.slug, skipped: "no Qomon key" });
+        continue;
+      }
+      results.push({ organization: organization.slug, retried: await syncOrganization(organization.id, client) });
+    } catch (error) {
+      console.error(`[qomon-sync] sync failed for organization ${organization.slug}`, error);
+      results.push({ organization: organization.slug, failed: error instanceof Error ? error.message : "error" });
+    }
+  }
+
+  return Response.json({ organizations: results }, { headers: { "Cache-Control": "no-store" } });
 }
 
 // The Vercel schedule calls this with POST (and sends CRON_SECRET as the

@@ -1,5 +1,6 @@
 export interface Campaign {
   id: string;
+  orgId: string;
   name: string;
   slug: string;
   callScript: string;
@@ -9,13 +10,11 @@ export interface Campaign {
   repeatContacts: boolean;
   syncToQomon: boolean;
   callbacksEnabled: boolean;
+  // Only volunteers an organizer put on the roster can sign in; open
+  // campaigns add whoever signs in.
+  requireRoster: boolean;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface CampaignOwner {
-  adminId: string;
-  name: string;
 }
 
 export function slugify(name: string): string {

@@ -4,9 +4,9 @@ import { importContactRows, readContactsCsv } from "./lib/contacts-import";
 import { loadScriptEnv, scriptArgs } from "./lib/script-env";
 
 async function main() {
-  const [campaignSlug, filePath] = scriptArgs();
-  if (!campaignSlug || !filePath) {
-    console.error("Usage: npm run import-contacts -- [--prod] <campaign-slug> path/to/file.csv");
+  const [orgSlug, campaignSlug, filePath] = scriptArgs();
+  if (!orgSlug || !campaignSlug || !filePath) {
+    console.error("Usage: npm run import-contacts -- [--prod] <org-slug> <campaign-slug> path/to/file.csv");
     process.exit(1);
   }
 
@@ -16,9 +16,26 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  // Naming the organization as well as the campaign means a slug typed from
+  // memory can't load contacts into another organization's campaign.
+  const { data: org, error: orgError } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("slug", orgSlug)
+    .maybeSingle();
+  if (orgError) {
+    console.error(`Failed to look up organization "${orgSlug}": ${orgError.message}`);
+    process.exit(1);
+  }
+  if (!org) {
+    console.error(`No organization found with slug "${orgSlug}".`);
+    process.exit(1);
+  }
+
   const { data: campaign, error: campaignError } = await admin
     .from("campaigns")
     .select("id")
+    .eq("org_id", org.id)
     .eq("slug", campaignSlug)
     .maybeSingle();
   if (campaignError) {
@@ -26,7 +43,7 @@ async function main() {
     process.exit(1);
   }
   if (!campaign) {
-    console.error(`No campaign found with slug "${campaignSlug}".`);
+    console.error(`No campaign "${campaignSlug}" in organization "${orgSlug}".`);
     process.exit(1);
   }
 

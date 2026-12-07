@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSessionToken } from "@/lib/auth/session";
 import { hashPassword } from "@/lib/auth/password";
 
-const findAdminByName = vi.fn();
-const updateAdminPassword = vi.fn();
+const findById = vi.fn();
+const updatePassword = vi.fn();
 
-vi.mock("@/lib/auth/admins", () => ({
-  findAdminByName,
-  updateAdminPassword,
+vi.mock("@/lib/auth/staff", () => ({
+  SupabaseStaffRepository: class {
+    findById = findById;
+    updatePassword = updatePassword;
+  },
 }));
 
 let sessionCookieValue: string | undefined;
@@ -33,10 +35,25 @@ function jsonRequest(body: unknown) {
   });
 }
 
+async function staffMember(password: string) {
+  return {
+    id: "admin-1",
+    name: "Will",
+    passwordHash: await hashPassword(password),
+    isSuperAdmin: false,
+    mustChangePassword: false,
+  };
+}
+
 describe("POST /api/admin/password", () => {
   beforeEach(() => {
     vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
-    sessionCookieValue = createSessionToken("Will", "admin", null).token;
+    sessionCookieValue = createSessionToken({
+      role: "staff",
+      staffId: "admin-1",
+      orgId: "org-1",
+      name: "Will",
+    }).token;
   });
 
   afterEach(() => {
@@ -45,52 +62,52 @@ describe("POST /api/admin/password", () => {
     sessionCookieValue = undefined;
   });
 
-  it("updates the admin's password when the current password is correct", async () => {
-    findAdminByName.mockResolvedValue({
-      id: "admin-1",
-      name: "Will",
-      passwordHash: await hashPassword("smallcat"),
-    });
-    updateAdminPassword.mockResolvedValue(undefined);
+  it("updates the staff member's password when the current password is correct", async () => {
+    findById.mockResolvedValue(await staffMember("smallcat"));
+    updatePassword.mockResolvedValue(undefined);
 
     const response = await POST(
       jsonRequest({ currentPassword: "smallcat", newPassword: "new-password-123" }),
     );
 
     expect(response.status).toBe(200);
-    expect(updateAdminPassword).toHaveBeenCalledTimes(1);
-    const [id, newHash] = updateAdminPassword.mock.calls[0];
+    expect(findById).toHaveBeenCalledWith("admin-1");
+    expect(updatePassword).toHaveBeenCalledTimes(1);
+    const [id, newHash] = updatePassword.mock.calls[0];
     expect(id).toBe("admin-1");
     expect(newHash).not.toBe("smallcat");
     expect(newHash).toMatch(/^scrypt:/);
   });
 
   it("rejects an incorrect current password", async () => {
-    findAdminByName.mockResolvedValue({
-      id: "admin-1",
-      name: "Will",
-      passwordHash: await hashPassword("smallcat"),
-    });
+    findById.mockResolvedValue(await staffMember("smallcat"));
 
     const response = await POST(
       jsonRequest({ currentPassword: "wrong", newPassword: "new-password-123" }),
     );
 
     expect(response.status).toBe(401);
-    expect(updateAdminPassword).not.toHaveBeenCalled();
+    expect(updatePassword).not.toHaveBeenCalled();
   });
 
   it("rejects a new password that is too short", async () => {
-    findAdminByName.mockResolvedValue({
-      id: "admin-1",
-      name: "Will",
-      passwordHash: await hashPassword("smallcat"),
-    });
+    findById.mockResolvedValue(await staffMember("smallcat"));
 
     const response = await POST(jsonRequest({ currentPassword: "smallcat", newPassword: "short" }));
 
     expect(response.status).toBe(400);
-    expect(updateAdminPassword).not.toHaveBeenCalled();
+    expect(updatePassword).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the session's staff member no longer exists", async () => {
+    findById.mockResolvedValue(null);
+
+    const response = await POST(
+      jsonRequest({ currentPassword: "smallcat", newPassword: "new-password-123" }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(updatePassword).not.toHaveBeenCalled();
   });
 
   it("rejects a request with no session", async () => {
@@ -101,17 +118,24 @@ describe("POST /api/admin/password", () => {
     );
 
     expect(response.status).toBe(401);
-    expect(updateAdminPassword).not.toHaveBeenCalled();
+    expect(updatePassword).not.toHaveBeenCalled();
   });
 
-  it("rejects a volunteer session (non-admin)", async () => {
-    sessionCookieValue = createSessionToken("Jamie Rivera", "volunteer", "66666666-6666-4666-8666-666666666666").token;
+  it("rejects a volunteer session (non-staff)", async () => {
+    sessionCookieValue = createSessionToken({
+      role: "volunteer",
+      volunteerId: "volunteer-1",
+      campaignId: "66666666-6666-4666-8666-666666666666",
+      orgId: "org-1",
+      name: "Jamie Rivera",
+    }).token;
 
     const response = await POST(
       jsonRequest({ currentPassword: "smallcat", newPassword: "new-password-123" }),
     );
 
     expect(response.status).toBe(401);
-    expect(updateAdminPassword).not.toHaveBeenCalled();
+    expect(updatePassword).not.toHaveBeenCalled();
+    expect(findById).not.toHaveBeenCalled();
   });
 });

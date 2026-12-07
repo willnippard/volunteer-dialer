@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { findAdminByName, updateAdminName } from "@/lib/auth/admins";
-import { createSessionToken, requireAdminSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { createSessionToken, requireStaffSession, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/auth/session";
+import { normalizeStaffName, SupabaseStaffRepository } from "@/lib/auth/staff";
 import { safeErrorResponse } from "@/lib/http-error";
 
 export async function POST(request: Request) {
   try {
-    const session = await requireAdminSession();
+    const session = await requireStaffSession();
 
     const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
@@ -14,32 +14,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Enter a name." }, { status: 400 });
     }
 
-    const admin = await findAdminByName(session.name);
-    if (!admin) {
-      return NextResponse.json({ error: "Could not find your admin account." }, { status: 401 });
+    const repository = new SupabaseStaffRepository();
+    const staff = await repository.findById(session.staffId);
+    if (!staff) {
+      return NextResponse.json({ error: "Could not find your account." }, { status: 401 });
     }
 
-    if (name.toLowerCase() !== admin.name.toLowerCase()) {
-      const existing = await findAdminByName(name);
-      if (existing && existing.id !== admin.id) {
+    // Names are unique across the platform: sign-in looks staff up by name.
+    if (normalizeStaffName(name) !== normalizeStaffName(staff.name)) {
+      const existing = await repository.findByName(name);
+      if (existing && existing.id !== staff.id) {
         return NextResponse.json({ error: "That name is already taken." }, { status: 409 });
       }
     }
 
-    await updateAdminName(admin.id, name);
+    await repository.updateName(staff.id, name);
 
-    // The session cookie is signed with the admin's name (see session.ts), so
-    // it must be re-issued here or the next request would fail to resolve
-    // back to this admin row until they signed in again.
-    const { token, maxAgeSeconds } = createSessionToken(name, session.role, session.campaignId);
+    // The session resolves staff by id, so it keeps working; it's re-issued
+    // only so the name shown in the nav is current.
+    const { token, maxAgeSeconds } = createSessionToken({ ...session, name });
     const response = NextResponse.json({ ok: true });
-    response.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: maxAgeSeconds,
-    });
+    response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(maxAgeSeconds));
     return response;
   } catch (error) {
     return safeErrorResponse(error);

@@ -7,8 +7,6 @@ const eq = vi.fn();
 const select = vi.fn();
 const insert = vi.fn();
 const update = vi.fn();
-const del = vi.fn();
-const upsert = vi.fn();
 const from = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -22,46 +20,54 @@ const { SupabaseCampaignRepository } = await import("@/lib/campaigns/supabase-re
 
 const campaignRow = {
   id: "campaign-1",
+  org_id: "org-1",
   name: "Spring Canvass",
   slug: "spring-canvass",
   call_script: "Hi, I'm calling on behalf of...",
   is_active: true,
+  prioritize_donors: false,
+  deprioritize_members: false,
   repeat_contacts: false,
   sync_to_qomon: true,
   callbacks_enabled: false,
+  require_roster: false,
   created_at: "2026-08-18T12:00:00.000Z",
   updated_at: "2026-08-18T12:00:00.000Z",
 };
 
 const expectedCampaign = {
   id: "campaign-1",
+  orgId: "org-1",
   name: "Spring Canvass",
   slug: "spring-canvass",
   callScript: "Hi, I'm calling on behalf of...",
   isActive: true,
+  prioritizeDonors: false,
+  deprioritizeMembers: false,
   repeatContacts: false,
   syncToQomon: true,
   callbacksEnabled: false,
+  requireRoster: false,
   createdAt: "2026-08-18T12:00:00.000Z",
   updatedAt: "2026-08-18T12:00:00.000Z",
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  from.mockReturnValue({ select, insert, update, delete: del, upsert });
+  from.mockReturnValue({ select, insert, update });
   select.mockReturnValue({ eq, order, single, maybeSingle });
   eq.mockReturnValue({ eq, maybeSingle, single });
   insert.mockReturnValue({ select });
   update.mockReturnValue({ eq });
-  del.mockReturnValue({ eq });
 });
 
 describe("SupabaseCampaignRepository.create", () => {
-  it("inserts and maps the returned row to a Campaign", async () => {
+  it("inserts into the actor's organization and maps the returned row to a Campaign", async () => {
     single.mockResolvedValue({ data: campaignRow, error: null });
     const repository = new SupabaseCampaignRepository();
 
     const result = await repository.create({
+      orgId: "org-1",
       name: "Spring Canvass",
       slug: "spring-canvass",
       passwordHash: "scrypt:aa:bb",
@@ -72,6 +78,7 @@ describe("SupabaseCampaignRepository.create", () => {
 
     expect(from).toHaveBeenCalledWith("campaigns");
     expect(insert).toHaveBeenCalledWith({
+      org_id: "org-1",
       name: "Spring Canvass",
       slug: "spring-canvass",
       volunteer_password_hash: "scrypt:aa:bb",
@@ -92,6 +99,7 @@ describe("SupabaseCampaignRepository.create", () => {
     const repository = new SupabaseCampaignRepository();
 
     const result = await repository.create({
+      orgId: "org-1",
       name: "Demo Campaign",
       slug: "demo-campaign",
       passwordHash: "scrypt:aa:bb",
@@ -101,6 +109,7 @@ describe("SupabaseCampaignRepository.create", () => {
     });
 
     expect(insert).toHaveBeenCalledWith({
+      org_id: "org-1",
       name: "Demo Campaign",
       slug: "demo-campaign",
       volunteer_password_hash: "scrypt:aa:bb",
@@ -119,6 +128,7 @@ describe("SupabaseCampaignRepository.create", () => {
 
     await expect(
       repository.create({
+        orgId: "org-1",
         name: "x",
         slug: "x",
         passwordHash: "scrypt:aa:bb",
@@ -164,36 +174,60 @@ describe("SupabaseCampaignRepository.listActivePasswordHashes", () => {
   });
 });
 
-describe("SupabaseCampaignRepository owners", () => {
-  it("isOwner returns true when a row is found and false otherwise", async () => {
-    maybeSingle.mockResolvedValueOnce({ data: { admin_id: "admin-1" }, error: null });
-    maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+describe("SupabaseCampaignRepository.listByOrg", () => {
+  it("lists only the organization's campaigns, ordered by name", async () => {
+    order.mockResolvedValue({ data: [campaignRow], error: null });
+    eq.mockReturnValue({ order });
     const repository = new SupabaseCampaignRepository();
 
-    expect(await repository.isOwner("campaign-1", "admin-1")).toBe(true);
-    expect(await repository.isOwner("campaign-1", "admin-2")).toBe(false);
+    const result = await repository.listByOrg("org-1");
+
+    expect(from).toHaveBeenCalledWith("campaigns");
+    expect(select).toHaveBeenCalledWith(expect.stringContaining("org_id"));
+    expect(select).toHaveBeenCalledWith(expect.stringContaining("require_roster"));
+    expect(eq).toHaveBeenCalledWith("org_id", "org-1");
+    expect(order).toHaveBeenCalledWith("name");
+    expect(result).toEqual([expectedCampaign]);
   });
 
-  it("addOwner upserts a campaign_owners row", async () => {
-    upsert.mockResolvedValue({ error: null });
+  it("throws when the query returns an error", async () => {
+    const dbError = new Error("boom");
+    order.mockResolvedValue({ data: null, error: dbError });
+    eq.mockReturnValue({ order });
     const repository = new SupabaseCampaignRepository();
 
-    await repository.addOwner("campaign-1", "admin-1");
+    await expect(repository.listByOrg("org-1")).rejects.toBe(dbError);
+  });
+});
 
-    expect(from).toHaveBeenCalledWith("campaign_owners");
-    expect(upsert).toHaveBeenCalledWith(
-      { campaign_id: "campaign-1", admin_id: "admin-1" },
-      { onConflict: "campaign_id,admin_id" },
-    );
+describe("SupabaseCampaignRepository.updateActive / updateRequireRoster", () => {
+  it("updateActive writes is_active for the campaign", async () => {
+    eq.mockResolvedValue({ error: null });
+    const repository = new SupabaseCampaignRepository();
+
+    await repository.updateActive("campaign-1", false);
+
+    expect(from).toHaveBeenCalledWith("campaigns");
+    expect(update).toHaveBeenCalledWith({ is_active: false });
+    expect(eq).toHaveBeenCalledWith("id", "campaign-1");
   });
 
-  it("removeOwner deletes the matching campaign_owners row", async () => {
-    eq.mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
+  it("updateRequireRoster writes require_roster for the campaign", async () => {
+    eq.mockResolvedValue({ error: null });
     const repository = new SupabaseCampaignRepository();
 
-    await repository.removeOwner("campaign-1", "admin-1");
+    await repository.updateRequireRoster("campaign-1", true);
 
-    expect(from).toHaveBeenCalledWith("campaign_owners");
-    expect(del).toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith({ require_roster: true });
+    expect(eq).toHaveBeenCalledWith("id", "campaign-1");
+  });
+
+  it("throws when the update returns an error", async () => {
+    const dbError = new Error("boom");
+    eq.mockResolvedValue({ error: dbError });
+    const repository = new SupabaseCampaignRepository();
+
+    await expect(repository.updateActive("campaign-1", true)).rejects.toBe(dbError);
+    await expect(repository.updateRequireRoster("campaign-1", true)).rejects.toBe(dbError);
   });
 });

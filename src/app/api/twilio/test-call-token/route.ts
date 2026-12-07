@@ -6,7 +6,7 @@ export async function POST() {
   try {
     const user = await requireSession();
     return Response.json(
-      { token: createVoiceToken(user.id) },
+      { token: await createVoiceToken(user.id, user.orgId) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

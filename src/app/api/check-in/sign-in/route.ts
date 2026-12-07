@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { createSessionToken, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/auth/session";
+import { safeErrorResponse } from "@/lib/http-error";
+import { getDefaultOrganizationId } from "@/lib/organizations/credentials";
 
 // Comparing fixed-length digests rather than the raw strings keeps the check
 // timing-independent of how much of the password was correct.
@@ -33,14 +35,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Enter your name and the event password." }, { status: 401 });
   }
 
-  const { token, maxAgeSeconds } = createSessionToken(name, "event", null);
-  const response = NextResponse.json({ ok: true });
-  response.cookies.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: maxAgeSeconds,
-  });
-  return response;
+  try {
+    // Door check-in predates organizations and still runs for the default one.
+    const orgId = await getDefaultOrganizationId();
+    const { token, maxAgeSeconds } = createSessionToken({ role: "event", orgId, name });
+    const response = NextResponse.json({ ok: true });
+    response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(maxAgeSeconds));
+    return response;
+  } catch (error) {
+    return safeErrorResponse(error);
+  }
 }

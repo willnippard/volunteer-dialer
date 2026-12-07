@@ -8,11 +8,20 @@ import {
   submitInteraction,
   type ContactRepository,
   type SupportLevelOption,
+  type VolunteerRef,
 } from "@/lib/contacts/service";
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
 
 const contactId = "44444444-4444-4444-8444-444444444444";
 const campaignId = "campaign-1";
+const orgId = "org-1";
+
+const volunteer: VolunteerRef = {
+  orgId,
+  campaignId,
+  volunteerId: "volunteer-1",
+  volunteerName: "Jamie Rivera",
+};
 
 const baseContact: Contact = {
   id: contactId,
@@ -35,10 +44,11 @@ const baseContact: Contact = {
 
 class FakeContactRepository implements ContactRepository {
   claimResult: Contact | null = baseContact;
-  claimCalls: Array<{ volunteerName: string; campaignId: string }> = [];
+  claimCalls: VolunteerRef[] = [];
+  supportLevelOrgIds: string[] = [];
   supportLevels: SupportLevelOption[] = [{ label: "Strong supporter", qomonOptionId: 9 }];
   inserted: Array<Parameters<ContactRepository["insertInteraction"]>[0]> = [];
-  released: Array<{ contactId: string; volunteerName: string }> = [];
+  released: Array<{ contactId: string; volunteer: VolunteerRef }> = [];
   releaseError: Error | null = null;
   stats = { total: 0, called: 0, claimed: 0 };
   // The campaign the fake's contact belongs to. Tests that exercise the
@@ -47,8 +57,8 @@ class FakeContactRepository implements ContactRepository {
   // submitInteraction inputs below use.
   contactCampaignId: string | null = campaignId;
 
-  async claimNext(volunteerName: string, campaignId: string): Promise<Contact | null> {
-    this.claimCalls.push({ volunteerName, campaignId });
+  async claimNext(volunteer: VolunteerRef): Promise<Contact | null> {
+    this.claimCalls.push(volunteer);
     return this.claimResult;
   }
 
@@ -68,6 +78,7 @@ class FakeContactRepository implements ContactRepository {
 
   async insertInteraction(input: {
     contactId: string;
+    volunteerId: string;
     volunteerName: string;
     outcome: ContactOutcome;
     notes: string | null;
@@ -99,28 +110,29 @@ class FakeContactRepository implements ContactRepository {
     };
   }
 
-  async listActiveSupportLevels(): Promise<SupportLevelOption[]> {
+  async listActiveSupportLevels(orgId: string): Promise<SupportLevelOption[]> {
+    this.supportLevelOrgIds.push(orgId);
     return this.supportLevels;
   }
 
-  async releaseContact(contactId: string, volunteerName: string): Promise<void> {
+  async releaseContact(contactId: string, volunteer: VolunteerRef): Promise<void> {
     if (this.releaseError) throw this.releaseError;
-    this.released.push({ contactId, volunteerName });
+    this.released.push({ contactId, volunteer });
   }
 }
 
 describe("claimNextContact", () => {
-  it("returns the repository's claimed contact and passes the campaign id through", async () => {
+  it("returns the repository's claimed contact and passes the volunteer through", async () => {
     const repository = new FakeContactRepository();
-    const result = await claimNextContact("Jamie Rivera", "campaign-1", repository);
+    const result = await claimNextContact(volunteer, repository);
     expect(result).toEqual(baseContact);
-    expect(repository.claimCalls).toEqual([{ volunteerName: "Jamie Rivera", campaignId: "campaign-1" }]);
+    expect(repository.claimCalls).toEqual([volunteer]);
   });
 
   it("returns null when no contact is available", async () => {
     const repository = new FakeContactRepository();
     repository.claimResult = null;
-    const result = await claimNextContact("Jamie Rivera", "campaign-1", repository);
+    const result = await claimNextContact(volunteer, repository);
     expect(result).toBeNull();
   });
 });
@@ -156,7 +168,7 @@ describe("submitInteraction", () => {
     const repository = new FakeContactRepository();
     await expect(
       submitInteraction(
-        { contactId: "not-a-uuid", campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        { contactId: "not-a-uuid", volunteer, outcome: "reached" },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
@@ -168,7 +180,7 @@ describe("submitInteraction", () => {
 
     await expect(
       submitInteraction(
-        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        { contactId, volunteer, outcome: "reached" },
         repository,
       ),
     ).rejects.toMatchObject({
@@ -186,7 +198,7 @@ describe("submitInteraction", () => {
 
     await expect(
       submitInteraction(
-        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "reached" },
+        { contactId, volunteer, outcome: "reached" },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
@@ -197,7 +209,7 @@ describe("submitInteraction", () => {
     const repository = new FakeContactRepository();
     await expect(
       submitInteraction(
-        { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "not-a-real-outcome" },
+        { contactId, volunteer, outcome: "not-a-real-outcome" },
         repository,
       ),
     ).rejects.toMatchObject({ code: "INVALID_OUTCOME" });
@@ -209,8 +221,7 @@ describe("submitInteraction", () => {
       submitInteraction(
         {
           contactId,
-          campaignId,
-          volunteerName: "Jamie Rivera",
+          volunteer,
           outcome: "reached",
           supportLevel: "Not a real level",
         },
@@ -219,13 +230,22 @@ describe("submitInteraction", () => {
     ).rejects.toMatchObject({ code: "INVALID_SUPPORT_LEVEL" });
   });
 
+  it("validates the support level against the volunteer's organization", async () => {
+    const repository = new FakeContactRepository();
+    await submitInteraction(
+      { contactId, volunteer, outcome: "reached", supportLevel: "Strong supporter" },
+      repository,
+    );
+
+    expect(repository.supportLevelOrgIds).toEqual([orgId]);
+  });
+
   it("inserts a trimmed interaction with a valid support level", async () => {
     const repository = new FakeContactRepository();
     const result = await submitInteraction(
       {
         contactId,
-        campaignId,
-        volunteerName: "Jamie Rivera",
+        volunteer,
         outcome: "reached",
         notes: "  Great chat  ",
         supportLevel: "Strong supporter",
@@ -237,6 +257,7 @@ describe("submitInteraction", () => {
     expect(repository.inserted).toEqual([
       {
         contactId,
+        volunteerId: "volunteer-1",
         volunteerName: "Jamie Rivera",
         outcome: "reached",
         notes: "Great chat",
@@ -256,13 +277,14 @@ describe("submitInteraction", () => {
   it("stores null notes and support level when omitted", async () => {
     const repository = new FakeContactRepository();
     await submitInteraction(
-      { contactId, campaignId, volunteerName: "Jamie Rivera", outcome: "no_answer" },
+      { contactId, volunteer, outcome: "no_answer" },
       repository,
     );
 
     expect(repository.inserted).toEqual([
       {
         contactId,
+        volunteerId: "volunteer-1",
         volunteerName: "Jamie Rivera",
         outcome: "no_answer",
         notes: null,
@@ -283,8 +305,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
-        campaignId,
-        volunteerName: "Jamie Rivera",
+        volunteer,
         outcome: "reached",
         updateNeeded: true,
         updateNeededNotes: "  Wrong phone number, they gave a new one  ",
@@ -305,8 +326,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
-        campaignId,
-        volunteerName: "Jamie Rivera",
+        volunteer,
         outcome: "reached",
         updateNeeded: false,
         updateNeededNotes: "Leftover text from an unchecked box",
@@ -325,8 +345,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
-        campaignId,
-        volunteerName: "Jamie Rivera",
+        volunteer,
         outcome: "reached",
         callbackRequested: true,
         callbackDays: ["monday", "wednesday"],
@@ -355,8 +374,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
-        campaignId,
-        volunteerName: "Jamie Rivera",
+        volunteer,
         outcome: "reached",
         callbackRequested: true,
         callbackDays: ["monday"],
@@ -377,8 +395,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
-        campaignId,
-        volunteerName: "Jamie Rivera",
+        volunteer,
         outcome: "reached",
         callbackRequested: true,
       },
@@ -397,8 +414,7 @@ describe("submitInteraction", () => {
     await submitInteraction(
       {
         contactId,
-        campaignId,
-        volunteerName: "Jamie Rivera",
+        volunteer,
         outcome: "reached",
         callbackRequested: false,
         callbackDays: ["monday"],
@@ -420,8 +436,7 @@ describe("submitInteraction", () => {
       submitInteraction(
         {
           contactId,
-          campaignId,
-          volunteerName: "Jamie Rivera",
+          volunteer,
           outcome: "reached",
           callbackRequested: true,
           callbackDays: ["someday"],
@@ -438,8 +453,7 @@ describe("submitInteraction", () => {
       submitInteraction(
         {
           contactId,
-          campaignId,
-          volunteerName: "Jamie Rivera",
+          volunteer,
           outcome: "reached",
           callbackRequested: true,
           callbackTimes: ["midnight"],
@@ -452,16 +466,18 @@ describe("submitInteraction", () => {
 });
 
 describe("skipContact", () => {
-  it("releases the contact back to the pool", async () => {
+  it("releases the contact back to the pool as the volunteer's own claim", async () => {
     const repository = new FakeContactRepository();
-    await skipContact(contactId, "Jamie Rivera", repository);
+    await skipContact(contactId, volunteer, repository);
 
-    expect(repository.released).toEqual([{ contactId, volunteerName: "Jamie Rivera" }]);
+    // The whole volunteer goes through, so the repository can scope the
+    // release to this volunteer's claim in this campaign.
+    expect(repository.released).toEqual([{ contactId, volunteer }]);
   });
 
   it("rejects a malformed contact id", async () => {
     const repository = new FakeContactRepository();
-    await expect(skipContact("not-a-uuid", "Jamie Rivera", repository)).rejects.toMatchObject({
+    await expect(skipContact("not-a-uuid", volunteer, repository)).rejects.toMatchObject({
       code: "INVALID_CONTACT_ID",
     });
     expect(repository.released).toEqual([]);
@@ -471,7 +487,7 @@ describe("skipContact", () => {
     const repository = new FakeContactRepository();
     repository.releaseError = new Error("not claimed by you");
 
-    await expect(skipContact(contactId, "Jamie Rivera", repository)).rejects.toThrow(
+    await expect(skipContact(contactId, volunteer, repository)).rejects.toThrow(
       "not claimed by you",
     );
   });
@@ -480,7 +496,8 @@ describe("skipContact", () => {
 describe("listSupportLevels", () => {
   it("returns the repository's active support levels", async () => {
     const repository = new FakeContactRepository();
-    const result = await listSupportLevels(repository);
+    const result = await listSupportLevels(orgId, repository);
     expect(result).toEqual([{ label: "Strong supporter", qomonOptionId: 9 }]);
+    expect(repository.supportLevelOrgIds).toEqual([orgId]);
   });
 });

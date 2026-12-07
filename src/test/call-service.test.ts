@@ -11,6 +11,7 @@ import {
   type VoiceProvider,
 } from "@/lib/calls/service";
 import type { CallPatch, CallSession, CallStatus } from "@/lib/calls/domain";
+import type { VolunteerRef } from "@/lib/contacts/service";
 
 const contactId = "44444444-4444-4444-8444-444444444444";
 
@@ -29,6 +30,13 @@ const baseSession: CallSession = {
   createdAt: "2026-08-18T12:00:00.000Z",
   answeredAt: null,
   endedAt: null,
+};
+
+const volunteer: VolunteerRef = {
+  orgId: "org-1",
+  campaignId: "campaign-1",
+  volunteerId: "volunteer-1",
+  volunteerName: "Jamie Rivera",
 };
 
 class MemoryRepository implements CallRepository {
@@ -118,7 +126,8 @@ describe("call orchestration", () => {
         {
           contactId: "not-a-uuid",
           idempotencyKey: "33333333-3333-4333-8333-333333333333",
-          user: { id: baseSession.userId, name: "Jamie Rivera", role: "volunteer" as const, campaignId: "campaign-1" },
+          sessionId: baseSession.userId,
+          volunteer,
           globalCallLimit: 20,
         },
         repository,
@@ -132,7 +141,8 @@ describe("call orchestration", () => {
     const input = {
       contactId,
       idempotencyKey: "33333333-3333-4333-8333-333333333333",
-      user: { id: baseSession.userId, name: "Jamie Rivera", role: "volunteer" as const, campaignId: "campaign-1" },
+      sessionId: baseSession.userId,
+      volunteer,
       globalCallLimit: 20,
     };
 
@@ -143,20 +153,31 @@ describe("call orchestration", () => {
     expect(repository.sessions.size).toBe(1);
   });
 
-  it("passes the volunteer's campaign id through to the repository", async () => {
+  it("passes the volunteer's organization, campaign and identity through to the repository", async () => {
     const repository = new MemoryRepository();
 
     await createCallSession(
       {
         contactId,
         idempotencyKey: "33333333-3333-4333-8333-333333333333",
-        user: { id: baseSession.userId, name: "Jamie Rivera", role: "volunteer" as const, campaignId: "campaign-9" },
+        sessionId: baseSession.userId,
+        volunteer: { ...volunteer, campaignId: "campaign-9" },
         globalCallLimit: 20,
       },
       repository,
     );
 
-    expect(repository.reservedInputs[0].campaignId).toBe("campaign-9");
+    expect(repository.reservedInputs[0]).toEqual({
+      orgId: "org-1",
+      // The per-login session id owns the call, one active call per browser.
+      userId: baseSession.userId,
+      volunteerId: "volunteer-1",
+      volunteerName: "Jamie Rivera",
+      contactId,
+      campaignId: "campaign-9",
+      idempotencyKey: "33333333-3333-4333-8333-333333333333",
+      globalCallLimit: 20,
+    });
   });
 
   it("does not expose a call session to another volunteer", async () => {

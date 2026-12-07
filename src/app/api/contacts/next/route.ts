@@ -1,15 +1,15 @@
-import { requireVolunteerSession } from "@/lib/auth/session";
+import { requireVolunteer, volunteerRef } from "@/lib/auth/guards";
 import { claimNextContact, countRemainingContacts } from "@/lib/contacts/service";
 import { publicContact, SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
 
 export async function POST() {
   try {
-    const user = await requireVolunteerSession();
+    const context = await requireVolunteer();
     const repository = new SupabaseContactRepository();
-    const contact = await claimNextContact(user.name, user.campaignId, repository);
+    const contact = await claimNextContact(volunteerRef(context), repository);
     // Counted after the claim, so it already excludes the contact just handed out.
-    const { remaining } = await countRemainingContacts(user.campaignId, repository);
+    const { remaining } = await countRemainingContacts(context.campaign.id, repository);
     if (!contact) {
       return Response.json({ available: false, remaining }, { headers: { "Cache-Control": "no-store" } });
     }

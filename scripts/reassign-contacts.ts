@@ -4,7 +4,7 @@ import { readContactsCsv } from "./lib/contacts-import";
 import { planReassignment, type ContactOwnership } from "./lib/reassign-plan";
 import { loadScriptEnv, namedArgs } from "./lib/script-env";
 
-const VALUE_FLAGS = ["csv", "to"] as const;
+const VALUE_FLAGS = ["org", "csv", "to"] as const;
 const CONFIRM_FLAG = "confirm";
 
 // Supabase caps how many values fit in a single .in() filter comfortably;
@@ -12,6 +12,7 @@ const CONFIRM_FLAG = "confirm";
 const CHUNK = 400;
 
 const USAGE = `Usage: npm run reassign-contacts -- [--prod] \\
+  --org <org-slug> \\
   --csv campaign-inbox/<folder>/contacts.csv \\
   --to <campaign-slug> \\
   [--confirm]
@@ -29,22 +30,48 @@ function chunks<T>(items: T[]): T[][] {
   return out;
 }
 
+// Only the organization's own campaigns are read, and later written: the same
+// person can have a row in another organization's campaign, and that row is
+// never this script's to move.
 async function loadOwnership(
   admin: SupabaseClient,
   qomonIds: number[],
+  orgCampaignIds: string[],
 ): Promise<ContactOwnership[]> {
   const owned: ContactOwnership[] = [];
   for (const batch of chunks(qomonIds)) {
     const { data, error } = await admin
       .from("contacts")
       .select("qomon_id, campaign_id, contacted")
-      .in("qomon_id", batch);
+      .in("qomon_id", batch)
+      .in("campaign_id", orgCampaignIds);
     if (error) fail(`Failed to look up contacts: ${error.message}`);
     for (const row of data || []) {
       owned.push({ qomonId: row.qomon_id, campaignId: row.campaign_id, contacted: row.contacted });
     }
   }
   return owned;
+}
+
+// planReassignment expects one row per person. A person already in the target
+// stays put (any other copies stay where they are); a person in several of
+// the organization's other campaigns is ambiguous, so they're reported and
+// left alone rather than guessed at.
+function oneRowPerPerson(
+  owned: ContactOwnership[],
+  targetId: string,
+): { owned: ContactOwnership[]; ambiguous: number[] } {
+  const byPerson = new Map<number, ContactOwnership[]>();
+  for (const row of owned) byPerson.set(row.qomonId, [...(byPerson.get(row.qomonId) || []), row]);
+  const single: ContactOwnership[] = [];
+  const ambiguous: number[] = [];
+  for (const [qomonId, rows] of byPerson) {
+    const inTarget = rows.find((row) => row.campaignId === targetId);
+    if (inTarget) single.push(inTarget);
+    else if (rows.length === 1) single.push(rows[0]);
+    else ambiguous.push(qomonId);
+  }
+  return { owned: single, ambiguous };
 }
 
 async function main() {
@@ -80,13 +107,36 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data: campaigns, error: campaignsError } = await admin.from("campaigns").select("id, slug");
+  const { data: org, error: orgError } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("slug", args.org)
+    .maybeSingle();
+  if (orgError) fail(`Failed to look up organization "${args.org}": ${orgError.message}`);
+  if (!org) fail(`No organization found with slug "${args.org}".`);
+
+  const { data: campaigns, error: campaignsError } = await admin
+    .from("campaigns")
+    .select("id, slug")
+    .eq("org_id", org.id);
   if (campaignsError) fail(`Failed to load campaigns: ${campaignsError.message}`);
   const slugById = new Map((campaigns || []).map((row) => [row.id, row.slug]));
   const target = (campaigns || []).find((row) => row.slug === args.to);
-  if (!target) fail(`No campaign found with slug "${args.to}".`);
+  if (!target) fail(`No campaign "${args.to}" in organization "${args.org}".`);
+  const orgCampaignIds = (campaigns || []).map((row) => row.id);
 
-  const plan = planReassignment(qomonIds, await loadOwnership(admin, qomonIds), target.id);
+  const resolved = oneRowPerPerson(await loadOwnership(admin, qomonIds, orgCampaignIds), target.id);
+  const ambiguous = new Set(resolved.ambiguous);
+  const plan = planReassignment(
+    qomonIds.filter((id) => !ambiguous.has(id)),
+    resolved.owned,
+    target.id,
+  );
+  if (ambiguous.size > 0) {
+    console.log(
+      `\n${ambiguous.size} contact(s) are in more than one of this organization's campaigns and will be left alone: ${[...ambiguous].slice(0, 10).join(", ")}${ambiguous.size > 10 ? ", …" : ""}`,
+    );
+  }
 
   console.log(`\n${qomonIds.length} contact(s) in ${args.csv}:`);
   for (const source of plan.sources) {
@@ -124,7 +174,8 @@ async function main() {
     const { error, count } = await admin
       .from("contacts")
       .update({ campaign_id: target.id }, { count: "exact" })
-      .in("qomon_id", batch);
+      .in("qomon_id", batch)
+      .in("campaign_id", orgCampaignIds.filter((id) => id !== target.id));
     if (error) {
       fail(`Moved ${moved} contact(s), then failed: ${error.message}\nRe-run with --confirm to continue from where it stopped.`);
     }

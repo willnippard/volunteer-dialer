@@ -12,22 +12,29 @@ vi.mock("@/lib/i18n/actions", () => ({
   setLocale: vi.fn(),
 }));
 
-const adminSession: Session = { id: "1", name: "Ada", role: "admin", campaignId: null };
-const volunteerSession: Session = { id: "2", name: "Vera", role: "volunteer", campaignId: "camp-1" };
+const staffSession: Session = { id: "1", name: "Ada", role: "staff", staffId: "staff-1", orgId: "org-1" };
+const volunteerSession: Session = {
+  id: "2",
+  name: "Vera",
+  role: "volunteer",
+  volunteerId: "volunteer-1",
+  campaignId: "camp-1",
+  orgId: "org-1",
+};
 
 describe("GlobalNav", () => {
   afterEach(() => setSignOutLocked(false));
 
-  it("links to the admin panel for an admin session", () => {
-    render(<GlobalNav session={adminSession} locale="en" signOutLabel="Sign out" />);
+  it("links to the admin panel for a staff session", () => {
+    render(<GlobalNav session={staffSession} locale="en" signOutLabel="Sign out" />);
 
     expect(screen.getByRole("link", { name: "Admin panel" })).toHaveAttribute("href", "/admin");
   });
 
   // The sign-out button is the only way off some screens, so it has to be on
   // every one of them -- volunteer and admin alike.
-  it("offers sign out to an admin session", () => {
-    render(<GlobalNav session={adminSession} locale="en" signOutLabel="Sign out" />);
+  it("offers sign out to a staff session", () => {
+    render(<GlobalNav session={staffSession} locale="en" signOutLabel="Sign out" />);
 
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "FR" })).not.toBeInTheDocument();
@@ -40,6 +47,12 @@ describe("GlobalNav", () => {
     expect(button.closest("form")).toHaveAttribute("action", "/api/auth/sign-out");
     expect(button).toHaveAttribute("lang", "fr");
     expect(screen.getByRole("button", { name: "FR" })).toBeInTheDocument();
+  });
+
+  it("does not link a volunteer to the admin panel", () => {
+    render(<GlobalNav session={volunteerSession} locale="en" signOutLabel="Sign out" />);
+
+    expect(screen.queryByRole("link", { name: "Admin panel" })).not.toBeInTheDocument();
   });
 
   it("hides sign out when there is no session", () => {
@@ -58,7 +71,7 @@ describe("GlobalNav", () => {
 });
 
 describe("GlobalNav for door staff", () => {
-  const eventSession: Session = { id: "3", name: "Samm", role: "event", campaignId: null };
+  const eventSession: Session = { id: "3", name: "Samm", role: "event", orgId: "org-1" };
 
   // Door staff aren't choosing a language at a loud entrance, and the check-in
   // screen carries its own links -- so the nav gives them only the way out.

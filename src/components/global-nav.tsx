@@ -15,10 +15,10 @@ export function GlobalNav({
 }) {
   // Every signed-in screen gets the same utility cluster, so nobody is ever
   // stranded on a page with no way out. The admin console is English only, so
-  // admins don't get the language toggle; door staff don't either, since the
+  // staff don't get the language toggle; door staff don't either, since the
   // check-in screen carries its own links and nobody picks a language at a
   // loud entrance.
-  const isAdmin = session?.role === "admin";
+  const isAdmin = session?.role === "staff";
   const isDoorStaff = session?.role === "event";
 
   return (

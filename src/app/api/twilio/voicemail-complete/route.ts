@@ -1,12 +1,10 @@
-import { getServerConfig } from "@/lib/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { hangupTwiml } from "@/lib/twilio/twiml";
-import { parseAndValidateTwilioForm } from "@/lib/twilio/validate-webhook";
+import { validateOrgWebhook } from "@/lib/twilio/validate-webhook";
 
 export async function POST(request: Request) {
   try {
-    const config = getServerConfig();
-    const form = await parseAndValidateTwilioForm(request, config.twilioAuthToken, config.appBaseUrl);
+    const { form } = await validateOrgWebhook(request);
     const sessionId = new URL(request.url).searchParams.get("session") || "";
     const callSid = form.get("CallSid") || "";
     const now = new Date().toISOString();

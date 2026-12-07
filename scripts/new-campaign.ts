@@ -1,17 +1,20 @@
 import { readFileSync, statSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { CALL_SCRIPT } from "../src/lib/call-script";
+import type { StaffActor } from "../src/lib/auth/actor";
 import { slugify } from "../src/lib/campaigns/domain";
 import { CampaignServiceError, createCampaign } from "../src/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "../src/lib/campaigns/supabase-repository";
 import { voicemailObjectPath } from "../src/lib/campaigns/voicemail";
+import { ALL_PERMISSIONS } from "../src/lib/organizations/domain";
 import { importContactRows, readContactsCsv, type ContactRowResult } from "./lib/contacts-import";
 import { loadScriptEnv, namedArgs } from "./lib/script-env";
 
-const VALUE_FLAGS = ["name", "password", "csv", "voicemail", "script"] as const;
+const VALUE_FLAGS = ["org", "name", "password", "csv", "voicemail", "script"] as const;
 const BOOLEAN_FLAGS = ["repeat-contacts", "no-qomon-sync"] as const;
 
 const USAGE = `Usage: npm run new-campaign -- [--prod] \\
+  --org <org-slug> \\
   --name "Campaign Name" \\
   --password <volunteer-password> \\
   --csv campaign-inbox/<folder>/contacts.csv \\
@@ -43,6 +46,7 @@ function readFileOrFail(label: string, path: string): string {
 }
 
 interface ValidatedInput {
+  orgSlug: string;
   name: string;
   slug: string;
   password: string;
@@ -65,7 +69,7 @@ function validateInput(): ValidatedInput {
     fail(`${error instanceof Error ? error.message : error}\n\n${USAGE}`);
   }
 
-  const missing = ["name", "password", "csv", "voicemail"].filter((flag) => !args[flag]);
+  const missing = ["org", "name", "password", "csv", "voicemail"].filter((flag) => !args[flag]);
   if (missing.length > 0) {
     fail(`Missing required option${missing.length > 1 ? "s" : ""} ${missing.map((flag) => `--${flag}`).join(", ")}.\n\n${USAGE}`);
   }
@@ -100,6 +104,7 @@ function validateInput(): ValidatedInput {
   }
 
   return {
+    orgSlug: args.org,
     name,
     slug,
     password: args.password,
@@ -109,6 +114,18 @@ function validateInput(): ValidatedInput {
     syncToQomon: !process.argv.includes("--no-qomon-sync"),
     rows,
     importable,
+  };
+}
+
+function scriptActor(orgId: string): StaffActor {
+  return {
+    staffId: "script",
+    name: "new-campaign script",
+    isSuperAdmin: true,
+    mustChangePassword: false,
+    orgId,
+    role: "org_admin",
+    permissions: ALL_PERMISSIONS,
   };
 }
 
@@ -127,6 +144,14 @@ async function main() {
   });
   const repository = new SupabaseCampaignRepository();
 
+  const { data: org, error: orgError } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("slug", input.orgSlug)
+    .maybeSingle();
+  if (orgError) fail(`Failed to look up organization "${input.orgSlug}": ${orgError.message}`);
+  if (!org) fail(`No organization found with slug "${input.orgSlug}".`);
+
   // createCampaign() would quietly settle for "mike-party-2" if the slug were
   // taken. From a command line that almost always means the same campaign is
   // being set up twice, so stop instead of building a near-duplicate.
@@ -142,14 +167,13 @@ async function main() {
       {
         name: input.name,
         volunteerPassword: input.password,
-        ownerAdminIds: [],
         repeatContacts: input.repeatContacts,
         syncToQomon: input.syncToQomon,
       },
-      // Campaign creation is a super-admin action in the app; reaching the
-      // database with the service-role key from a terminal is the same
-      // privilege, so the script acts as one.
-      { id: "script", isSuperAdmin: true },
+      // Campaign creation is an org admin's action in the app; reaching the
+      // database with the service-role key from a terminal is at least that
+      // privilege, so the script acts as one in the named organization.
+      scriptActor(org.id),
       repository,
     );
   } catch (error) {

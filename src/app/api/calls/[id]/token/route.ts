@@ -1,4 +1,4 @@
-import { requireVolunteerSession } from "@/lib/auth/session";
+import { requireVolunteerIdentity } from "@/lib/auth/guards";
 import { isCallActive } from "@/lib/calls/domain";
 import { getOwnedCall } from "@/lib/calls/service";
 import { SupabaseCallRepository } from "@/lib/calls/supabase-repository";
@@ -10,14 +10,14 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireVolunteerSession();
+    const { session } = await requireVolunteerIdentity();
     const { id } = await params;
-    const call = await getOwnedCall(id, user.id, new SupabaseCallRepository());
+    const call = await getOwnedCall(id, session.id, new SupabaseCallRepository());
     if (!isCallActive(call.status)) {
       return Response.json({ error: "This call has already ended." }, { status: 409 });
     }
     return Response.json(
-      { token: createVoiceToken(user.id) },
+      { token: await createVoiceToken(session.id, session.orgId) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

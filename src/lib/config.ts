@@ -7,15 +7,12 @@ export interface AuthConfig {
   authSessionSecret: string;
 }
 
+// Twilio credentials aren't here: each organization has its own subaccount,
+// read through src/lib/organizations/credentials.ts (the default organization
+// falls back to the TWILIO_* env vars there).
 export interface ServerConfig extends PublicConfig {
   appBaseUrl: string;
   supabaseServiceRoleKey: string;
-  twilioAccountSid: string;
-  twilioApiKeySid: string;
-  twilioApiKeySecret: string;
-  twilioAuthToken: string;
-  twilioTwimlAppSid: string;
-  twilioPhoneNumber: string;
   voicemailBucket: string;
   maxConcurrentCalls: number;
 }
@@ -30,11 +27,6 @@ function getMaxConcurrentCalls(): number {
     throw new Error("MAX_CONCURRENT_CALLS must be a positive integer");
   }
   return parsed;
-}
-
-export interface QomonConfig {
-  qomonApiKey: string;
-  qomonApiBaseUrl: string;
 }
 
 export interface CronConfig {
@@ -89,21 +81,8 @@ export function getServerConfig(): ServerConfig {
     ...publicConfig,
     appBaseUrl: requireEnv("APP_BASE_URL").replace(/\/$/, ""),
     supabaseServiceRoleKey: requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
-    twilioAccountSid: requireEnv("TWILIO_ACCOUNT_SID"),
-    twilioApiKeySid: requireEnv("TWILIO_API_KEY_SID"),
-    twilioApiKeySecret: requireEnv("TWILIO_API_KEY_SECRET"),
-    twilioAuthToken: requireEnv("TWILIO_AUTH_TOKEN"),
-    twilioTwimlAppSid: requireEnv("TWILIO_TWIML_APP_SID"),
-    twilioPhoneNumber: requireEnv("TWILIO_PHONE_NUMBER"),
     voicemailBucket: process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail",
     maxConcurrentCalls: getMaxConcurrentCalls(),
-  };
-}
-
-export function getQomonConfig(): QomonConfig {
-  return {
-    qomonApiKey: requireEnv("QOMON_API_KEY"),
-    qomonApiBaseUrl: process.env.QOMON_API_BASE_URL?.trim() || "https://incoming.qomon.app",
   };
 }
 
