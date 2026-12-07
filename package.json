@@ -20,6 +20,7 @@
     "reassign-contacts": "tsx scripts/reassign-contacts.ts",
     "import-contacts": "tsx scripts/import-contacts.ts",
     "backfill-campaign": "tsx scripts/backfill-campaign.ts",
+    "backfill-organizations": "tsx scripts/backfill-organizations.ts",
     "create-admin": "tsx scripts/create-admin.ts",
     "dump-db": "tsx scripts/dump-db.ts",
     "import-event-contacts": "tsx scripts/import-event-contacts.ts",
