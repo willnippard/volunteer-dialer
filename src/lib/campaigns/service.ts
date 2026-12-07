@@ -1,9 +1,12 @@
+import { hasPermission, type StaffActor } from "@/lib/auth/actor";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import type { Campaign, CampaignOwner } from "@/lib/campaigns/domain";
+import type { Campaign } from "@/lib/campaigns/domain";
 import { slugify } from "@/lib/campaigns/domain";
+import type { Permission } from "@/lib/organizations/domain";
 
 export interface CampaignRepository {
   create(input: {
+    orgId: string;
     name: string;
     slug: string;
     passwordHash: string;
@@ -13,24 +16,16 @@ export interface CampaignRepository {
   }): Promise<Campaign>;
   findById(id: string): Promise<Campaign | null>;
   findBySlug(slug: string): Promise<Campaign | null>;
-  listAll(): Promise<Campaign[]>;
-  listForOwner(adminId: string): Promise<Campaign[]>;
-  listOwners(campaignId: string): Promise<CampaignOwner[]>;
-  isOwner(campaignId: string, adminId: string): Promise<boolean>;
-  addOwner(campaignId: string, adminId: string): Promise<void>;
-  removeOwner(campaignId: string, adminId: string): Promise<void>;
+  listByOrg(orgId: string): Promise<Campaign[]>;
   updateName(campaignId: string, name: string): Promise<void>;
   updateCallScript(campaignId: string, callScript: string): Promise<void>;
   updatePrioritizeDonors(campaignId: string, prioritizeDonors: boolean): Promise<void>;
   updateDeprioritizeMembers(campaignId: string, deprioritizeMembers: boolean): Promise<void>;
   updateCallbacksEnabled(campaignId: string, callbacksEnabled: boolean): Promise<void>;
+  updateActive(campaignId: string, isActive: boolean): Promise<void>;
+  updateRequireRoster(campaignId: string, requireRoster: boolean): Promise<void>;
   updatePasswordHash(campaignId: string, passwordHash: string): Promise<void>;
   listActivePasswordHashes(): Promise<Array<{ campaignId: string; passwordHash: string }>>;
-}
-
-export interface AdminActor {
-  id: string;
-  isSuperAdmin: boolean;
 }
 
 export type CampaignServiceErrorCode =
@@ -77,7 +72,6 @@ function assertPasswordUsable(password: string) {
 export interface CreateCampaignInput {
   name: string;
   volunteerPassword: string;
-  ownerAdminIds: string[];
   // Hands the same contacts out over and over instead of consuming them --
   // what makes a campaign safe to demo or test against.
   repeatContacts?: boolean;
@@ -93,13 +87,15 @@ export interface CreateCampaignInput {
   callbacksEnabled?: boolean;
 }
 
+// Created in the actor's current organization. Org admins (and super admins)
+// create campaigns; organizers run them.
 export async function createCampaign(
   input: CreateCampaignInput,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<Campaign> {
-  if (!actor.isSuperAdmin) {
-    throw new CampaignServiceError("NOT_AUTHORIZED", "Only a super-admin can create campaigns.");
+  if (actor.role !== "org_admin") {
+    throw new CampaignServiceError("NOT_AUTHORIZED", "Only an org admin can create campaigns.");
   }
   const name = input.name.trim();
   if (!name) {
@@ -122,7 +118,8 @@ export async function createCampaign(
   }
 
   const passwordHash = await hashPassword(input.volunteerPassword);
-  const campaign = await repository.create({
+  return repository.create({
+    orgId: actor.orgId,
     name,
     slug,
     passwordHash,
@@ -130,32 +127,51 @@ export async function createCampaign(
     syncToQomon: input.syncToQomon !== false,
     callbacksEnabled: input.callbacksEnabled === true,
   });
-  for (const adminId of input.ownerAdminIds) {
-    await repository.addOwner(campaign.id, adminId);
+}
+
+const PERMISSION_MESSAGES: Partial<Record<Permission, string>> = {
+  phonebank_settings: "Changing a phone bank's settings needs the phone bank settings permission.",
+  phonebank_launch: "Opening or closing a phone bank needs the phone bank launch permission.",
+};
+
+// Every staff member of an organization can see its campaigns; changing one
+// may need a permission. A campaign in another organization reads exactly
+// like one that doesn't exist, so ids can't be probed across organizations.
+async function assertCanManage(
+  campaignId: string,
+  actor: StaffActor,
+  repository: CampaignRepository,
+  permission?: Permission,
+): Promise<Campaign> {
+  const campaign = await repository.findById(campaignId);
+  if (!campaign || campaign.orgId !== actor.orgId) {
+    throw new CampaignServiceError("CAMPAIGN_NOT_FOUND", "That campaign could not be found.");
+  }
+  if (permission && !hasPermission(actor, permission)) {
+    throw new CampaignServiceError(
+      "NOT_AUTHORIZED",
+      PERMISSION_MESSAGES[permission] ?? "You don't have permission to do that.",
+    );
   }
   return campaign;
 }
 
-async function assertCanManage(
-  campaignId: string,
-  actor: AdminActor,
-  repository: CampaignRepository,
-): Promise<Campaign> {
-  const campaign = await repository.findById(campaignId);
-  if (!campaign) {
-    throw new CampaignServiceError("CAMPAIGN_NOT_FOUND", "That campaign could not be found.");
-  }
-  if (actor.isSuperAdmin) return campaign;
-  if (await repository.isOwner(campaignId, actor.id)) return campaign;
-  throw new CampaignServiceError("NOT_AUTHORIZED", "You don't have access to this campaign.");
-}
-
 export async function getManagedCampaign(
   campaignId: string,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<Campaign> {
   return assertCanManage(campaignId, actor, repository);
+}
+
+// For changes outside this service that still count as editing the phone
+// bank, like uploading its voicemail.
+export async function getCampaignForSettings(
+  campaignId: string,
+  actor: StaffActor,
+  repository: CampaignRepository,
+): Promise<Campaign> {
+  return assertCanManage(campaignId, actor, repository, "phonebank_settings");
 }
 
 // Unlike getManagedCampaign, this performs no access check — it's for
@@ -173,28 +189,19 @@ export async function getCampaignOrThrow(
 }
 
 export async function listAccessibleCampaigns(
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<Campaign[]> {
-  return actor.isSuperAdmin ? repository.listAll() : repository.listForOwner(actor.id);
-}
-
-export async function listCampaignOwners(
-  campaignId: string,
-  actor: AdminActor,
-  repository: CampaignRepository,
-): Promise<CampaignOwner[]> {
-  await assertCanManage(campaignId, actor, repository);
-  return repository.listOwners(campaignId);
+  return repository.listByOrg(actor.orgId);
 }
 
 export async function renameCampaign(
   campaignId: string,
   name: string,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  await assertCanManage(campaignId, actor, repository);
+  await assertCanManage(campaignId, actor, repository, "phonebank_settings");
   const trimmed = name.trim();
   if (!trimmed) {
     throw new CampaignServiceError("INVALID_NAME", "Enter a campaign name.");
@@ -205,10 +212,10 @@ export async function renameCampaign(
 export async function setCampaignCallScript(
   campaignId: string,
   callScript: string,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  await assertCanManage(campaignId, actor, repository);
+  await assertCanManage(campaignId, actor, repository, "phonebank_settings");
   await repository.updateCallScript(campaignId, callScript);
 }
 
@@ -217,10 +224,10 @@ export async function setCampaignCallScript(
 export async function setCampaignPrioritizeDonors(
   campaignId: string,
   prioritizeDonors: boolean,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  await assertCanManage(campaignId, actor, repository);
+  await assertCanManage(campaignId, actor, repository, "phonebank_settings");
   await repository.updatePrioritizeDonors(campaignId, prioritizeDonors);
 }
 
@@ -229,10 +236,10 @@ export async function setCampaignPrioritizeDonors(
 export async function setCampaignDeprioritizeMembers(
   campaignId: string,
   deprioritizeMembers: boolean,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  await assertCanManage(campaignId, actor, repository);
+  await assertCanManage(campaignId, actor, repository, "phonebank_settings");
   await repository.updateDeprioritizeMembers(campaignId, deprioritizeMembers);
 }
 
@@ -242,20 +249,20 @@ export async function setCampaignDeprioritizeMembers(
 export async function setCampaignCallbacksEnabled(
   campaignId: string,
   callbacksEnabled: boolean,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  await assertCanManage(campaignId, actor, repository);
+  await assertCanManage(campaignId, actor, repository, "phonebank_settings");
   await repository.updateCallbacksEnabled(campaignId, callbacksEnabled);
 }
 
 export async function setCampaignPassword(
   campaignId: string,
   newPassword: string,
-  actor: AdminActor,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  await assertCanManage(campaignId, actor, repository);
+  await assertCanManage(campaignId, actor, repository, "phonebank_settings");
   assertPasswordUsable(newPassword);
   if (await hasPasswordCollision(newPassword, repository, campaignId)) {
     throw new CampaignServiceError(
@@ -266,30 +273,29 @@ export async function setCampaignPassword(
   await repository.updatePasswordHash(campaignId, await hashPassword(newPassword));
 }
 
-export async function addCampaignOwner(
+// Opening a campaign lets its volunteers sign in and call; closing it stops
+// them on their next request. Separate from the settings permission because
+// it's the moment a phone bank goes live.
+export async function setCampaignActive(
   campaignId: string,
-  adminId: string,
-  actor: AdminActor,
+  isActive: boolean,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  if (!actor.isSuperAdmin) {
-    throw new CampaignServiceError("NOT_AUTHORIZED", "Only a super-admin can manage campaign owners.");
-  }
-  await assertCanManage(campaignId, actor, repository);
-  await repository.addOwner(campaignId, adminId);
+  await assertCanManage(campaignId, actor, repository, "phonebank_launch");
+  await repository.updateActive(campaignId, isActive);
 }
 
-export async function removeCampaignOwner(
+// Who may sign in is an organizer's call, like the roster itself, so it needs
+// no particular permission.
+export async function setCampaignRequireRoster(
   campaignId: string,
-  adminId: string,
-  actor: AdminActor,
+  requireRoster: boolean,
+  actor: StaffActor,
   repository: CampaignRepository,
 ): Promise<void> {
-  if (!actor.isSuperAdmin) {
-    throw new CampaignServiceError("NOT_AUTHORIZED", "Only a super-admin can manage campaign owners.");
-  }
   await assertCanManage(campaignId, actor, repository);
-  await repository.removeOwner(campaignId, adminId);
+  await repository.updateRequireRoster(campaignId, requireRoster);
 }
 
 export async function findCampaignIdForVolunteerPassword(

@@ -5,8 +5,8 @@ import { safeErrorResponse } from "@/lib/http-error";
 
 export async function GET() {
   try {
-    await requireVolunteerSession();
-    const options = await listSupportLevels(new SupabaseContactRepository());
+    const session = await requireVolunteerSession();
+    const options = await listSupportLevels(session.orgId, new SupabaseContactRepository());
     return Response.json(
       { labels: options.map((option) => option.label) },
       { headers: { "Cache-Control": "no-store" } },

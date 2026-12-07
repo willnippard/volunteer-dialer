@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Contact } from "@/lib/contacts/domain";
+import type { VolunteerRef } from "@/lib/contacts/service";
+
+const volunteer: VolunteerRef = {
+  orgId: "org-1",
+  campaignId: "campaign-1",
+  volunteerId: "volunteer-1",
+  volunteerName: "Jamie Rivera",
+};
 
 const rpc = vi.fn();
 const eq = vi.fn();
@@ -65,10 +73,12 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: [contactRow], error: null });
     const repository = new SupabaseContactRepository();
 
-    const result = await repository.claimNext("Jamie Rivera", "campaign-1");
+    const result = await repository.claimNext(volunteer);
 
     expect(rpc).toHaveBeenCalledWith("claim_next_contact", {
+      p_org_id: "org-1",
       p_campaign_id: "campaign-1",
+      p_volunteer_id: "volunteer-1",
       p_volunteer_name: "Jamie Rivera",
     });
     expect(result).toEqual({
@@ -95,14 +105,14 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: [], error: null });
     const repository = new SupabaseContactRepository();
 
-    expect(await repository.claimNext("Jamie Rivera", "campaign-1")).toBeNull();
+    expect(await repository.claimNext(volunteer)).toBeNull();
   });
 
   it("returns null when the RPC reports a bare null result", async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     const repository = new SupabaseContactRepository();
 
-    expect(await repository.claimNext("Jamie Rivera", "campaign-1")).toBeNull();
+    expect(await repository.claimNext(volunteer)).toBeNull();
   });
 
   // Regression test for the review finding: claim_next_contact returns `public.contacts` (a
@@ -115,7 +125,7 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: [allNullRow], error: null });
     const repository = new SupabaseContactRepository();
 
-    expect(await repository.claimNext("Jamie Rivera", "campaign-1")).toBeNull();
+    expect(await repository.claimNext(volunteer)).toBeNull();
   });
 
   it("throws when the RPC returns an error", async () => {
@@ -123,7 +133,7 @@ describe("SupabaseContactRepository.claimNext", () => {
     rpc.mockResolvedValue({ data: null, error: rpcError });
     const repository = new SupabaseContactRepository();
 
-    await expect(repository.claimNext("Jamie Rivera", "campaign-1")).rejects.toBe(rpcError);
+    await expect(repository.claimNext(volunteer)).rejects.toBe(rpcError);
   });
 });
 
@@ -302,17 +312,31 @@ describe("SupabaseContactRepository.releaseContact", () => {
     const { filters } = mockRelease([{ id: "44444444-4444-4444-8444-444444444444" }]);
 
     const repository = new SupabaseContactRepository();
-    await repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera");
+    await repository.releaseContact("44444444-4444-4444-8444-444444444444", volunteer);
 
     expect(from).toHaveBeenCalledWith("contacts");
     expect(update).toHaveBeenCalledWith({
       contacted: false,
       contacted_at: null,
       claimed_by: null,
+      claimed_by_volunteer_id: null,
       claimed_at: null,
     });
     expect(filters).toContainEqual(["eq", "id", "44444444-4444-4444-8444-444444444444"]);
-    expect(filters).toContainEqual(["eq", "claimed_by", "Jamie Rivera"]);
+  });
+
+  // The claimer is the volunteers row, not the typed name, so two volunteers
+  // sharing a name can't skip each other's contacts, and the campaign filter
+  // keeps another campaign's contact out of reach even with a guessed id.
+  it("only releases the volunteer's own claim in their own campaign", async () => {
+    const { filters } = mockRelease([{ id: "44444444-4444-4444-8444-444444444444" }]);
+
+    const repository = new SupabaseContactRepository();
+    await repository.releaseContact("44444444-4444-4444-8444-444444444444", volunteer);
+
+    expect(filters).toContainEqual(["eq", "campaign_id", "campaign-1"]);
+    expect(filters).toContainEqual(["eq", "claimed_by_volunteer_id", "volunteer-1"]);
+    expect(filters).not.toContainEqual(["eq", "claimed_by", "Jamie Rivera"]);
   });
 
   // The guard used to be `.eq("contacted", true)`. A demo campaign's claim
@@ -325,7 +349,7 @@ describe("SupabaseContactRepository.releaseContact", () => {
     const { filters } = mockRelease([{ id: "44444444-4444-4444-8444-444444444444" }]);
 
     const repository = new SupabaseContactRepository();
-    await repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera");
+    await repository.releaseContact("44444444-4444-4444-8444-444444444444", volunteer);
 
     expect(filters).toContainEqual(["not", "claimed_at", "is", null]);
     expect(filters).not.toContainEqual(["eq", "contacted", true]);
@@ -337,7 +361,7 @@ describe("SupabaseContactRepository.releaseContact", () => {
     const repository = new SupabaseContactRepository();
 
     await expect(
-      repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera"),
+      repository.releaseContact("44444444-4444-4444-8444-444444444444", volunteer),
     ).rejects.toThrow("isn't currently claimed by you");
   });
 
@@ -348,7 +372,80 @@ describe("SupabaseContactRepository.releaseContact", () => {
     const repository = new SupabaseContactRepository();
 
     await expect(
-      repository.releaseContact("44444444-4444-4444-8444-444444444444", "Jamie Rivera"),
+      repository.releaseContact("44444444-4444-4444-8444-444444444444", volunteer),
     ).rejects.toBe(updateError);
+  });
+});
+
+describe("SupabaseContactRepository.listActiveSupportLevels", () => {
+  it("reads only the active support levels of the given organization", async () => {
+    const filters: Array<[string, unknown]> = [];
+    const order = vi.fn().mockResolvedValue({
+      data: [{ label: "Strong supporter", qomon_option_id: 9 }],
+      error: null,
+    });
+    const builder: Record<string, unknown> = { order };
+    builder.eq = vi.fn((column: string, value: unknown) => {
+      filters.push([column, value]);
+      return builder;
+    });
+    select.mockReturnValue(builder);
+
+    const repository = new SupabaseContactRepository();
+    const result = await repository.listActiveSupportLevels("org-1");
+
+    expect(from).toHaveBeenCalledWith("qomon_support_levels");
+    expect(filters).toContainEqual(["org_id", "org-1"]);
+    expect(filters).toContainEqual(["is_active", true]);
+    expect(result).toEqual([{ label: "Strong supporter", qomonOptionId: 9 }]);
+  });
+});
+
+describe("SupabaseContactRepository.insertInteraction", () => {
+  it("records which volunteer logged the interaction", async () => {
+    const insert = vi.fn();
+    const single = vi.fn().mockResolvedValue({
+      data: {
+        id: "66666666-6666-4666-8666-666666666666",
+        contact_id: "44444444-4444-4444-8444-444444444444",
+        call_id: null,
+        volunteer_name: "Jamie Rivera",
+        outcome: "reached",
+        notes: null,
+        support_level: null,
+        update_needed: false,
+        update_needed_notes: null,
+        callback_requested: false,
+        callback_days: [],
+        callback_times: [],
+        data_team_notes: null,
+        created_at: "2026-08-18T12:05:00.000Z",
+      },
+      error: null,
+    });
+    insert.mockReturnValue({ select: vi.fn().mockReturnValue({ single }) });
+    from.mockReturnValue({ insert });
+
+    const repository = new SupabaseContactRepository();
+    await repository.insertInteraction({
+      contactId: "44444444-4444-4444-8444-444444444444",
+      volunteerId: "volunteer-1",
+      volunteerName: "Jamie Rivera",
+      outcome: "reached",
+      notes: null,
+      supportLevel: null,
+      callId: null,
+      updateNeeded: false,
+      updateNeededNotes: null,
+      callbackRequested: false,
+      callbackDays: [],
+      callbackTimes: [],
+      dataTeamNotes: null,
+    });
+
+    expect(from).toHaveBeenCalledWith("contact_interactions");
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ volunteer_id: "volunteer-1", volunteer_name: "Jamie Rivera" }),
+    );
   });
 });

@@ -1,7 +1,6 @@
 import type { CallStatus } from "@/lib/calls/domain";
-import { getServerConfig } from "@/lib/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { parseAndValidateTwilioForm } from "@/lib/twilio/validate-webhook";
+import { validateOrgWebhook } from "@/lib/twilio/validate-webhook";
 
 const statusMap: Record<string, CallStatus | undefined> = {
   queued: "connecting",
@@ -16,8 +15,7 @@ const statusMap: Record<string, CallStatus | undefined> = {
 
 export async function POST(request: Request) {
   try {
-    const config = getServerConfig();
-    const form = await parseAndValidateTwilioForm(request, config.twilioAuthToken, config.appBaseUrl);
+    const { form } = await validateOrgWebhook(request);
     const callSid = form.get("CallSid") || "";
     const status = statusMap[form.get("CallStatus") || ""];
     if (!status || !/^CA[0-9a-f]{32}$/i.test(callSid)) return new Response(null, { status: 204 });

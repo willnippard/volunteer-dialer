@@ -1,4 +1,4 @@
-import { requireVolunteerSession } from "@/lib/auth/session";
+import { requireVolunteer, volunteerRef } from "@/lib/auth/guards";
 import { createCallSession } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { getServerConfig } from "@/lib/config";
@@ -7,7 +7,7 @@ import { createVoiceToken } from "@/lib/twilio/token";
 
 export async function POST(request: Request) {
   try {
-    const user = await requireVolunteerSession();
+    const context = await requireVolunteer();
     const body = (await request.json().catch(() => null)) as
       | { contactId?: unknown; idempotencyKey?: unknown }
       | null;
@@ -15,13 +15,19 @@ export async function POST(request: Request) {
     const idempotencyKey = typeof body?.idempotencyKey === "string" ? body.idempotencyKey : "";
     const { maxConcurrentCalls } = getServerConfig();
     const repository = new SupabaseCallRepository();
-    const session = await createCallSession(
-      { contactId, idempotencyKey, user, globalCallLimit: maxConcurrentCalls },
+    const call = await createCallSession(
+      {
+        contactId,
+        idempotencyKey,
+        sessionId: context.session.id,
+        volunteer: volunteerRef(context),
+        globalCallLimit: maxConcurrentCalls,
+      },
       repository,
     );
 
     return Response.json(
-      { call: publicCall(session), token: createVoiceToken(user.id) },
+      { call: publicCall(call), token: await createVoiceToken(context.session.id, context.campaign.orgId) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { findAdminByName, updateAdminPassword } from "@/lib/auth/admins";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import { requireAdminSession } from "@/lib/auth/session";
+import { requireStaffSession } from "@/lib/auth/session";
+import { SupabaseStaffRepository } from "@/lib/auth/staff";
 import { safeErrorResponse } from "@/lib/http-error";
 
 const MIN_PASSWORD_LENGTH = 8;
 
 export async function POST(request: Request) {
   try {
-    const session = await requireAdminSession();
+    const session = await requireStaffSession();
 
     const body = (await request.json().catch(() => null)) as
       | { currentPassword?: unknown; newPassword?: unknown }
@@ -23,12 +23,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const admin = await findAdminByName(session.name);
-    if (!admin || !(await verifyPassword(currentPassword, admin.passwordHash))) {
+    const repository = new SupabaseStaffRepository();
+    const staff = await repository.findById(session.staffId);
+    if (!staff || !(await verifyPassword(currentPassword, staff.passwordHash))) {
       return NextResponse.json({ error: "Current password is incorrect." }, { status: 401 });
     }
 
-    await updateAdminPassword(admin.id, await hashPassword(newPassword));
+    await repository.updatePassword(staff.id, await hashPassword(newPassword));
     return NextResponse.json({ ok: true });
   } catch (error) {
     return safeErrorResponse(error);

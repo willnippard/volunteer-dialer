@@ -1,4 +1,4 @@
-import { AuthorizationError } from "@/lib/auth/session";
+import { AuthorizationError, ForbiddenError } from "@/lib/auth/session";
 import { CallServiceError } from "@/lib/calls/service";
 import { CampaignServiceError } from "@/lib/campaigns/service";
 import { CheckInServiceError } from "@/lib/check-in/service";
@@ -7,6 +7,9 @@ import { ContactServiceError } from "@/lib/contacts/service";
 export function safeErrorResponse(error: unknown): Response {
   if (error instanceof AuthorizationError) {
     return Response.json({ error: error.message }, { status: 401 });
+  }
+  if (error instanceof ForbiddenError) {
+    return Response.json({ error: error.message }, { status: 403 });
   }
   if (error instanceof CallServiceError) {
     const status = error.code === "CALL_NOT_FOUND" ? 404 : error.code === "CALL_NOT_READY" ? 409 : 400;

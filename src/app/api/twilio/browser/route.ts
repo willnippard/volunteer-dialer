@@ -1,6 +1,6 @@
 import { SupabaseCallRepository } from "@/lib/calls/supabase-repository";
-import { getServerConfig } from "@/lib/config";
 import { TEST_CALL_MIC_SESSION_ID, TEST_CALL_SPEAKER_SESSION_ID } from "@/lib/twilio/test-call";
+import { webhookUrl } from "@/lib/twilio/client";
 import { voiceIdentity } from "@/lib/twilio/token";
 import {
   browserConferenceTwiml,
@@ -8,7 +8,7 @@ import {
   testCallMicTwiml,
   testCallSpeakerTwiml,
 } from "@/lib/twilio/twiml";
-import { parseAndValidateTwilioForm } from "@/lib/twilio/validate-webhook";
+import { validateOrgWebhook } from "@/lib/twilio/validate-webhook";
 
 function xmlResponse(xml: string, status = 200) {
   return new Response(xml, { status, headers: { "Content-Type": "text/xml; charset=utf-8" } });
@@ -16,8 +16,7 @@ function xmlResponse(xml: string, status = 200) {
 
 export async function POST(request: Request) {
   try {
-    const config = getServerConfig();
-    const form = await parseAndValidateTwilioForm(request, config.twilioAuthToken, config.appBaseUrl);
+    const { form, orgId } = await validateOrgWebhook(request);
     const id = form.get("CallSessionId") || "";
 
     // The test-call flow never creates a call_audit row -- it exists purely
@@ -42,7 +41,7 @@ export async function POST(request: Request) {
     await repository.attachBrowserSid(session.id, callSid);
     if (session.status === "preparing") await repository.transition(session.id, "connecting");
     return xmlResponse(
-      browserConferenceTwiml(session.conferenceName, `${config.appBaseUrl}/api/twilio/ringback`),
+      browserConferenceTwiml(session.conferenceName, webhookUrl("/api/twilio/ringback", orgId)),
     );
   } catch {
     return xmlResponse(hangupTwiml(), 403);

@@ -2,10 +2,10 @@ import Link from "next/link";
 import { AdminNameForm } from "@/components/admin-name-form";
 import { AdminPasswordForm } from "@/components/admin-password-form";
 import { CreateCampaignForm } from "@/components/create-campaign-form";
+import { OrgSwitcher } from "@/components/org-switcher";
 import { PasswordForm } from "@/components/password-form";
 import { SetupNeededNotice } from "@/components/setup-needed-notice";
-import { listAdmins, resolveAdminActor } from "@/lib/auth/admins";
-import { AuthorizationError, getSession } from "@/lib/auth/session";
+import { loadStaffPage } from "@/lib/auth/staff-page";
 import { listAccessibleCampaigns } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
@@ -23,9 +23,9 @@ export default async function AdminPage({
     return <SetupNeededNotice />;
   }
 
-  const session = await getSession();
+  const state = await loadStaffPage();
 
-  if (!session) {
+  if (state.kind === "signed-out") {
     return (
       <main className="centered-page">
         <section className="notice-panel">
@@ -37,13 +37,13 @@ export default async function AdminPage({
     );
   }
 
-  if (session.role !== "admin") {
+  if (state.kind === "not-staff") {
     return (
       <main className="centered-page">
         <section className="notice-panel">
           <p className="eyebrow">Admin</p>
           <h1>Not authorized.</h1>
-          <p>This account isn&rsquo;t an admin.</p>
+          <p>This account isn&rsquo;t staff.</p>
           <p>
             <Link className="back-link" href="/">Back to the call desk</Link>
           </p>
@@ -52,54 +52,61 @@ export default async function AdminPage({
     );
   }
 
-  // resolveAdminActor throws if the session's name no longer resolves to an
-  // admin row (e.g. the admin was deleted mid-session). Render the same panel
-  // as the non-admin branch above rather than a raw Next.js error page.
-  let actor;
-  try {
-    actor = await resolveAdminActor(session);
-  } catch (error) {
-    if (error instanceof AuthorizationError) {
-      return (
-        <main className="centered-page">
-          <section className="notice-panel">
-            <p className="eyebrow">Admin</p>
-            <h1>Not authorized.</h1>
-            <p>{error.message}</p>
-            <p>
-              <Link className="back-link" href="/">Back to the call desk</Link>
-            </p>
-          </section>
-        </main>
-      );
-    }
-    throw error;
+  // The staff member was removed from this organization (or deleted) while
+  // signed in: the same panel as above rather than a raw error page.
+  if (state.kind === "not-authorized") {
+    return (
+      <main className="centered-page">
+        <section className="notice-panel">
+          <p className="eyebrow">Admin</p>
+          <h1>Not authorized.</h1>
+          <p>{state.message}</p>
+          <p>
+            <Link className="back-link" href="/">Back to the call desk</Link>
+          </p>
+        </section>
+      </main>
+    );
   }
 
-  const [campaigns, allAdmins] = await Promise.all([
-    listAccessibleCampaigns(actor, new SupabaseCampaignRepository()),
-    actor.isSuperAdmin ? listAdmins() : Promise.resolve([]),
-  ]);
+  const { actor, organization, organizations } = state;
+  const campaigns = await listAccessibleCampaigns(actor, new SupabaseCampaignRepository());
+  const canCreate = actor.role === "org_admin";
 
   const tabs: { key: TabKey; label: string }[] = [
     { key: "account", label: "Account Settings" },
-    { key: "campaigns", label: "Your campaigns" },
-    ...(actor.isSuperAdmin ? [{ key: "create" as const, label: "Create a campaign" }] : []),
+    { key: "campaigns", label: "Campaigns" },
+    ...(canCreate ? [{ key: "create" as const, label: "Create a campaign" }] : []),
   ];
 
+  // Someone signed in with a temporary password changes it before anything else.
   const { tab: requestedTab } = await searchParams;
-  const activeTab: TabKey = tabs.some((item) => item.key === requestedTab)
-    ? (requestedTab as TabKey)
-    : "account";
+  const activeTab: TabKey = actor.mustChangePassword
+    ? "account"
+    : tabs.some((item) => item.key === requestedTab)
+      ? (requestedTab as TabKey)
+      : "campaigns";
 
   return (
     <main className="admin-shell">
       <div className="admin-header">
         <div>
-          <p className="eyebrow">Admin</p>
+          <p className="eyebrow">{organization.name}</p>
           <h1 className="admin-title">Dashboard</h1>
         </div>
+        {organizations.length > 1 ? (
+          <OrgSwitcher
+            organizations={organizations.map((org) => ({ id: org.id, name: org.name }))}
+            currentOrgId={organization.id}
+          />
+        ) : null}
       </div>
+
+      {actor.mustChangePassword ? (
+        <p className="admin-demo-note">
+          You signed in with a temporary password. Choose your own below before doing anything else.
+        </p>
+      ) : null}
 
       <div className="admin-console">
         <nav className="admin-nav" aria-label="Admin sections">
@@ -127,7 +134,7 @@ export default async function AdminPage({
 
           {activeTab === "campaigns" ? (
             <>
-              <h2>Your campaigns</h2>
+              <h2>Campaigns</h2>
               {campaigns.length > 0 ? (
                 <ul className="admin-campaign-list">
                   {campaigns.map((campaign) => (
@@ -140,15 +147,15 @@ export default async function AdminPage({
                   ))}
                 </ul>
               ) : (
-                <p>You don&rsquo;t manage any campaigns yet.</p>
+                <p>{organization.name} doesn&rsquo;t have any campaigns yet.</p>
               )}
             </>
           ) : null}
 
-          {activeTab === "create" && actor.isSuperAdmin ? (
+          {activeTab === "create" && canCreate ? (
             <>
               <h2>Create a campaign</h2>
-              <CreateCampaignForm admins={allAdmins} />
+              <CreateCampaignForm />
             </>
           ) : null}
         </div>

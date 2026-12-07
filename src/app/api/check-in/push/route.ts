@@ -11,12 +11,15 @@ import { createQomonClient } from "@/lib/qomon/client";
 // it cannot act on.
 export async function POST() {
   try {
-    await requireEventSession();
-    const result = await pushCheckInsToQomon(
-      getEventKey(),
-      new SupabaseCheckInRepository(),
-      createQomonClient(),
-    );
+    const session = await requireEventSession();
+    const client = await createQomonClient(session.orgId);
+    if (!client) {
+      return Response.json(
+        { error: "This organization has no Qomon key yet." },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const result = await pushCheckInsToQomon(getEventKey(), new SupabaseCheckInRepository(), client);
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return safeErrorResponse(error);

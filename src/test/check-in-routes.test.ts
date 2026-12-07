@@ -3,21 +3,33 @@ import { verifySessionToken } from "@/lib/auth/session";
 
 // vi.hoisted, because vi.mock factories are lifted above the imports and would
 // otherwise touch these before they exist.
-const { requireEventSession, searchContacts, checkIn, createWalkIn, listPendingQomonPushes, markPushed, findOrCreateTag, logInteraction } =
-  vi.hoisted(() => ({
-    requireEventSession: vi.fn(),
-    searchContacts: vi.fn(),
-    checkIn: vi.fn(),
-    createWalkIn: vi.fn(),
-    listPendingQomonPushes: vi.fn(),
-    markPushed: vi.fn(),
-    findOrCreateTag: vi.fn(),
-    logInteraction: vi.fn(),
-  }));
-
-vi.mock("@/lib/qomon/client", () => ({
-  createQomonClient: () => ({ findOrCreateTag, logInteraction }),
+const {
+  requireEventSession,
+  getDefaultOrganizationId,
+  createQomonClient,
+  searchContacts,
+  checkIn,
+  createWalkIn,
+  listPendingQomonPushes,
+  markPushed,
+  findOrCreateTag,
+  logInteraction,
+} = vi.hoisted(() => ({
+  requireEventSession: vi.fn(),
+  getDefaultOrganizationId: vi.fn(),
+  createQomonClient: vi.fn(),
+  searchContacts: vi.fn(),
+  checkIn: vi.fn(),
+  createWalkIn: vi.fn(),
+  listPendingQomonPushes: vi.fn(),
+  markPushed: vi.fn(),
+  findOrCreateTag: vi.fn(),
+  logInteraction: vi.fn(),
 }));
+
+vi.mock("@/lib/qomon/client", () => ({ createQomonClient }));
+
+vi.mock("@/lib/organizations/credentials", () => ({ getDefaultOrganizationId }));
 
 vi.mock("@/lib/auth/session", async () => {
   const actual = await vi.importActual<typeof import("@/lib/auth/session")>(
@@ -58,8 +70,10 @@ beforeEach(() => {
     id: "s1",
     name: "Samm",
     role: "event",
-    campaignId: null,
+    orgId: "org-1",
   });
+  getDefaultOrganizationId.mockResolvedValue("org-default");
+  createQomonClient.mockResolvedValue({ findOrCreateTag, logInteraction });
   searchContacts.mockResolvedValue([]);
   checkIn.mockResolvedValue([]);
   listPendingQomonPushes.mockResolvedValue([]);
@@ -73,7 +87,7 @@ afterEach(() => {
 });
 
 describe("POST /api/check-in/sign-in", () => {
-  it("sets a signed event session carrying the name typed at the door", async () => {
+  it("sets a signed event session carrying the name typed at the door and the default organization", async () => {
     const response = await signIn(post("/api/check-in/sign-in", { name: "Samm", password: "door-2026" }));
 
     expect(response.status).toBe(200);
@@ -82,7 +96,7 @@ describe("POST /api/check-in/sign-in", () => {
     expect(verifySessionToken("test-session-secret", decodeURIComponent(token))).toMatchObject({
       name: "Samm",
       role: "event",
-      campaignId: null,
+      orgId: "org-default",
     });
   });
 
@@ -247,6 +261,17 @@ describe("POST /api/check-in/push", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ pushed: 1, failed: 0 });
     expect(markPushed).toHaveBeenCalledWith("ci1");
+    // Qomon credentials are the door session's organization's.
+    expect(createQomonClient).toHaveBeenCalledWith("org-1");
+  });
+
+  it("answers 503 when the organization has no Qomon key", async () => {
+    createQomonClient.mockResolvedValue(null);
+
+    const response = await pushRoute();
+
+    expect(response.status).toBe(503);
+    expect(listPendingQomonPushes).not.toHaveBeenCalled();
   });
 
   it("refuses a caller without a door session", async () => {

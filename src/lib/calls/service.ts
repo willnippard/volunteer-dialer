@@ -1,4 +1,4 @@
-import type { VolunteerSession } from "@/lib/auth/session";
+import type { VolunteerRef } from "@/lib/contacts/service";
 import {
   canTransition,
   type CallPatch,
@@ -7,7 +7,9 @@ import {
 } from "@/lib/calls/domain";
 
 export interface ReserveCallInput {
+  orgId: string;
   userId: string;
+  volunteerId: string;
   volunteerName: string;
   contactId: string;
   campaignId: string;
@@ -18,7 +20,9 @@ export interface ReserveCallInput {
 export interface CreateCallInput {
   contactId: string;
   idempotencyKey: string;
-  user: VolunteerSession;
+  // The per-login session id: one active call per signed-in browser.
+  sessionId: string;
+  volunteer: VolunteerRef;
   globalCallLimit: number;
 }
 
@@ -73,10 +77,12 @@ export async function createCallSession(
   }
 
   return repository.reserve({
-    userId: input.user.id,
-    volunteerName: input.user.name,
+    orgId: input.volunteer.orgId,
+    userId: input.sessionId,
+    volunteerId: input.volunteer.volunteerId,
+    volunteerName: input.volunteer.volunteerName,
     contactId: input.contactId,
-    campaignId: input.user.campaignId,
+    campaignId: input.volunteer.campaignId,
     idempotencyKey: input.idempotencyKey,
     globalCallLimit: input.globalCallLimit,
   });

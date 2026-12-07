@@ -42,7 +42,7 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
   it("reports a campaign that has opted out", async () => {
     mockLookup({ rows: [{ campaign_id: "campaign-demo" }] }, { rows: [{ sync_to_qomon: false }] });
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
     expect(await repository.campaignSyncsToQomon("contact-1")).toBe(false);
   });
@@ -61,7 +61,7 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
       },
     }));
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
     await repository.campaignSyncsToQomon("contact-1");
 
     expect(selected.campaigns).toBe("sync_to_qomon");
@@ -70,7 +70,7 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
   it("reports an ordinary campaign as syncing", async () => {
     mockLookup({ rows: [{ campaign_id: "campaign-real" }] }, { rows: [{ sync_to_qomon: true }] });
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
     expect(await repository.campaignSyncsToQomon("contact-1")).toBe(true);
   });
@@ -83,7 +83,7 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
   it("treats a contact that has gone missing as syncing", async () => {
     mockLookup({ rows: [] }, { rows: [] });
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
     expect(await repository.campaignSyncsToQomon("contact-gone")).toBe(true);
   });
@@ -91,7 +91,7 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
   it("treats a missing campaign row as syncing", async () => {
     mockLookup({ rows: [{ campaign_id: "campaign-gone" }] }, { rows: [] });
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
     expect(await repository.campaignSyncsToQomon("contact-1")).toBe(true);
   });
@@ -102,7 +102,7 @@ describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
       { rows: null, error: new Error("boom") },
     );
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
     await expect(repository.campaignSyncsToQomon("contact-1")).rejects.toThrow("boom");
   });
@@ -145,14 +145,15 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
   // The database decides what needs syncing. Reading a fixed window of the
   // oldest interactions in the app instead is what stranded everything newer
   // than the 1000th in production.
-  it("asks the database for unsynced interactions with the batch size and attempt cap", async () => {
+  it("asks the database for the organization's unsynced interactions with the batch size and attempt cap", async () => {
     rpc.mockResolvedValue({ data: [], error: null });
     mockInteractionLookups();
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
     expect(await repository.listUnsyncedInteractions()).toEqual([]);
 
     expect(rpc).toHaveBeenCalledWith("qomon_unsynced_interactions", {
+      p_org_id: "org-1",
       p_limit: 500,
       p_max_attempts: 5,
     });
@@ -169,7 +170,7 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
     });
     mockInteractionLookups();
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
     const result = await repository.listUnsyncedInteractions();
 
     expect(
@@ -194,7 +195,7 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
     });
     const lookups = mockInteractionLookups();
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
     const result = await repository.listUnsyncedInteractions();
 
     expect(lookups.length).toBeGreaterThan(1);
@@ -206,7 +207,75 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
   it("throws when the database lookup fails, so the run reports the error", async () => {
     rpc.mockResolvedValue({ data: null, error: new Error("boom") });
 
-    const repository = new SupabaseQomonSyncRepository(qomonClient);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
     await expect(repository.listUnsyncedInteractions()).rejects.toThrow("boom");
+  });
+});
+
+// Each organization's Qomon account has its own tags and support levels, so
+// the caches are read and written per organization -- org A must never reuse
+// a tag id or support-level value that belongs to org B's account.
+describe("SupabaseQomonSyncRepository organization scoping", () => {
+  function recordingTable(result: unknown) {
+    const calls: Array<[string, ...unknown[]]> = [];
+    const chain: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "not", "update", "upsert", "insert"]) {
+      chain[method] = (...args: unknown[]) => {
+        calls.push([method, ...args]);
+        return chain;
+      };
+    }
+    chain.maybeSingle = async () => ({ data: result, error: null });
+    chain.then = (resolve: (value: unknown) => void) => resolve({ data: null, error: null });
+    return { chain, calls };
+  }
+
+  it("looks up a cached tag within the organization", async () => {
+    const table = recordingTable({ qomon_tag_id: 7 });
+    from.mockReturnValue(table.chain);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
+
+    expect(await repository.getTagId("contacted")).toBe(7);
+    expect(table.calls).toContainEqual(["eq", "org_id", "org-1"]);
+  });
+
+  it("caches a newly created tag against the organization", async () => {
+    const table = recordingTable(null);
+    from.mockReturnValue(table.chain);
+    const client = { findOrCreateTag: async () => ({ id: 9 }) } as never;
+    const repository = new SupabaseQomonSyncRepository(client, "org-1");
+
+    expect(await repository.getTagId("contacted")).toBe(9);
+    expect(table.calls).toContainEqual([
+      "upsert",
+      { org_id: "org-1", label: "contacted", qomon_tag_id: 9 },
+      { onConflict: "org_id,label" },
+    ]);
+  });
+
+  it("reads a support level's form value within the organization", async () => {
+    const table = recordingTable({ qomon_form_id: 120157, qomon_value: "undecided" });
+    from.mockReturnValue(table.chain);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
+
+    expect(await repository.getSupportLevelTarget("Undecided")).toEqual({ formId: 120157, value: "undecided" });
+    expect(table.calls).toContainEqual(["eq", "org_id", "org-1"]);
+  });
+
+  it("refreshes and retires support levels only within the organization", async () => {
+    const table = recordingTable(null);
+    from.mockReturnValue(table.chain);
+    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
+
+    await repository.refreshSupportLevels([{ id: 1, label: "Convinced", formId: 5, value: "convinced" }]);
+
+    expect(table.calls).toContainEqual([
+      "upsert",
+      expect.objectContaining({ org_id: "org-1", qomon_option_id: 1 }),
+      { onConflict: "org_id,qomon_option_id" },
+    ]);
+    // Retiring levels no longer offered touches this organization's rows only.
+    const updateIndex = table.calls.findIndex(([method]) => method === "update");
+    expect(table.calls.slice(updateIndex)).toContainEqual(["eq", "org_id", "org-1"]);
   });
 });

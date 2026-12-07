@@ -96,15 +96,21 @@ export function toUnsyncedInteractions(
   });
 }
 
+// Scoped to one organization: its Qomon account has its own tags and support
+// levels, so the caches here are per organization too.
 export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter {
   private readonly admin = createAdminSupabaseClient();
 
-  constructor(private readonly qomonClient: QomonClient) {}
+  constructor(
+    private readonly qomonClient: QomonClient,
+    private readonly orgId: string,
+  ) {}
 
   async getTagId(label: string): Promise<number> {
     const { data, error } = await this.admin
       .from("qomon_interaction_tags")
       .select("qomon_tag_id")
+      .eq("org_id", this.orgId)
       .eq("label", label)
       .maybeSingle();
     if (error) throw error;
@@ -113,7 +119,7 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
     const created = await this.qomonClient.findOrCreateTag(label);
     const { error: upsertError } = await this.admin
       .from("qomon_interaction_tags")
-      .upsert({ label, qomon_tag_id: created.id }, { onConflict: "label" });
+      .upsert({ org_id: this.orgId, label, qomon_tag_id: created.id }, { onConflict: "org_id,label" });
     if (upsertError) throw upsertError;
     return created.id;
   }
@@ -186,6 +192,7 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
     const { data, error } = await this.admin
       .from("qomon_support_levels")
       .select("qomon_form_id, qomon_value")
+      .eq("org_id", this.orgId)
       .eq("label", label)
       .maybeSingle();
     if (error) throw error;
@@ -201,6 +208,7 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
     // sync_to_qomon off. Reading a window here instead stranded every
     // interaction newer than the 1000th once a deployment passed 1000.
     const { data, error } = await this.admin.rpc("qomon_unsynced_interactions", {
+      p_org_id: this.orgId,
       p_limit: UNSYNCED_INTERACTIONS_LIMIT,
       p_max_attempts: MAX_SYNC_ATTEMPTS_PER_TARGET,
     });
@@ -226,6 +234,7 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
     for (const level of levels) {
       const { error } = await this.admin.from("qomon_support_levels").upsert(
         {
+          org_id: this.orgId,
           qomon_option_id: level.id,
           qomon_form_id: level.formId,
           qomon_value: level.value,
@@ -233,7 +242,7 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
           is_active: true,
           synced_at: new Date().toISOString(),
         },
-        { onConflict: "qomon_option_id" },
+        { onConflict: "org_id,qomon_option_id" },
       );
       if (error) throw error;
     }
@@ -241,6 +250,7 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
       const { error } = await this.admin
         .from("qomon_support_levels")
         .update({ is_active: false })
+        .eq("org_id", this.orgId)
         .not("qomon_option_id", "in", `(${seenIds.join(",")})`);
       if (error) throw error;
     }

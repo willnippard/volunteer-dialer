@@ -23,19 +23,13 @@ describe("CreateCampaignForm", () => {
     refresh.mockReset();
   });
 
-  const admins = [
-    { id: "admin-1", name: "Ana" },
-    { id: "admin-2", name: "Will" },
-  ];
-
-  it("submits the name, password, and selected owners", async () => {
+  it("submits the name and password", async () => {
     vi.mocked(fetch).mockResolvedValue(json({ campaign: { id: "campaign-1" } }));
     const user = userEvent.setup();
-    render(<CreateCampaignForm admins={admins} />);
+    render(<CreateCampaignForm />);
 
     await user.type(screen.getByLabelText("Campaign name"), "Spring Canvass");
     await user.type(screen.getByLabelText("Volunteer password"), "long-enough-1");
-    await user.click(screen.getByLabelText("Ana"));
     await user.click(screen.getByRole("button", { name: "Create campaign" }));
 
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -46,7 +40,6 @@ describe("CreateCampaignForm", () => {
         body: JSON.stringify({
           name: "Spring Canvass",
           volunteerPassword: "long-enough-1",
-          ownerAdminIds: ["admin-1"],
         }),
       }),
     );
@@ -54,7 +47,7 @@ describe("CreateCampaignForm", () => {
 
   it("blocks submission of a short password without calling fetch", async () => {
     const user = userEvent.setup();
-    render(<CreateCampaignForm admins={admins} />);
+    render(<CreateCampaignForm />);
 
     await user.type(screen.getByLabelText("Campaign name"), "Spring Canvass");
     await user.type(screen.getByLabelText("Volunteer password"), "short");
@@ -69,7 +62,7 @@ describe("CreateCampaignForm", () => {
       json({ error: "Another active campaign already uses that password. Choose a different one." }, 400),
     );
     const user = userEvent.setup();
-    render(<CreateCampaignForm admins={admins} />);
+    render(<CreateCampaignForm />);
 
     await user.type(screen.getByLabelText("Campaign name"), "Spring Canvass");
     await user.type(screen.getByLabelText("Volunteer password"), "long-enough-1");

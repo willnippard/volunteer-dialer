@@ -1,6 +1,6 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
-import type { ContactRepository, SupportLevelOption } from "@/lib/contacts/service";
+import type { ContactRepository, SupportLevelOption, VolunteerRef } from "@/lib/contacts/service";
 import { resolveTimezone } from "@/lib/contacts/timezone";
 
 interface ContactRow {
@@ -98,10 +98,14 @@ function firstRow<T>(value: unknown): T | null {
 export class SupabaseContactRepository implements ContactRepository {
   private readonly admin = createAdminSupabaseClient();
 
-  async claimNext(volunteerName: string, campaignId: string): Promise<Contact | null> {
+  async claimNext(volunteer: VolunteerRef): Promise<Contact | null> {
+    // The organization-checked signature: it refuses a campaign or volunteer
+    // from another organization, and records which volunteer claimed it.
     const { data, error } = await this.admin.rpc("claim_next_contact", {
-      p_campaign_id: campaignId,
-      p_volunteer_name: volunteerName,
+      p_org_id: volunteer.orgId,
+      p_campaign_id: volunteer.campaignId,
+      p_volunteer_id: volunteer.volunteerId,
+      p_volunteer_name: volunteer.volunteerName,
     });
     if (error) throw error;
     const row = firstRow<ContactRow>(data);
@@ -158,6 +162,7 @@ export class SupabaseContactRepository implements ContactRepository {
 
   async insertInteraction(input: {
     contactId: string;
+    volunteerId: string;
     volunteerName: string;
     outcome: ContactOutcome;
     notes: string | null;
@@ -175,6 +180,7 @@ export class SupabaseContactRepository implements ContactRepository {
       .insert({
         contact_id: input.contactId,
         call_id: input.callId,
+        volunteer_id: input.volunteerId,
         volunteer_name: input.volunteerName,
         outcome: input.outcome,
         notes: input.notes,
@@ -192,8 +198,8 @@ export class SupabaseContactRepository implements ContactRepository {
     return toInteraction(data as InteractionRow);
   }
 
-  async releaseContact(contactId: string, volunteerName: string): Promise<void> {
-    // Guard the release with the exact claim (id + claimed_by + still held)
+  async releaseContact(contactId: string, volunteer: VolunteerRef): Promise<void> {
+    // Guard the release with the exact claim (id + claimer + still held)
     // directly in the WHERE clause so this is one atomic, race-free statement
     // -- not a read-then-write that could release a contact someone else has
     // since claimed via a re-import/edge case.
@@ -203,13 +209,24 @@ export class SupabaseContactRepository implements ContactRepository {
     // the is_demo branch of claim_next_contact), and a `contacted = true`
     // filter would match nothing there, breaking Skip in the one campaign
     // built to demonstrate it. Nothing is lost for a real campaign: release
-    // nulls claimed_by alongside claimed_at, so the claimed_by equality above
+    // nulls the claimer alongside claimed_at, so the claimer equality above
     // already rejects an unclaimed or re-claimed contact on its own.
+    //
+    // The claimer is the volunteers row, not the typed name, so two people
+    // who share a name can't skip each other's contacts; the campaign check
+    // keeps a contact id from another campaign out of reach entirely.
     const { data, error } = await this.admin
       .from("contacts")
-      .update({ contacted: false, contacted_at: null, claimed_by: null, claimed_at: null })
+      .update({
+        contacted: false,
+        contacted_at: null,
+        claimed_by: null,
+        claimed_by_volunteer_id: null,
+        claimed_at: null,
+      })
       .eq("id", contactId)
-      .eq("claimed_by", volunteerName)
+      .eq("campaign_id", volunteer.campaignId)
+      .eq("claimed_by_volunteer_id", volunteer.volunteerId)
       .not("claimed_at", "is", null)
       .select("id");
     if (error) throw error;
@@ -218,10 +235,11 @@ export class SupabaseContactRepository implements ContactRepository {
     }
   }
 
-  async listActiveSupportLevels(): Promise<SupportLevelOption[]> {
+  async listActiveSupportLevels(orgId: string): Promise<SupportLevelOption[]> {
     const { data, error } = await this.admin
       .from("qomon_support_levels")
       .select("label, qomon_option_id")
+      .eq("org_id", orgId)
       .eq("is_active", true)
       .order("label");
     if (error) throw error;

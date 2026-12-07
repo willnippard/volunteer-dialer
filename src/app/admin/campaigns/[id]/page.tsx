@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CampaignActiveForm } from "@/components/campaign-active-form";
 import { CampaignCallOrderForm } from "@/components/campaign-call-order-form";
 import { CampaignCallbacksForm } from "@/components/campaign-callbacks-form";
 import { CampaignNameForm } from "@/components/campaign-name-form";
-import { CampaignOwnersForm } from "@/components/campaign-owners-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
 import { CampaignVoicemailForm } from "@/components/campaign-voicemail-form";
-import { listAdmins, resolveAdminActor } from "@/lib/auth/admins";
-import { AuthorizationError, getSession } from "@/lib/auth/session";
-import { CampaignServiceError, getManagedCampaign, listCampaignOwners } from "@/lib/campaigns/service";
+import { hasPermission } from "@/lib/auth/actor";
+import { loadStaffPage } from "@/lib/auth/staff-page";
+import { CampaignServiceError, getManagedCampaign } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
 import { hasPublicSupabaseConfig } from "@/lib/config";
@@ -53,19 +53,13 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
     );
   }
 
-  const session = await getSession();
-  if (!session) redirect("/admin");
-  if (session.role !== "admin") redirect("/admin");
+  const state = await loadStaffPage();
+  if (state.kind === "signed-out" || state.kind === "not-staff") redirect("/admin");
+  if (state.kind === "not-authorized") return notAuthorized(state.message);
+  const { actor } = state;
+  if (actor.mustChangePassword) redirect("/admin");
 
   const { id } = await params;
-
-  let actor;
-  try {
-    actor = await resolveAdminActor(session);
-  } catch (error) {
-    if (error instanceof AuthorizationError) return notAuthorized(error.message);
-    throw error;
-  }
 
   // A non-UUID path segment can't match any campaign, so treat it exactly
   // like one this admin can't reach rather than letting it hit the database.
@@ -81,12 +75,13 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
     throw error;
   }
 
-  const [owners, stats, voicemailAvailable, allAdmins] = await Promise.all([
-    listCampaignOwners(id, actor, repository),
+  const [stats, voicemailAvailable] = await Promise.all([
     getContactStats(id, new SupabaseContactRepository()),
     hasCampaignVoicemail(id),
-    actor.isSuperAdmin ? listAdmins() : Promise.resolve([]),
   ]);
+  // The API enforces both; the page only decides what to offer.
+  const canEditSettings = hasPermission(actor, "phonebank_settings");
+  const canLaunch = hasPermission(actor, "phonebank_launch");
 
   return (
     <main className="admin-shell">
@@ -116,41 +111,89 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
         </p>
       ) : null}
 
+      {canEditSettings ? null : (
+        <p className="admin-demo-note">
+          You can view this campaign. Changing its settings needs the phone bank settings permission,
+          which an org admin can give you.
+        </p>
+      )}
+
       <div className="admin-grid admin-grid--sections">
         <section className="admin-card">
-          <h2>Details</h2>
-          <p className="eyebrow">Name</p>
-          <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
-          <p className="eyebrow">Volunteer password</p>
-          <CampaignPasswordForm campaignId={campaign.id} />
+          <h2>Status</h2>
+          {canLaunch ? (
+            <CampaignActiveForm campaignId={campaign.id} isActive={campaign.isActive} />
+          ) : (
+            <p>
+              {campaign.isActive ? "Open." : "Closed."} Opening or closing it needs the phone bank launch
+              permission.
+            </p>
+          )}
         </section>
 
-        <section className="admin-card">
-          <h2>Call order</h2>
-          <CampaignCallOrderForm
-            campaignId={campaign.id}
-            prioritizeDonors={campaign.prioritizeDonors}
-            deprioritizeMembers={campaign.deprioritizeMembers}
-          />
-        </section>
+        {canEditSettings ? (
+          <>
+            <section className="admin-card">
+              <h2>Details</h2>
+              <p className="eyebrow">Name</p>
+              <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
+              <p className="eyebrow">Volunteer password</p>
+              <CampaignPasswordForm campaignId={campaign.id} />
+            </section>
 
-        <section className="admin-card">
-          <h2>Feedback form</h2>
-          <CampaignCallbacksForm
-            campaignId={campaign.id}
-            callbacksEnabled={campaign.callbacksEnabled}
-          />
-        </section>
+            <section className="admin-card">
+              <h2>Call order</h2>
+              <CampaignCallOrderForm
+                campaignId={campaign.id}
+                prioritizeDonors={campaign.prioritizeDonors}
+                deprioritizeMembers={campaign.deprioritizeMembers}
+              />
+            </section>
 
-        <section className="admin-card">
-          <h2>Call script</h2>
-          <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
-        </section>
+            <section className="admin-card">
+              <h2>Feedback form</h2>
+              <CampaignCallbacksForm
+                campaignId={campaign.id}
+                callbacksEnabled={campaign.callbacksEnabled}
+              />
+            </section>
 
-        <section className="admin-card">
-          <h2>Voicemail</h2>
-          <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
-        </section>
+            <section className="admin-card">
+              <h2>Call script</h2>
+              <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
+            </section>
+
+            <section className="admin-card">
+              <h2>Voicemail</h2>
+              <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
+            </section>
+          </>
+        ) : (
+          <section className="admin-card">
+            <h2>Settings</h2>
+            <dl className="admin-stats">
+              <div>
+                <dt>Call order</dt>
+                <dd>
+                  {[
+                    campaign.prioritizeDonors ? "Donors first" : null,
+                    campaign.deprioritizeMembers ? "Members last" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ") || "Random"}
+                </dd>
+              </div>
+              <div>
+                <dt>Callbacks</dt>
+                <dd>{campaign.callbacksEnabled ? "Asked" : "Not asked"}</dd>
+              </div>
+              <div>
+                <dt>Voicemail</dt>
+                <dd>{voicemailAvailable ? "Uploaded" : "None"}</dd>
+              </div>
+            </dl>
+          </section>
+        )}
 
         <section className="admin-card">
           <h2>Contacts</h2>
@@ -171,20 +214,11 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
           <p>
             &ldquo;Called&rdquo; counts every contact a volunteer logged an outcome for, including no
             answer and voicemail. Import more with{" "}
-            <code>npm run import-contacts -- {campaign.slug} file.csv</code>.
+            <code>
+              npm run import-contacts -- {state.organization.slug} {campaign.slug} file.csv
+            </code>
+            .
           </p>
-        </section>
-
-        <section className="admin-card">
-          <h2>Owners</h2>
-          <ul className="campaign-list">
-            {owners.map((owner) => (
-              <li key={owner.adminId}>{owner.name}</li>
-            ))}
-          </ul>
-          {actor.isSuperAdmin ? (
-            <CampaignOwnersForm campaignId={campaign.id} owners={owners} admins={allAdmins} />
-          ) : null}
         </section>
       </div>
     </main>

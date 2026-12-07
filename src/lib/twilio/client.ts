@@ -1,28 +1,39 @@
 import twilio from "twilio";
-import { getServerConfig } from "@/lib/config";
 import type { VoiceProvider } from "@/lib/calls/service";
+import { getServerConfig } from "@/lib/config";
+import { getTwilioCredentials, type TwilioCredentials } from "@/lib/organizations/credentials";
 import { recipientConferenceTwiml } from "@/lib/twilio/twiml";
 
-export function createTwilioClient() {
-  const config = getServerConfig();
-  return twilio(config.twilioApiKeySid, config.twilioApiKeySecret, {
-    accountSid: config.twilioAccountSid,
+export function twilioClientFor(credentials: TwilioCredentials) {
+  return twilio(credentials.apiKeySid, credentials.apiKeySecret, {
+    accountSid: credentials.accountSid,
   });
 }
 
-export function createTwilioVoiceProvider(): VoiceProvider {
-  const client = createTwilioClient();
-  const config = getServerConfig();
+// Every URL handed to Twilio names the organization, so the webhook knows
+// whose auth token signed it (see validate-webhook.ts).
+export function webhookUrl(path: string, orgId: string, params: Record<string, string> = {}): string {
+  const url = new URL(`${getServerConfig().appBaseUrl}${path}`);
+  url.searchParams.set("org", orgId);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  return url.toString();
+}
+
+// Calls go out through the organization's own subaccount and number, so their
+// cost lands on that subaccount in Twilio's usage reports.
+export async function createTwilioVoiceProvider(orgId: string): Promise<VoiceProvider> {
+  const credentials = await getTwilioCredentials(orgId);
+  const client = twilioClientFor(credentials);
 
   return {
     async createRecipientCall(input) {
       const call = await client.calls.create({
         to: input.destinationE164,
-        from: config.twilioPhoneNumber,
+        from: credentials.phoneNumber,
         twiml: recipientConferenceTwiml(input.conferenceName),
         record: false,
         timeLimit: 7200,
-        statusCallback: `${config.appBaseUrl}/api/twilio/status?session=${encodeURIComponent(input.sessionId)}`,
+        statusCallback: webhookUrl("/api/twilio/status", orgId, { session: input.sessionId }),
         statusCallbackMethod: "POST",
         statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
       });

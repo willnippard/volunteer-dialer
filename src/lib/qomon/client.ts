@@ -1,4 +1,4 @@
-import { getQomonConfig } from "@/lib/config";
+import { getQomonCredentials } from "@/lib/organizations/credentials";
 
 export interface QomonLogInteractionInput {
   outcome: string;
@@ -140,7 +140,10 @@ export class QomonHttpClient implements QomonClient {
   }
 }
 
-export function createQomonClient(): QomonClient {
-  const { qomonApiKey, qomonApiBaseUrl } = getQomonConfig();
-  return new QomonHttpClient({ apiKey: qomonApiKey, baseUrl: qomonApiBaseUrl });
+// Each organization talks to its own Qomon account. Null when the
+// organization has no Qomon key yet: its interactions are kept and wait for
+// one rather than going anywhere else.
+export async function createQomonClient(orgId: string): Promise<QomonClient | null> {
+  const credentials = await getQomonCredentials(orgId);
+  return credentials ? new QomonHttpClient({ apiKey: credentials.apiKey, baseUrl: credentials.baseUrl }) : null;
 }

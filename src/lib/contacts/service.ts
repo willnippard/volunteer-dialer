@@ -6,10 +6,19 @@ export interface SupportLevelOption {
   qomonOptionId: number;
 }
 
+// The volunteer doing the work, as resolved by requireVolunteer: their
+// organization and campaign, the volunteers row (after any merge), and the
+// name snapshot written alongside what they do.
+export interface VolunteerRef {
+  orgId: string;
+  campaignId: string;
+  volunteerId: string;
+  volunteerName: string;
+}
+
 export interface SubmitInteractionInput {
   contactId: string;
-  campaignId: string;
-  volunteerName: string;
+  volunteer: VolunteerRef;
   outcome: string;
   notes?: string;
   supportLevel?: string;
@@ -23,9 +32,10 @@ export interface SubmitInteractionInput {
 }
 
 export interface ContactRepository {
-  claimNext(volunteerName: string, campaignId: string): Promise<Contact | null>;
+  claimNext(volunteer: VolunteerRef): Promise<Contact | null>;
   insertInteraction(input: {
     contactId: string;
+    volunteerId: string;
     volunteerName: string;
     outcome: ContactOutcome;
     notes: string | null;
@@ -38,8 +48,8 @@ export interface ContactRepository {
     callbackTimes: string[];
     dataTeamNotes: string | null;
   }): Promise<ContactInteraction>;
-  listActiveSupportLevels(): Promise<SupportLevelOption[]>;
-  releaseContact(contactId: string, volunteerName: string): Promise<void>;
+  listActiveSupportLevels(orgId: string): Promise<SupportLevelOption[]>;
+  releaseContact(contactId: string, volunteer: VolunteerRef): Promise<void>;
   countByCampaign(campaignId: string): Promise<{ total: number; called: number; claimed: number }>;
   getCampaignId(contactId: string): Promise<string | null>;
   campaignCallbacksEnabled(campaignId: string): Promise<boolean>;
@@ -64,11 +74,10 @@ export class ContactServiceError extends Error {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function claimNextContact(
-  volunteerName: string,
-  campaignId: string,
+  volunteer: VolunteerRef,
   repository: ContactRepository,
 ): Promise<Contact | null> {
-  return repository.claimNext(volunteerName, campaignId);
+  return repository.claimNext(volunteer);
 }
 
 // What Next Contact can still hand out. `claimed` counts contacts marked
@@ -96,8 +105,9 @@ export async function submitInteraction(
   // "could not be found" message is deliberately identical to the malformed-id
   // case above so a cross-campaign probe can't distinguish "wrong campaign"
   // from "doesn't exist".
+  const { volunteer } = input;
   const contactCampaignId = await repository.getCampaignId(input.contactId);
-  if (contactCampaignId === null || contactCampaignId !== input.campaignId) {
+  if (contactCampaignId === null || contactCampaignId !== volunteer.campaignId) {
     throw new ContactServiceError("INVALID_CONTACT_ID", "That contact could not be found.");
   }
 
@@ -107,7 +117,7 @@ export async function submitInteraction(
 
   let supportLevel: string | null = null;
   if (input.supportLevel) {
-    const activeLevels = await repository.listActiveSupportLevels();
+    const activeLevels = await repository.listActiveSupportLevels(volunteer.orgId);
     const match = activeLevels.find((level) => level.label === input.supportLevel);
     if (!match) {
       throw new ContactServiceError(
@@ -126,7 +136,7 @@ export async function submitInteraction(
   // have turned the section off -- the data would then be invisible in the UI
   // but still synced to Qomon as a "callback requested" tag.
   const callbackRequested =
-    Boolean(input.callbackRequested) && (await repository.campaignCallbacksEnabled(input.campaignId));
+    Boolean(input.callbackRequested) && (await repository.campaignCallbacksEnabled(volunteer.campaignId));
 
   let callbackDays: string[] = [];
   let callbackTimes: string[] = [];
@@ -150,7 +160,8 @@ export async function submitInteraction(
 
   return repository.insertInteraction({
     contactId: input.contactId,
-    volunteerName: input.volunteerName,
+    volunteerId: volunteer.volunteerId,
+    volunteerName: volunteer.volunteerName,
     outcome: input.outcome,
     notes: input.notes?.trim() || null,
     supportLevel,
@@ -169,8 +180,12 @@ export async function submitInteraction(
   });
 }
 
-export async function listSupportLevels(repository: ContactRepository): Promise<SupportLevelOption[]> {
-  return repository.listActiveSupportLevels();
+// Each organization's Qomon account has its own support levels.
+export async function listSupportLevels(
+  orgId: string,
+  repository: ContactRepository,
+): Promise<SupportLevelOption[]> {
+  return repository.listActiveSupportLevels(orgId);
 }
 
 export async function getContactStats(
@@ -182,11 +197,11 @@ export async function getContactStats(
 
 export async function skipContact(
   contactId: string,
-  volunteerName: string,
+  volunteer: VolunteerRef,
   repository: ContactRepository,
 ): Promise<void> {
   if (!UUID_PATTERN.test(contactId)) {
     throw new ContactServiceError("INVALID_CONTACT_ID", "That contact could not be found.");
   }
-  await repository.releaseContact(contactId, volunteerName);
+  await repository.releaseContact(contactId, volunteer);
 }

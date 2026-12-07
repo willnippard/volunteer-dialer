@@ -1,7 +1,7 @@
-import { requireSession } from "@/lib/auth/session";
-import { getServerConfig } from "@/lib/config";
-import { createTwilioClient } from "@/lib/twilio/client";
 import twilio from "twilio";
+import { requireSession } from "@/lib/auth/session";
+import { getTwilioCredentials } from "@/lib/organizations/credentials";
+import { twilioClientFor } from "@/lib/twilio/client";
 
 function errorDetails(error: unknown) {
   const value = error && typeof error === "object" ? (error as Record<string, unknown>) : {};
@@ -12,13 +12,15 @@ function errorDetails(error: unknown) {
   };
 }
 
+// Checks the signed-in user's organization's Twilio setup: that both its auth
+// token and its API key can read its TwiML App.
 export async function GET() {
   try {
-    await requireSession();
-    const config = getServerConfig();
-    const checkApplication = async (client: ReturnType<typeof createTwilioClient>) => {
+    const session = await requireSession();
+    const credentials = await getTwilioCredentials(session.orgId);
+    const checkApplication = async (client: ReturnType<typeof twilioClientFor>) => {
       try {
-        const application = await client.applications(config.twilioTwimlAppSid).fetch();
+        const application = await client.applications(credentials.twimlAppSid).fetch();
         return {
           ok: true as const,
           accountSid: application.accountSid,
@@ -32,16 +34,16 @@ export async function GET() {
       }
     };
 
-    const authTokenClient = twilio(config.twilioAccountSid, config.twilioAuthToken);
+    const authTokenClient = twilio(credentials.accountSid, credentials.authToken);
     const [authTokenCheck, apiKeyCheck] = await Promise.all([
       checkApplication(authTokenClient),
-      checkApplication(createTwilioClient()),
+      checkApplication(twilioClientFor(credentials)),
     ]);
 
     return Response.json({
       ok: authTokenCheck.ok && apiKeyCheck.ok,
-      accountSid: config.twilioAccountSid,
-      apiKeySid: config.twilioApiKeySid,
+      accountSid: credentials.accountSid,
+      apiKeySid: credentials.apiKeySid,
       authTokenCheck,
       apiKeyCheck,
     });

@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { requireVolunteerSession } from "@/lib/auth/session";
+import { requireVolunteerIdentity } from "@/lib/auth/guards";
 import { submitInteraction } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -12,7 +12,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireVolunteerSession();
+    const { ref } = await requireVolunteerIdentity();
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as
       | {
@@ -35,8 +35,7 @@ export async function POST(
     const interaction = await submitInteraction(
       {
         contactId: id,
-        campaignId: user.campaignId,
-        volunteerName: user.name,
+        volunteer: ref,
         outcome: typeof body?.outcome === "string" ? body.outcome : "",
         notes: typeof body?.notes === "string" ? body.notes : undefined,
         supportLevel: typeof body?.supportLevel === "string" ? body.supportLevel : undefined,
@@ -58,8 +57,11 @@ export async function POST(
     // anything that doesn't succeed here.
     after(async () => {
       try {
-        const client = createQomonClient();
-        const syncRepository = new SupabaseQomonSyncRepository(client);
+        const client = await createQomonClient(ref.orgId);
+        // No Qomon key for this organization yet: the interaction is saved
+        // and the retry run picks it up once one is set.
+        if (!client) return;
+        const syncRepository = new SupabaseQomonSyncRepository(client, ref.orgId);
 
         // Demo campaigns opt out: practice calls never reach the real CRM.
         // Checked before getQomonContactId so this returns silently rather
@@ -96,8 +98,8 @@ export async function POST(
         // The cron retry route will pick this interaction back up via
         // SupabaseQomonSyncRepository.listUnsyncedInteractions, but log here
         // too: this can catch failures outside syncInteractionToQomon's own
-        // per-target error handling (e.g. createQomonClient() throwing
-        // because QOMON_API_KEY isn't configured, or a DB error inside
+        // per-target error handling (e.g. createQomonClient() failing to read
+        // the organization's credentials, or a DB error inside
         // getQomonContactId/getSupportLevelTarget), which would otherwise
         // leave no trace anywhere.
         console.error(

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { resolveAdminActor } from "@/lib/auth/admins";
-import { requireAdminSession } from "@/lib/auth/session";
-import { getManagedCampaign } from "@/lib/campaigns/service";
+import { requireStaff } from "@/lib/auth/guards";
+import { getCampaignForSettings } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
 import { uploadCampaignVoicemail } from "@/lib/campaigns/voicemail";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -24,11 +23,10 @@ function isFileLike(value: unknown): value is Blob & { name: string; type: strin
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdminSession();
-    const actor = await resolveAdminActor(session);
+    const actor = await requireStaff();
     const { id } = await params;
-    // Confirms the actor can manage this campaign before touching storage.
-    await getManagedCampaign(id, actor, new SupabaseCampaignRepository());
+    // Confirms the actor can edit this campaign before touching storage.
+    await getCampaignForSettings(id, actor, new SupabaseCampaignRepository());
 
     const formData = await request.formData();
     const uploaded = formData.get("file");
