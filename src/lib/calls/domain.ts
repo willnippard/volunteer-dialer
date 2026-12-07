@@ -61,6 +61,8 @@ export interface CallSession {
   recipientCallSid: string | null;
   connectedDurationSeconds: number | null;
   createdAt: string;
+  // When the status last changed; a simulated call uses it to time the ring.
+  updatedAt: string;
   answeredAt: string | null;
   endedAt: string | null;
 }

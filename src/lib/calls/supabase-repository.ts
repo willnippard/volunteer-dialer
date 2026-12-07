@@ -15,6 +15,7 @@ interface AuditRow {
   recipient_call_sid: string | null;
   connected_duration_seconds: number | null;
   created_at: string;
+  updated_at: string;
   answered_at: string | null;
   ended_at: string | null;
 }
@@ -33,6 +34,7 @@ function toSession(row: AuditRow): CallSession {
     recipientCallSid: row.recipient_call_sid,
     connectedDurationSeconds: row.connected_duration_seconds,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     answeredAt: row.answered_at,
     endedAt: row.ended_at,
   };

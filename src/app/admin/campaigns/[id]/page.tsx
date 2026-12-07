@@ -103,8 +103,10 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
           Without it a repeating campaign's Contacts card looks broken:
           nothing is ever claimed, so "Remaining in pool" never falls even
           after a hundred calls. */}
-      {campaign.repeatContacts || !campaign.syncToQomon ? (
+      {campaign.repeatContacts || !campaign.syncToQomon || campaign.simulateCalls ? (
         <p className="admin-demo-note">
+          {campaign.simulateCalls ? <span className="tag-pill">Simulated calls</span> : null}
+          {campaign.simulateCalls ? "Calls here ring and connect on screen only; nobody is dialed. " : null}
           {campaign.repeatContacts ? <span className="tag-pill">Repeats</span> : null}
           {campaign.syncToQomon ? null : <span className="tag-pill">No Qomon sync</span>}
           {campaign.repeatContacts

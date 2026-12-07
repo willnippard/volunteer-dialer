@@ -2,7 +2,7 @@ import { requireVolunteer } from "@/lib/auth/guards";
 import { startRecipientLeg } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
-import { createTwilioVoiceProvider } from "@/lib/twilio/client";
+import { voiceProviderForCampaign } from "@/lib/calls/simulated";
 
 export async function POST(
   _request: Request,
@@ -14,7 +14,7 @@ export async function POST(
     const call = await startRecipientLeg(
       { id, userId: session.id },
       new SupabaseCallRepository(),
-      await createTwilioVoiceProvider(campaign.orgId),
+      await voiceProviderForCampaign(campaign),
     );
     return Response.json({ call: publicCall(call) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

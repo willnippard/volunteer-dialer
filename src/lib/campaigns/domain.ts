@@ -13,6 +13,9 @@ export interface Campaign {
   // Only volunteers an organizer put on the roster can sign in; open
   // campaigns add whoever signs in.
   requireRoster: boolean;
+  // Calls ring and connect on screen only, never through Twilio. Demo and
+  // training campaigns; fixed at creation, like repeatContacts.
+  simulateCalls: boolean;
   createdAt: string;
   updatedAt: string;
 }

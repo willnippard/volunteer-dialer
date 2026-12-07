@@ -3,7 +3,8 @@ import { requireVolunteerIdentity } from "@/lib/auth/guards";
 import { leaveVoicemailOwnedCall } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
-import { createTwilioVoiceProvider, webhookUrl } from "@/lib/twilio/client";
+import { callSettingsForSession, voiceProviderForCampaign } from "@/lib/calls/simulated";
+import { webhookUrl } from "@/lib/twilio/client";
 import { voicemailTwiml } from "@/lib/twilio/twiml";
 
 export async function POST(
@@ -13,7 +14,11 @@ export async function POST(
   try {
     const { session } = await requireVolunteerIdentity();
     const { id } = await params;
-    const signedUrl = await createCampaignVoicemailSignedUrl(session.campaignId);
+    const settings = await callSettingsForSession(session);
+    // A simulated call plays nothing, so it doesn't need a recording uploaded.
+    const signedUrl = settings.simulateCalls
+      ? "https://example.invalid/simulated-voicemail.mp3"
+      : await createCampaignVoicemailSignedUrl(session.campaignId);
     if (!signedUrl) {
       throw new Error("Voicemail media is unavailable");
     }
@@ -22,7 +27,7 @@ export async function POST(
     const call = await leaveVoicemailOwnedCall(
       { id, userId: session.id, twiml: voicemailTwiml(signedUrl, completionUrl) },
       new SupabaseCallRepository(),
-      await createTwilioVoiceProvider(session.orgId),
+      await voiceProviderForCampaign(settings),
     );
 
     return Response.json({ call: publicCall(call) }, { headers: { "Cache-Control": "no-store" } });

@@ -2,7 +2,7 @@ import { requireVolunteerIdentity } from "@/lib/auth/guards";
 import { hangUpOwnedCall } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
-import { createTwilioVoiceProvider } from "@/lib/twilio/client";
+import { callSettingsForSession, voiceProviderForCampaign } from "@/lib/calls/simulated";
 
 export async function POST(
   _request: Request,
@@ -14,7 +14,7 @@ export async function POST(
     const call = await hangUpOwnedCall(
       { id, userId: session.id },
       new SupabaseCallRepository(),
-      await createTwilioVoiceProvider(session.orgId),
+      await voiceProviderForCampaign(await callSettingsForSession(session)),
     );
     return Response.json({ call: publicCall(call) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

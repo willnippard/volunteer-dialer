@@ -15,12 +15,13 @@ interface CampaignRow {
   sync_to_qomon: boolean;
   callbacks_enabled: boolean;
   require_roster: boolean;
+  simulate_calls: boolean;
   created_at: string;
   updated_at: string;
 }
 
 const CAMPAIGN_COLUMNS =
-  "id, org_id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, repeat_contacts, sync_to_qomon, callbacks_enabled, require_roster, created_at, updated_at";
+  "id, org_id, name, slug, call_script, is_active, prioritize_donors, deprioritize_members, repeat_contacts, sync_to_qomon, callbacks_enabled, require_roster, simulate_calls, created_at, updated_at";
 
 function toCampaign(row: CampaignRow): Campaign {
   return {
@@ -36,6 +37,7 @@ function toCampaign(row: CampaignRow): Campaign {
     syncToQomon: row.sync_to_qomon,
     callbacksEnabled: row.callbacks_enabled,
     requireRoster: row.require_roster,
+    simulateCalls: row.simulate_calls,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

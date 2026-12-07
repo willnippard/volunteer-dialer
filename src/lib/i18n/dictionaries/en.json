@@ -166,6 +166,7 @@
   "dialer": {
     "pageHeading": "Make the next call count.",
     "callingForEyebrow": "You're calling for",
+    "simulatedCallsNote": "Practice mode: calls here are simulated. Nobody is dialed, and nothing you log reaches Qomon.",
     "remainingOne": "1 person left to call",
     "remainingMany": "{count} people left to call",
     "allCalled": {

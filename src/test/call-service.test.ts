@@ -28,6 +28,7 @@ const baseSession: CallSession = {
   recipientCallSid: null,
   connectedDurationSeconds: null,
   createdAt: "2026-08-18T12:00:00.000Z",
+  updatedAt: "2026-08-18T12:00:00.000Z",
   answeredAt: null,
   endedAt: null,
 };

@@ -166,6 +166,7 @@
   "dialer": {
     "pageHeading": "Faites compter le prochain appel.",
     "callingForEyebrow": "Vous appelez pour",
+    "simulatedCallsNote": "Mode pratique : les appels sont simulés ici. Personne n’est appelé, et rien de ce que vous notez n’est envoyé à Qomon.",
     "remainingOne": "1 personne à appeler",
     "remainingMany": "{count} personnes à appeler",
     "allCalled": {
