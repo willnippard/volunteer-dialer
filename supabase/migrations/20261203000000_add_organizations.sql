@@ -436,10 +436,13 @@ $$;
 revoke all on function public.qomon_unsynced_interactions(uuid, integer, integer) from public;
 grant execute on function public.qomon_unsynced_interactions(uuid, integer, integer) to service_role;
 
--- Name suggestions at sign-in. Open campaigns draw from the whole
--- organization above a similarity floor, roster members first; roster
--- campaigns return the closest roster members whatever their score.
--- Aliases are never suggested -- their target is.
+-- Name suggestions at sign-in. A name scores by the better of plain trigram
+-- similarity and word similarity, so a partial name -- "sam" for "Sam Lee",
+-- "tremblay" for "Zoe Tremblay" -- still finds its match, which similarity
+-- alone scores too low. Open campaigns draw from the whole organization above
+-- a 0.45 floor, roster members first; roster campaigns return the closest
+-- roster members whatever their score. Aliases are never suggested -- their
+-- target is.
 create or replace function public.suggest_volunteers(
   p_org_id uuid,
   p_campaign_id uuid,
@@ -453,20 +456,24 @@ stable
 security definer
 set search_path = public, extensions
 as $$
-  select v.id,
-         v.display_name,
-         extensions.similarity(v.name_key, p_name_key) as score,
-         (cv.volunteer_id is not null) as on_roster
-  from public.volunteers v
-  left join public.campaign_volunteers cv
-    on cv.volunteer_id = v.id and cv.campaign_id = p_campaign_id
-  where v.org_id = p_org_id
-    and v.merged_into_id is null
-    and (
-      (p_roster_only and cv.volunteer_id is not null)
-      or (not p_roster_only and extensions.similarity(v.name_key, p_name_key) >= 0.3)
-    )
-  order by (cv.volunteer_id is not null) desc, score desc, v.display_name
+  with scored as (
+    select v.id,
+           v.display_name,
+           greatest(
+             extensions.similarity(v.name_key, p_name_key),
+             extensions.word_similarity(p_name_key, v.name_key)
+           ) as score,
+           (cv.volunteer_id is not null) as on_roster
+    from public.volunteers v
+    left join public.campaign_volunteers cv
+      on cv.volunteer_id = v.id and cv.campaign_id = p_campaign_id
+    where v.org_id = p_org_id
+      and v.merged_into_id is null
+  )
+  select id, display_name, score, on_roster
+  from scored
+  where (p_roster_only and on_roster) or (not p_roster_only and score >= 0.45)
+  order by on_roster desc, score desc, display_name
   limit p_limit;
 $$;
 
