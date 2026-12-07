@@ -2394,3 +2394,29 @@ textarea:focus-visible {
   background: rgb(232 139 42 / 8%);
   font-weight: 600;
 }
+
+/* Platform: one organization at a time. */
+.platform-panel {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+
+.platform-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.platform-panel__head h2 {
+  margin: 0;
+}
+
+.platform-panel .sign-in-form {
+  width: 100%;
+}
+
+.platform-url {
+  overflow-wrap: anywhere;
+}
