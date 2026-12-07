@@ -5,6 +5,7 @@ import { CampaignCallOrderForm } from "@/components/campaign-call-order-form";
 import { CampaignCallbacksForm } from "@/components/campaign-callbacks-form";
 import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
+import { CampaignRosterPanel } from "@/components/campaign-roster-panel";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
 import { CampaignVoicemailForm } from "@/components/campaign-voicemail-form";
 import { hasPermission } from "@/lib/auth/actor";
@@ -15,6 +16,7 @@ import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { getContactStats } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
+import { SupabaseVolunteerRepository } from "@/lib/volunteers/supabase-repository";
 
 export const dynamic = "force-dynamic";
 
@@ -75,9 +77,12 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
     throw error;
   }
 
-  const [stats, voicemailAvailable] = await Promise.all([
+  const volunteers = new SupabaseVolunteerRepository();
+  const [stats, voicemailAvailable, roster, organizationVolunteers] = await Promise.all([
     getContactStats(id, new SupabaseContactRepository()),
     hasCampaignVoicemail(id),
+    volunteers.listRoster(campaign.id),
+    volunteers.listByOrg(campaign.orgId),
   ]);
   // The API enforces both; the page only decides what to offer.
   const canEditSettings = hasPermission(actor, "phonebank_settings");
@@ -194,6 +199,19 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
             </dl>
           </section>
         )}
+
+        <section className="admin-card">
+          <h2>Roster</h2>
+          <CampaignRosterPanel
+            campaignId={campaign.id}
+            requireRoster={campaign.requireRoster}
+            roster={roster.map((volunteer) => ({ volunteerId: volunteer.id, displayName: volunteer.displayName }))}
+            organizationVolunteers={organizationVolunteers.map((volunteer) => ({
+              volunteerId: volunteer.id,
+              displayName: volunteer.displayName,
+            }))}
+          />
+        </section>
 
         <section className="admin-card">
           <h2>Contacts</h2>

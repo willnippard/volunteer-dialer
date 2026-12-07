@@ -1,4 +1,5 @@
 import type { Membership, Organization, OrgRole, PermissionSet } from "@/lib/organizations/domain";
+import type { OrganizationAdminRepository, OrganizationSettingsPatch } from "@/lib/organizations/service";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 interface OrganizationRow {
@@ -74,7 +75,7 @@ export interface OrganizationRepository {
   listMemberships(staffId: string): Promise<Membership[]>;
 }
 
-export class SupabaseOrganizationRepository implements OrganizationRepository {
+export class SupabaseOrganizationRepository implements OrganizationRepository, OrganizationAdminRepository {
   private readonly admin = createAdminSupabaseClient();
 
   async findById(id: string): Promise<Organization | null> {
@@ -134,6 +135,40 @@ export class SupabaseOrganizationRepository implements OrganizationRepository {
       .eq("staff_id", staffId);
     if (error) throw error;
     return ((data || []) as MembershipRow[]).map(toMembership);
+  }
+
+  async create(name: string, slug: string): Promise<Organization> {
+    const { data, error } = await this.admin
+      .from("organizations")
+      .insert({ name, slug })
+      .select(ORGANIZATION_COLUMNS)
+      .single();
+    if (error || !data) throw error || new Error("Organization insert returned no record");
+    return toOrganization(data as OrganizationRow);
+  }
+
+  async rename(id: string, name: string): Promise<void> {
+    const { error } = await this.admin.from("organizations").update({ name }).eq("id", id);
+    if (error) throw error;
+  }
+
+  async updateSettings(id: string, patch: OrganizationSettingsPatch): Promise<void> {
+    const columns: Record<string, string | null> = {};
+    const map: Record<keyof OrganizationSettingsPatch, string> = {
+      qomonApiKeyEnc: "qomon_api_key_enc",
+      qomonBaseUrl: "qomon_base_url",
+      twilioAccountSid: "twilio_account_sid",
+      twilioAuthTokenEnc: "twilio_auth_token_enc",
+      twilioApiKeySid: "twilio_api_key_sid",
+      twilioApiKeySecretEnc: "twilio_api_key_secret_enc",
+      twilioTwimlAppSid: "twilio_twiml_app_sid",
+      twilioPhoneNumber: "twilio_phone_number",
+    };
+    for (const [field, value] of Object.entries(patch) as Array<[keyof OrganizationSettingsPatch, string | null]>) {
+      columns[map[field]] = value;
+    }
+    const { error } = await this.admin.from("organizations").update(columns).eq("id", id);
+    if (error) throw error;
   }
 }
 
