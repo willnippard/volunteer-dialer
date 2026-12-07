@@ -65,6 +65,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     syncToQomon: true,
     callbacksEnabled: false,
     requireRoster: false,
+    simulateCalls: false,
     createdAt: "2026-08-18T12:00:00.000Z",
     updatedAt: "2026-08-18T12:00:00.000Z",
     ...overrides,

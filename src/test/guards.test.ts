@@ -166,6 +166,7 @@ function campaign(overrides: Partial<Campaign> = {}): Campaign {
     syncToQomon: true,
     callbacksEnabled: false,
     requireRoster: false,
+    simulateCalls: false,
     createdAt: "",
     updatedAt: "",
     ...overrides,

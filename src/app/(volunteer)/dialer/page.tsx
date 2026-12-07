@@ -54,7 +54,8 @@ export default async function DialerPage() {
     throw error;
   }
 
-  const voicemailAvailable = await hasCampaignVoicemail(session.campaignId);
+  // A simulated call plays no recording, so voicemail is always on offer.
+  const voicemailAvailable = campaign.simulateCalls || (await hasCampaignVoicemail(session.campaignId));
   // A repeating campaign never runs out, and one with no contacts yet hasn't
   // been finished, so neither gets a count or the all-called celebration.
   const { total, remaining } = await countRemainingContacts(
@@ -74,6 +75,7 @@ export default async function DialerPage() {
       today={today}
       callScript={campaign.callScript}
       voicemailAvailable={voicemailAvailable}
+      simulatedCalls={campaign.simulateCalls}
       callbacksEnabled={campaign.callbacksEnabled}
       remainingContacts={remainingContacts}
       dictionary={dictionary}

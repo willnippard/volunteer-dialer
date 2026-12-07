@@ -3,7 +3,7 @@ import { createCallSession } from "@/lib/calls/service";
 import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { getServerConfig } from "@/lib/config";
 import { safeErrorResponse } from "@/lib/http-error";
-import { createVoiceToken } from "@/lib/twilio/token";
+import { voiceTokenForCampaign } from "@/lib/calls/simulated";
 
 export async function POST(request: Request) {
   try {
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     );
 
     return Response.json(
-      { call: publicCall(call), token: await createVoiceToken(context.session.id, context.campaign.orgId) },
+      { call: publicCall(call), token: await voiceTokenForCampaign(context.session.id, context.campaign) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

@@ -13,6 +13,7 @@ import {
   createVoiceDeviceAdapter,
   type VoiceDeviceAdapter,
 } from "@/lib/twilio/browser-device";
+import { SimulatedVoiceDevice } from "@/lib/twilio/simulated-device";
 import { setSignOutLocked } from "@/lib/ui/sign-out-lock";
 
 interface PublicCall {
@@ -65,6 +66,7 @@ export function Dialer({
   callScript,
   voicemailAvailable,
   callbacksEnabled,
+  simulatedCalls = false,
   remainingContacts = null,
   dictionary = getDictionary(DEFAULT_LOCALE),
 }: {
@@ -74,13 +76,18 @@ export function Dialer({
   callScript: string;
   voicemailAvailable: boolean;
   callbacksEnabled: boolean;
+  // A demo or training campaign: calls ring and connect on screen only, with
+  // no microphone and no Twilio.
+  simulatedCalls?: boolean;
   // null hides the count: a repeating campaign never runs out, and an empty
   // one hasn't been finished.
   remainingContacts?: number | null;
   dictionary?: Dictionary;
 }) {
   const strings = dictionary.dialer;
-  const [voiceDevice] = useState<VoiceDeviceAdapter>(() => device || createVoiceDeviceAdapter());
+  const [voiceDevice] = useState<VoiceDeviceAdapter>(
+    () => device || (simulatedCalls ? new SimulatedVoiceDevice() : createVoiceDeviceAdapter()),
+  );
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [contact, setContact] = useState<PublicContact | null>(null);
@@ -236,13 +243,16 @@ export function Dialer({
     setError(null);
     let reservedSessionId: string | null = null;
     try {
-      const mediaDevices = navigator.mediaDevices as OutputSelectingMediaDevices;
-      const stream = await mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
+      // A simulated call has no audio, so it doesn't ask for the microphone.
+      if (!simulatedCalls) {
+        const mediaDevices = navigator.mediaDevices as OutputSelectingMediaDevices;
+        const stream = await mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
 
-      if (!outputDeviceId.current && typeof mediaDevices.selectAudioOutput === "function") {
-        const output = await mediaDevices.selectAudioOutput();
-        outputDeviceId.current = output.deviceId;
+        if (!outputDeviceId.current && typeof mediaDevices.selectAudioOutput === "function") {
+          const output = await mediaDevices.selectAudioOutput();
+          outputDeviceId.current = output.deviceId;
+        }
       }
 
       const response = await fetch("/api/calls", {
@@ -413,6 +423,12 @@ export function Dialer({
           <p className="desk-title">{strings.pageHeading}</p>
         </div>
       </header>
+
+      {simulatedCalls ? (
+        <p className="simulated-calls-note" role="note">
+          {strings.simulatedCallsNote}
+        </p>
+      ) : null}
 
       <section className="call-console">
         <CallStatusRail status={displayStatus} elapsedSeconds={elapsedSeconds} dictionary={dictionary} />

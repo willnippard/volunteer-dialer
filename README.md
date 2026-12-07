@@ -135,6 +135,18 @@ That writes to the `.env.local` database; add `--prod` for production (see "Whic
 
 Campaigns are created from `/admin` by an org admin, in the organization they're working in. From the command line, `npm run new-campaign -- --org <org-slug> ...` sets one up with its contacts and voicemail in one step.
 
+### A demo organization
+
+To show the app off, or train volunteers, without any risk:
+
+```bash
+npm run seed-demo-organization -- [--prod] --password <phone bank password> --roster-password <roster password> [--organizer-password <password>] [--reset]
+```
+
+This builds "Riverbend Community Action (Demo)": an open phone bank that never runs out, a roster-only campaign that counts down, 44 fictional contacts, 12 volunteers (a few deliberately spelled two ways, for showing merges) with three weeks of call history, and optionally a "Demo Organizer" with only the phone bank settings permission. It's safe by construction: its campaigns **simulate calls** (the dialer rings, connects and ends on screen and nothing reaches Twilio), it has no Qomon key (nothing syncs), and every phone number is in the 555-01xx range reserved for fiction. It only ever writes to the organization with slug `demo`; `--reset` wipes that organization's content and builds it again. Campaign passwords must be unique across every active campaign.
+
+Simulated calls are a campaign setting (`simulate_calls`) with no switch in the app, so a real campaign can't be flipped to calls that go nowhere.
+
 ### Volunteers
 
 A volunteer is a name in an organization, matched ignoring case, spacing, and accents ("Zoé  Tremblay" and "zoe tremblay" are one person). When a typed name doesn't match exactly, sign-in offers up to five close names to pick from — "Sam" offers "Sam Lee" — and, in an open campaign, "I'm new". The browser also remembers the last name used and pre-fills it. Campaigns are open by default: anyone with the password can sign in, and doing so adds them to the campaign's roster. A campaign can instead require its roster, so volunteers pick their name from the list organizers keep and can't add themselves.

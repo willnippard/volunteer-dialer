@@ -3,7 +3,7 @@ import { isCallActive } from "@/lib/calls/domain";
 import { getOwnedCall } from "@/lib/calls/service";
 import { SupabaseCallRepository } from "@/lib/calls/supabase-repository";
 import { safeErrorResponse } from "@/lib/http-error";
-import { createVoiceToken } from "@/lib/twilio/token";
+import { callSettingsForSession, voiceTokenForCampaign } from "@/lib/calls/simulated";
 
 export async function POST(
   _request: Request,
@@ -17,7 +17,7 @@ export async function POST(
       return Response.json({ error: "This call has already ended." }, { status: 409 });
     }
     return Response.json(
-      { token: await createVoiceToken(session.id, session.orgId) },
+      { token: await voiceTokenForCampaign(session.id, await callSettingsForSession(session)) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
