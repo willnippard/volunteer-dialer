@@ -28,8 +28,10 @@ export function CreateOrganizationForm() {
     setPending(true);
     setError(null);
     try {
-      await send("/api/platform/organizations", "POST", { name });
+      const result = await send("/api/platform/organizations", "POST", { name });
       setName("");
+      // Straight to the new organization, to fill in its integrations.
+      router.push(`/platform?org=${result.organization.id}`);
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : FAILURE);
@@ -230,5 +232,35 @@ export function OrganizationIntegrationsForm({
         {pending ? "Saving" : "Save integrations"}
       </button>
     </form>
+  );
+}
+
+// Which organization the page shows, or the form for a new one. Kept in the
+// URL, so a refresh or a save stays on the same organization.
+export function OrganizationPicker({
+  organizations,
+  selected,
+}: {
+  organizations: Array<{ id: string; name: string; isDefault: boolean }>;
+  selected: string;
+}) {
+  const router = useRouter();
+  return (
+    <div className="org-switcher platform-picker">
+      <label htmlFor="platform-org">Organization</label>
+      <select
+        id="platform-org"
+        value={selected}
+        onChange={(event) => router.push(`/platform?org=${event.target.value}`)}
+      >
+        {organizations.map((organization) => (
+          <option key={organization.id} value={organization.id}>
+            {organization.name}
+            {organization.isDefault ? " (default)" : ""}
+          </option>
+        ))}
+        <option value="new">New organization…</option>
+      </select>
+    </div>
   );
 }
