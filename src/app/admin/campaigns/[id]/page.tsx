@@ -50,7 +50,7 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
       <main className="centered-page">
         <section className="notice-panel">
           <p className="eyebrow">Setup needed</p>
-          <h1>Connect the call desk.</h1>
+          <h1>Connect the phone bank.</h1>
           <p>Add the Supabase and Twilio settings described in the README, then reload this page.</p>
         </section>
       </main>

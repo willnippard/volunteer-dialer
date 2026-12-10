@@ -51,7 +51,7 @@ export default async function AdminPage({
           <h1>Not authorized.</h1>
           <p>This account isn&rsquo;t staff.</p>
           <p>
-            <Link className="back-link" href="/">Back to the call desk</Link>
+            <Link className="back-link" href="/">Back to Phone Bank</Link>
           </p>
         </section>
       </main>
@@ -68,7 +68,7 @@ export default async function AdminPage({
           <h1>Not authorized.</h1>
           <p>{state.message}</p>
           <p>
-            <Link className="back-link" href="/">Back to the call desk</Link>
+            <Link className="back-link" href="/">Back to Phone Bank</Link>
           </p>
         </section>
       </main>

@@ -46,5 +46,5 @@ export function safeErrorResponse(error: unknown): Response {
       return Response.json({ error: "That contact is no longer available." }, { status: 404 });
     }
   }
-  return Response.json({ error: "The call desk could not complete that request." }, { status: 500 });
+  return Response.json({ error: "That request could not be completed." }, { status: 500 });
 }

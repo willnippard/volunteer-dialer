@@ -11,8 +11,8 @@ import { getLocale } from "@/lib/i18n/locale";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Campaign Call Desk",
-  description: "A focused browser dialer for campaign volunteers.",
+  title: "Phone Bank",
+  description: "A focused browser phone bank for campaign volunteers.",
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
