@@ -1,5 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { parseCsvLine, readContactsCsv } from "../../scripts/lib/contacts-import";
+import { importContactRows, parseCsvLine, readContactsCsv } from "../../scripts/lib/contacts-import";
 
 const HEADER = "Qomon ID,First Name,Last Name,Mobile Phone,Donation Total,Membership Status,Preferred Language,city,riding,state,tags";
 const ROW = '1,Ada,Lovelace,613-555-0148,120,member,en,Ottawa,Ottawa Centre,ON,"green party member, youth"';
@@ -107,5 +108,64 @@ describe("readContactsCsv", () => {
   it("keeps later columns aligned when an earlier cell contains a quoted comma", () => {
     const text = `qomon_id,first_name,last_name,tags,phone\n8,Grace,Hopper,"a, b",6135550148`;
     expect(records(text)[0]).toMatchObject({ tags: ["a", "b"], phone_e164: "+16135550148" });
+  });
+});
+
+describe("importContactRows", () => {
+  function fakeDatabase() {
+    const contacts = new Map<string, Record<string, unknown>>();
+    const lists = new Set<string>();
+    const admin = {
+      from: (table: string) => ({
+        upsert: (row: Record<string, unknown>) => ({
+          select: () => {
+            if (table === "contacts") {
+              const id = `${row.org_id}:${row.qomon_id}`;
+              contacts.set(id, row);
+              return { single: async () => ({ data: { id }, error: null }) };
+            }
+            const key = `${row.campaign_id}/${row.contact_id}`;
+            const isNew = !lists.has(key);
+            lists.add(key);
+            return Promise.resolve({ data: isNew ? [{ contact_id: row.contact_id }] : [], error: null });
+          },
+        }),
+      }),
+    } as unknown as SupabaseClient;
+    return { admin, contacts, lists };
+  }
+
+  const rows = readContactsCsv(`${HEADER}\n${ROW}`);
+
+  it("puts one shared contact on each of an organization's campaigns", async () => {
+    const { admin, contacts, lists } = fakeDatabase();
+
+    await importContactRows(admin, { id: "campaign-1", orgId: "org-1" }, rows);
+    const second = await importContactRows(admin, { id: "campaign-2", orgId: "org-1" }, rows);
+
+    expect([...contacts.keys()]).toEqual(["org-1:1"]);
+    expect([...lists]).toEqual(["campaign-1/org-1:1", "campaign-2/org-1:1"]);
+    expect(second).toEqual({ added: 1, updated: 0, skipped: 0 });
+  });
+
+  it("keeps each organization's own contact for the same Qomon ID", async () => {
+    const { admin, contacts } = fakeDatabase();
+
+    await importContactRows(admin, { id: "campaign-1", orgId: "org-1" }, rows);
+    await importContactRows(admin, { id: "campaign-9", orgId: "org-2" }, rows);
+
+    expect([...contacts.keys()]).toEqual(["org-1:1", "org-2:1"]);
+  });
+
+  it("counts someone already on the campaign as updated", async () => {
+    const { admin } = fakeDatabase();
+
+    await importContactRows(admin, { id: "campaign-1", orgId: "org-1" }, rows);
+
+    expect(await importContactRows(admin, { id: "campaign-1", orgId: "org-1" }, rows)).toEqual({
+      added: 0,
+      updated: 1,
+      skipped: 0,
+    });
   });
 });

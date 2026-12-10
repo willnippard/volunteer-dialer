@@ -9,7 +9,7 @@ const CONFIRM_FLAG = "confirm";
 
 // Supabase caps how many values fit in a single .in() filter comfortably;
 // the contact lists here run to a few thousand rows.
-const CHUNK = 400;
+const CHUNK = 200;
 
 const USAGE = `Usage: npm run reassign-contacts -- [--prod] \\
   --org <org-slug> \\
@@ -30,31 +30,52 @@ function chunks<T>(items: T[]): T[][] {
   return out;
 }
 
-// Only the organization's own campaigns are read, and later written: the same
-// person can have a row in another organization's campaign, and that row is
+// Only the organization's own contacts are read, and later moved: another
+// organization can have its own contact for the same person, and that one is
 // never this script's to move.
-async function loadOwnership(
+async function loadContactIds(
   admin: SupabaseClient,
   qomonIds: number[],
-  orgCampaignIds: string[],
-): Promise<ContactOwnership[]> {
-  const owned: ContactOwnership[] = [];
+  orgId: string,
+): Promise<Map<number, string>> {
+  const idByQomon = new Map<number, string>();
   for (const batch of chunks(qomonIds)) {
     const { data, error } = await admin
       .from("contacts")
-      .select("qomon_id, campaign_id, contacted")
-      .in("qomon_id", batch)
-      .in("campaign_id", orgCampaignIds);
+      .select("id, qomon_id")
+      .eq("org_id", orgId)
+      .in("qomon_id", batch);
     if (error) fail(`Failed to look up contacts: ${error.message}`);
+    for (const row of data || []) idByQomon.set(row.qomon_id, row.id);
+  }
+  return idByQomon;
+}
+
+async function loadOwnership(
+  admin: SupabaseClient,
+  contactIdByQomon: Map<number, string>,
+): Promise<ContactOwnership[]> {
+  const qomonIdByContact = new Map([...contactIdByQomon].map(([qomonId, id]) => [id, qomonId]));
+  const owned: ContactOwnership[] = [];
+  for (const batch of chunks([...qomonIdByContact.keys()])) {
+    const { data, error } = await admin
+      .from("campaign_contacts")
+      .select("contact_id, campaign_id, contacted")
+      .in("contact_id", batch);
+    if (error) fail(`Failed to look up campaign lists: ${error.message}`);
     for (const row of data || []) {
-      owned.push({ qomonId: row.qomon_id, campaignId: row.campaign_id, contacted: row.contacted });
+      owned.push({
+        qomonId: qomonIdByContact.get(row.contact_id)!,
+        campaignId: row.campaign_id,
+        contacted: row.contacted,
+      });
     }
   }
   return owned;
 }
 
 // planReassignment expects one row per person. A person already in the target
-// stays put (any other copies stay where they are); a person in several of
+// stays put (and stays on any other lists); a person in several of
 // the organization's other campaigns is ambiguous, so they're reported and
 // left alone rather than guessed at.
 function oneRowPerPerson(
@@ -123,9 +144,9 @@ async function main() {
   const slugById = new Map((campaigns || []).map((row) => [row.id, row.slug]));
   const target = (campaigns || []).find((row) => row.slug === args.to);
   if (!target) fail(`No campaign "${args.to}" in organization "${args.org}".`);
-  const orgCampaignIds = (campaigns || []).map((row) => row.id);
 
-  const resolved = oneRowPerPerson(await loadOwnership(admin, qomonIds, orgCampaignIds), target.id);
+  const contactIdByQomon = await loadContactIds(admin, qomonIds, org.id);
+  const resolved = oneRowPerPerson(await loadOwnership(admin, contactIdByQomon), target.id);
   const ambiguous = new Set(resolved.ambiguous);
   const plan = planReassignment(
     qomonIds.filter((id) => !ambiguous.has(id)),
@@ -150,7 +171,7 @@ async function main() {
   }
   if (plan.missing.length > 0) {
     console.log(
-      `  ${String(plan.missing.length).padStart(6)} not in the database at all — add them with npm run import-contacts`,
+      `  ${String(plan.missing.length).padStart(6)} not on any of this organization's campaigns — add them with npm run import-contacts`,
     );
   }
 
@@ -172,10 +193,9 @@ async function main() {
   let moved = 0;
   for (const batch of chunks(plan.move)) {
     const { error, count } = await admin
-      .from("contacts")
+      .from("campaign_contacts")
       .update({ campaign_id: target.id }, { count: "exact" })
-      .in("qomon_id", batch)
-      .in("campaign_id", orgCampaignIds.filter((id) => id !== target.id));
+      .in("contact_id", batch.map((qomonId) => contactIdByQomon.get(qomonId)!));
     if (error) {
       fail(`Moved ${moved} contact(s), then failed: ${error.message}\nRe-run with --confirm to continue from where it stopped.`);
     }

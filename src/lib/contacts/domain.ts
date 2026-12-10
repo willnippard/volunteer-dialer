@@ -49,15 +49,12 @@ export interface Contact {
   riding: string | null;
   province: string | null;
   tags: string[];
-  contacted: boolean;
-  contactedAt: string | null;
-  claimedBy: string | null;
-  claimedAt: string | null;
 }
 
 export interface ContactInteraction {
   id: string;
   contactId: string;
+  campaignId: string;
   callId: string | null;
   volunteerName: string;
   outcome: ContactOutcome;

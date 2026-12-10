@@ -35,6 +35,7 @@ export interface ContactRepository {
   claimNext(volunteer: VolunteerRef): Promise<Contact | null>;
   insertInteraction(input: {
     contactId: string;
+    campaignId: string;
     volunteerId: string;
     volunteerName: string;
     outcome: ContactOutcome;
@@ -51,10 +52,8 @@ export interface ContactRepository {
   listActiveSupportLevels(orgId: string): Promise<SupportLevelOption[]>;
   releaseContact(contactId: string, volunteer: VolunteerRef): Promise<void>;
   countByCampaign(campaignId: string): Promise<{ total: number; called: number; claimed: number }>;
-  getCampaignId(contactId: string): Promise<string | null>;
-  getVoicemailMatchContext(
-    contactId: string,
-  ): Promise<(VoicemailMatchContext & { campaignId: string }) | null>;
+  isInCampaign(contactId: string, campaignId: string): Promise<boolean>;
+  getVoicemailMatchContext(contactId: string, campaignId: string): Promise<VoicemailMatchContext | null>;
   campaignCallbacksEnabled(campaignId: string): Promise<boolean>;
 }
 
@@ -84,7 +83,7 @@ export async function claimNextContact(
 }
 
 // What Next Contact can still hand out. `claimed` counts contacts marked
-// contacted, which claim_next_contact sets the moment it hands one out (and a
+// contacted, which claim_next_campaign_contact sets the moment it hands one out (and a
 // skip clears), so total minus claimed is exactly the queue a volunteer sees.
 export async function countRemainingContacts(
   campaignId: string,
@@ -104,13 +103,12 @@ export async function submitInteraction(
 
   // A volunteer signed into one campaign must not be able to write an
   // interaction (and trigger the resulting one-way Qomon sync) against a
-  // contact belonging to another campaign, even by guessing a valid id. The
+  // contact that isn't on that campaign's list, even by guessing a valid id. The
   // "could not be found" message is deliberately identical to the malformed-id
   // case above so a cross-campaign probe can't distinguish "wrong campaign"
   // from "doesn't exist".
   const { volunteer } = input;
-  const contactCampaignId = await repository.getCampaignId(input.contactId);
-  if (contactCampaignId === null || contactCampaignId !== volunteer.campaignId) {
+  if (!(await repository.isInCampaign(input.contactId, volunteer.campaignId))) {
     throw new ContactServiceError("INVALID_CONTACT_ID", "That contact could not be found.");
   }
 
@@ -163,6 +161,7 @@ export async function submitInteraction(
 
   return repository.insertInteraction({
     contactId: input.contactId,
+    campaignId: volunteer.campaignId,
     volunteerId: volunteer.volunteerId,
     volunteerName: volunteer.volunteerName,
     outcome: input.outcome,

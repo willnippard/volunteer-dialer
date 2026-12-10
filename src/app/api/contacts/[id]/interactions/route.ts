@@ -68,7 +68,7 @@ export async function POST(
         // than through the "no qomon contact id" branch below, which logs an
         // error -- every demo call would otherwise look like a fault. The
         // retry cron excludes these interactions from its pool too.
-        if (!(await syncRepository.campaignSyncsToQomon(interaction.contactId))) return;
+        if (!(await syncRepository.campaignSyncsToQomon(interaction.campaignId))) return;
 
         const qomonContactId = await syncRepository.getQomonContactId(interaction.contactId);
         if (qomonContactId !== null) {

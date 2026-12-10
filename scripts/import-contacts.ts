@@ -48,7 +48,7 @@ async function main() {
   }
 
   const rows = readContactsCsv(readFileSync(filePath, "utf-8"));
-  const { added, updated, skipped } = await importContactRows(admin, campaign.id, rows);
+  const { added, updated, skipped } = await importContactRows(admin, { id: campaign.id, orgId: org.id }, rows);
 
   console.log(`Import complete: ${added} added, ${updated} updated, ${skipped} skipped.`);
 }

@@ -111,7 +111,7 @@ export function Dialer({
   // Guards against onAccepted firing more than once and dialing the
   // recipient's real phone twice.
   const dialInFlight = useRef(false);
-  // claim_next_contact marks a contact permanently claimed with no reclaim
+  // claim_next_campaign_contact marks a contact permanently claimed with no reclaim
   // path, so a double-claim burns a real contact. `busy`/`claiming` are only
   // read from the render closure, which isn't enough to stop a second rapid
   // click (or a second tab) from firing before the first claim's state
@@ -127,7 +127,7 @@ export function Dialer({
 
   useEffect(() => {
     // Arm whenever there is a claimed contact in flight (reviewing, on a
-    // call, or awaiting feedback), not just while `busy`. claim_next_contact
+    // call, or awaiting feedback), not just while `busy`. claim_next_campaign_contact
     // marks the contact `contacted = true` the moment it's claimed, with no
     // reclaim path, so an accidental refresh/close during review or while
     // feedback is pending would otherwise silently burn the contact with no

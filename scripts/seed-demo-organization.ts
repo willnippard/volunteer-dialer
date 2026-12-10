@@ -52,7 +52,8 @@ async function wipe(db: SupabaseClient, orgId: string) {
   if (campaignIds.length > 0) {
     await must("Clearing demo interactions", db.from("contact_interactions").delete().in("campaign_id", campaignIds));
     await must("Clearing demo calls", db.from("call_audit").delete().in("campaign_id", campaignIds));
-    await must("Clearing demo contacts", db.from("contacts").delete().in("campaign_id", campaignIds));
+    await must("Clearing demo lists", db.from("campaign_contacts").delete().in("campaign_id", campaignIds));
+    await must("Clearing demo contacts", db.from("contacts").delete().eq("org_id", orgId));
     await must("Clearing demo campaigns", db.from("campaigns").delete().in("id", campaignIds));
   }
   // Aliases point at other volunteers, so unlink them before deleting.
@@ -145,14 +146,28 @@ async function main() {
 
   // Contacts.
   const contacts = demoContacts();
+  const contactInserts = contacts.map(({ campaignKey, ...contact }) => ({
+    campaignId: campaignIds[campaignKey],
+    row: { ...contact, org_id: orgId },
+  }));
   const contactRows = await must(
     "Adding contacts",
     db
       .from("contacts")
-      .insert(contacts.map(({ campaignKey, ...contact }) => ({ ...contact, campaign_id: campaignIds[campaignKey] })))
+      .insert(contactInserts.map(({ row }) => row))
       .select("id, qomon_id"),
   );
   const contactIdByQomon = new Map((contactRows as Array<{ id: string; qomon_id: number }>).map((row) => [row.qomon_id, row.id]));
+  await must(
+    "Adding contacts to campaigns",
+    db.from("campaign_contacts").insert(
+      contactInserts.map(({ campaignId, row }) => ({
+        org_id: orgId,
+        campaign_id: campaignId,
+        contact_id: contactIdByQomon.get(row.qomon_id),
+      })),
+    ),
+  );
 
   // Volunteers and rosters.
   const history = demoCallHistory(contacts);
@@ -228,6 +243,7 @@ async function main() {
       "Adding feedback",
       db.from("contact_interactions").insert({
         contact_id: contactId,
+        campaign_id: campaignIds[call.campaignKey],
         call_id: (audit as { id: string }).id,
         volunteer_name: call.volunteerName,
         volunteer_id: volunteerId.get(call.volunteerName),
@@ -246,9 +262,10 @@ async function main() {
     await must(
       "Marking called contacts",
       db
-        .from("contacts")
+        .from("campaign_contacts")
         .update({ contacted: true, contacted_at: new Date(now).toISOString() })
-        .in("id", [...calledRoster]),
+        .eq("campaign_id", campaignIds.roster)
+        .in("contact_id", [...calledRoster]),
     );
   }
 

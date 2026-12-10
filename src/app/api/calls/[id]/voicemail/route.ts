@@ -13,10 +13,8 @@ import { voicemailTwiml } from "@/lib/twilio/twiml";
 
 /** A signed link to the recording this call's contact should hear, if there is one. */
 async function recordingUrl(call: CallSession, campaignId: string): Promise<string | null> {
-  const contact = await new SupabaseContactRepository().getVoicemailMatchContext(call.contactId);
-  // The claim flow already guarantees this; checked again because it decides
-  // which campaign's recording plays.
-  if (!contact || contact.campaignId !== campaignId) return null;
+  const contact = await new SupabaseContactRepository().getVoicemailMatchContext(call.contactId, campaignId);
+  if (!contact) return null;
 
   const voicemails = await new SupabaseCampaignVoicemailRepository().listByCampaign(campaignId);
   const selected = selectVoicemail(contact, voicemails);

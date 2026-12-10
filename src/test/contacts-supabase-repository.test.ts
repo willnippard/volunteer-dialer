@@ -75,7 +75,7 @@ describe("SupabaseContactRepository.claimNext", () => {
 
     const result = await repository.claimNext(volunteer);
 
-    expect(rpc).toHaveBeenCalledWith("claim_next_contact", {
+    expect(rpc).toHaveBeenCalledWith("claim_next_campaign_contact", {
       p_org_id: "org-1",
       p_campaign_id: "campaign-1",
       p_volunteer_id: "volunteer-1",
@@ -94,10 +94,6 @@ describe("SupabaseContactRepository.claimNext", () => {
       riding: "Kitchener Centre",
       province: "ON",
       tags: ["Board Member"],
-      contacted: true,
-      contactedAt: "2026-08-18T12:00:00.000Z",
-      claimedBy: "Jamie Rivera",
-      claimedAt: "2026-08-18T12:00:00.000Z",
     });
   });
 
@@ -115,7 +111,7 @@ describe("SupabaseContactRepository.claimNext", () => {
     expect(await repository.claimNext(volunteer)).toBeNull();
   });
 
-  // Regression test for the review finding: claim_next_contact returns `public.contacts` (a
+  // Regression test for the review finding: claim_next_campaign_contact returns `public.contacts` (a
   // composite type). PostgREST executes composite-returning RPCs as `SELECT * FROM fn(...)`,
   // which for a NULL composite can materialize as one row of all-NULL columns rather than zero
   // rows. Without the `row && row.id` guard in claimNext, this row would be truthy and
@@ -147,7 +143,7 @@ describe("SupabaseContactRepository.countByCampaign", () => {
     const repository = new SupabaseContactRepository();
 
     return repository.countByCampaign("campaign-1").then((result) => {
-      expect(rpc).toHaveBeenCalledWith("campaign_contact_stats", { p_campaign_id: "campaign-1" });
+      expect(rpc).toHaveBeenCalledWith("campaign_list_stats", { p_campaign_id: "campaign-1" });
       expect(result).toEqual({ total: 40, called: 12, claimed: 18 });
     });
   });
@@ -174,109 +170,81 @@ describe("SupabaseContactRepository.countByCampaign", () => {
   });
 });
 
-describe("SupabaseContactRepository.getCampaignId", () => {
-  it("returns the contact's campaign id", async () => {
-    const maybeSingle = vi.fn().mockResolvedValue({
-      data: { campaign_id: "campaign-1" },
-      error: null,
-    });
-    eq.mockReturnValue({ maybeSingle });
+function mockTables(rows: Record<string, unknown>, error: Error | null = null) {
+  const filters: Array<[string, string, unknown]> = [];
+  from.mockImplementation((table: string) => {
+    const builder: Record<string, unknown> = { select };
+    builder.eq = (column: string, value: unknown) => {
+      filters.push([table, column, value]);
+      return builder;
+    };
+    builder.maybeSingle = async () => ({ data: rows[table] ?? null, error });
+    select.mockReturnValue(builder);
+    return builder;
+  });
+  return filters;
+}
 
-    const repository = new SupabaseContactRepository();
-    const result = await repository.getCampaignId("44444444-4444-4444-8444-444444444444");
+describe("SupabaseContactRepository.isInCampaign", () => {
+  it("looks for the contact on that campaign's list", async () => {
+    const filters = mockTables({ campaign_contacts: { contact_id: "contact-1" } });
 
-    expect(from).toHaveBeenCalledWith("contacts");
-    expect(select).toHaveBeenCalledWith("campaign_id");
-    expect(eq).toHaveBeenCalledWith("id", "44444444-4444-4444-8444-444444444444");
-    expect(result).toBe("campaign-1");
+    expect(await new SupabaseContactRepository().isInCampaign("contact-1", "campaign-1")).toBe(true);
+    expect(filters).toEqual([
+      ["campaign_contacts", "contact_id", "contact-1"],
+      ["campaign_contacts", "campaign_id", "campaign-1"],
+    ]);
   });
 
-  it("returns null when no contact matches the id", async () => {
-    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
-    eq.mockReturnValue({ maybeSingle });
+  it("is false when the contact isn't on the list", async () => {
+    mockTables({});
 
-    const repository = new SupabaseContactRepository();
-
-    expect(await repository.getCampaignId("44444444-4444-4444-8444-444444444444")).toBeNull();
+    expect(await new SupabaseContactRepository().isInCampaign("contact-1", "campaign-1")).toBe(false);
   });
 
   it("throws when the query fails", async () => {
-    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: new Error("boom") });
-    eq.mockReturnValue({ maybeSingle });
+    mockTables({}, new Error("boom"));
 
-    const repository = new SupabaseContactRepository();
-
-    await expect(
-      repository.getCampaignId("44444444-4444-4444-8444-444444444444"),
-    ).rejects.toThrow("boom");
+    await expect(new SupabaseContactRepository().isInCampaign("contact-1", "campaign-1")).rejects.toThrow("boom");
   });
 });
 
 describe("SupabaseContactRepository.getVoicemailMatchContext", () => {
-  it("reads only the matchable fields and the campaign for voicemail selection", async () => {
-    const maybeSingle = vi.fn().mockResolvedValue({
-      data: {
-        campaign_id: "campaign-1",
+  const listed = { campaign_contacts: { contact_id: "contact-1" } };
+
+  it("reads only the matchable fields for voicemail selection", async () => {
+    mockTables({
+      ...listed,
+      contacts: {
         member_status: "Current (Voting)",
         preferred_language: "en_US",
         tags: ["green party member"],
       },
-      error: null,
     });
-    eq.mockReturnValue({ maybeSingle });
 
-    const repository = new SupabaseContactRepository();
-    const context = await repository.getVoicemailMatchContext("contact-1");
+    const context = await new SupabaseContactRepository().getVoicemailMatchContext("contact-1", "campaign-1");
 
-    expect(from).toHaveBeenCalledWith("contacts");
-    expect(select).toHaveBeenCalledWith(
-      "campaign_id, member_status, preferred_language, tags",
-    );
-    expect(eq).toHaveBeenCalledWith("id", "contact-1");
+    expect(select).toHaveBeenCalledWith("member_status, preferred_language, tags");
     expect(context).toEqual({
-      campaignId: "campaign-1",
       memberStatus: "Current (Voting)",
       preferredLanguage: "en_US",
       tags: ["green party member"],
     });
   });
 
-  it("returns null when the contact does not exist", async () => {
-    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
-    eq.mockReturnValue({ maybeSingle });
+  it("returns null for a contact that isn't on the campaign", async () => {
+    mockTables({ contacts: { member_status: "Member", preferred_language: "en_US", tags: [] } });
 
-    const repository = new SupabaseContactRepository();
-
-    expect(await repository.getVoicemailMatchContext("missing")).toBeNull();
+    expect(await new SupabaseContactRepository().getVoicemailMatchContext("contact-1", "campaign-1")).toBeNull();
+    expect(from).not.toHaveBeenCalledWith("contacts");
   });
 
   it("maps a null tags value to an empty array", async () => {
-    const maybeSingle = vi.fn().mockResolvedValue({
-      data: {
-        campaign_id: "campaign-1",
-        member_status: "Member",
-        preferred_language: "en_US",
-        tags: null,
-      },
-      error: null,
-    });
-    eq.mockReturnValue({ maybeSingle });
+    mockTables({ ...listed, contacts: { member_status: "Member", preferred_language: "en_US", tags: null } });
 
-    const repository = new SupabaseContactRepository();
-    const context = await repository.getVoicemailMatchContext("contact-1");
+    const context = await new SupabaseContactRepository().getVoicemailMatchContext("contact-1", "campaign-1");
 
     expect(context?.tags).toEqual([]);
-  });
-
-  it("throws when the query fails", async () => {
-    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: new Error("boom") });
-    eq.mockReturnValue({ maybeSingle });
-
-    const repository = new SupabaseContactRepository();
-
-    await expect(
-      repository.getVoicemailMatchContext("contact-1"),
-    ).rejects.toThrow("boom");
   });
 });
 
@@ -300,10 +268,6 @@ describe("publicContact", () => {
     riding: "Kitchener Centre",
     province: "ON",
     tags: ["Board Member"],
-    contacted: true,
-    contactedAt: "2026-08-18T12:00:00.000Z",
-    claimedBy: "Jamie Rivera",
-    claimedAt: "2026-08-18T12:00:00.000Z",
   };
 
   it("exposes only the browser-safe allowlist of fields", () => {
@@ -382,7 +346,7 @@ describe("SupabaseContactRepository.releaseContact", () => {
     const repository = new SupabaseContactRepository();
     await repository.releaseContact("44444444-4444-4444-8444-444444444444", volunteer);
 
-    expect(from).toHaveBeenCalledWith("contacts");
+    expect(from).toHaveBeenCalledWith("campaign_contacts");
     expect(update).toHaveBeenCalledWith({
       contacted: false,
       contacted_at: null,
@@ -390,7 +354,7 @@ describe("SupabaseContactRepository.releaseContact", () => {
       claimed_by_volunteer_id: null,
       claimed_at: null,
     });
-    expect(filters).toContainEqual(["eq", "id", "44444444-4444-4444-8444-444444444444"]);
+    expect(filters).toContainEqual(["eq", "contact_id", "44444444-4444-4444-8444-444444444444"]);
   });
 
   // The claimer is the volunteers row, not the typed name, so two volunteers
@@ -408,8 +372,8 @@ describe("SupabaseContactRepository.releaseContact", () => {
   });
 
   // The guard used to be `.eq("contacted", true)`. A demo campaign's claim
-  // deliberately leaves contacted false (see the is_demo branch of
-  // claim_next_contact), so that filter matched nothing and Skip failed with
+  // deliberately leaves contacted false (see the repeating branch of
+  // claim_next_campaign_contact), so that filter matched nothing and Skip failed with
   // "isn't currently claimed by you" in the one campaign built to demonstrate
   // it. claimed_at is the field that actually means "held right now", and it
   // is set by both branches.
@@ -470,12 +434,13 @@ describe("SupabaseContactRepository.listActiveSupportLevels", () => {
 });
 
 describe("SupabaseContactRepository.insertInteraction", () => {
-  it("records which volunteer logged the interaction", async () => {
+  it("records which volunteer logged the interaction, and for which campaign", async () => {
     const insert = vi.fn();
     const single = vi.fn().mockResolvedValue({
       data: {
         id: "66666666-6666-4666-8666-666666666666",
         contact_id: "44444444-4444-4444-8444-444444444444",
+        campaign_id: "campaign-1",
         call_id: null,
         volunteer_name: "Jamie Rivera",
         outcome: "reached",
@@ -497,6 +462,7 @@ describe("SupabaseContactRepository.insertInteraction", () => {
     const repository = new SupabaseContactRepository();
     await repository.insertInteraction({
       contactId: "44444444-4444-4444-8444-444444444444",
+      campaignId: "campaign-1",
       volunteerId: "volunteer-1",
       volunteerName: "Jamie Rivera",
       outcome: "reached",
@@ -513,7 +479,11 @@ describe("SupabaseContactRepository.insertInteraction", () => {
 
     expect(from).toHaveBeenCalledWith("contact_interactions");
     expect(insert).toHaveBeenCalledWith(
-      expect.objectContaining({ volunteer_id: "volunteer-1", volunteer_name: "Jamie Rivera" }),
+      expect.objectContaining({
+        campaign_id: "campaign-1",
+        volunteer_id: "volunteer-1",
+        volunteer_name: "Jamie Rivera",
+      }),
     );
   });
 });

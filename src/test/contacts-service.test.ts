@@ -36,10 +36,6 @@ const baseContact: Contact = {
   riding: "Kitchener Centre",
   province: "ON",
   tags: [],
-  contacted: true,
-  contactedAt: "2026-08-18T12:00:00.000Z",
-  claimedBy: "Jamie Rivera",
-  claimedAt: "2026-08-18T12:00:00.000Z",
 };
 
 class FakeContactRepository implements ContactRepository {
@@ -51,11 +47,10 @@ class FakeContactRepository implements ContactRepository {
   released: Array<{ contactId: string; volunteer: VolunteerRef }> = [];
   releaseError: Error | null = null;
   stats = { total: 0, called: 0, claimed: 0 };
-  // The campaign the fake's contact belongs to. Tests that exercise the
-  // cross-campaign guard override this (or set it to null for "no such
-  // contact"); everything else leaves it matching the campaign id the
-  // submitInteraction inputs below use.
-  contactCampaignId: string | null = campaignId;
+  // The campaigns the fake's contact is on. Tests that exercise the
+  // cross-campaign guard override this; everything else leaves it including
+  // the campaign id the submitInteraction inputs below use.
+  contactCampaignIds: string[] = [campaignId];
 
   async claimNext(volunteer: VolunteerRef): Promise<Contact | null> {
     this.claimCalls.push(volunteer);
@@ -66,8 +61,8 @@ class FakeContactRepository implements ContactRepository {
     return null;
   }
 
-  async getCampaignId(): Promise<string | null> {
-    return this.contactCampaignId;
+  async isInCampaign(_contactId: string, campaignId: string): Promise<boolean> {
+    return this.contactCampaignIds.includes(campaignId);
   }
 
   callbacksEnabled = true;
@@ -82,6 +77,7 @@ class FakeContactRepository implements ContactRepository {
 
   async insertInteraction(input: {
     contactId: string;
+    campaignId: string;
     volunteerId: string;
     volunteerName: string;
     outcome: ContactOutcome;
@@ -99,6 +95,7 @@ class FakeContactRepository implements ContactRepository {
     return {
       id: "66666666-6666-4666-8666-666666666666",
       contactId: input.contactId,
+      campaignId: input.campaignId,
       callId: input.callId,
       volunteerName: input.volunteerName,
       outcome: input.outcome,
@@ -178,9 +175,9 @@ describe("submitInteraction", () => {
     ).rejects.toMatchObject({ code: "INVALID_CONTACT_ID" });
   });
 
-  it("rejects a contact that belongs to a different campaign", async () => {
+  it("rejects a contact that is only on another campaign", async () => {
     const repository = new FakeContactRepository();
-    repository.contactCampaignId = "campaign-2";
+    repository.contactCampaignIds = ["campaign-2"];
 
     await expect(
       submitInteraction(
@@ -196,9 +193,18 @@ describe("submitInteraction", () => {
     expect(repository.inserted).toEqual([]);
   });
 
+  it("records the volunteer's own campaign for a contact on several", async () => {
+    const repository = new FakeContactRepository();
+    repository.contactCampaignIds = ["campaign-2", campaignId];
+
+    await submitInteraction({ contactId, volunteer, outcome: "reached" }, repository);
+
+    expect(repository.inserted).toEqual([expect.objectContaining({ contactId, campaignId })]);
+  });
+
   it("rejects a contact that does not exist", async () => {
     const repository = new FakeContactRepository();
-    repository.contactCampaignId = null;
+    repository.contactCampaignIds = [];
 
     await expect(
       submitInteraction(
@@ -261,6 +267,7 @@ describe("submitInteraction", () => {
     expect(repository.inserted).toEqual([
       {
         contactId,
+        campaignId,
         volunteerId: "volunteer-1",
         volunteerName: "Jamie Rivera",
         outcome: "reached",
@@ -288,6 +295,7 @@ describe("submitInteraction", () => {
     expect(repository.inserted).toEqual([
       {
         contactId,
+        campaignId,
         volunteerId: "volunteer-1",
         volunteerName: "Jamie Rivera",
         outcome: "no_answer",

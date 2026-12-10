@@ -6,8 +6,8 @@ import { loadScriptEnv, scriptArgs } from "./lib/script-env";
 //
 // Answers two questions:
 //   1. Could a volunteer call the same person twice? That happens when two
-//      contact rows share a phone number -- qomon_id is unique, so the same
-//      person imported under two Qomon records slips straight through.
+//      of an organization's contacts share a phone number: the same person under
+//      two Qomon records is two contacts.
 //   2. How does the dialer's copy compare to a cleaned Qomon export?
 //      Contacts deleted in Qomon, or whose details have since been corrected,
 //      go stale here silently.
@@ -19,6 +19,7 @@ const PAGE_SIZE = 1000;
 
 interface ContactRow {
   id: string;
+  org_id: string;
   qomon_id: number;
   first_name: string;
   last_name: string;
@@ -30,7 +31,14 @@ interface ContactRow {
   contacted: boolean;
   contacted_at: string | null;
   claimed_by: string | null;
-  campaign_id: string | null;
+}
+
+interface ListRow {
+  contact_id: string;
+  campaign_id: string;
+  contacted: boolean;
+  contacted_at: string | null;
+  claimed_by: string | null;
 }
 
 function digits(value: string | null | undefined): string {
@@ -84,28 +92,48 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const contacts: ContactRow[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("contacts")
-      .select("id,qomon_id,first_name,last_name,phone_e164,member_status," +
-              "preferred_language,city,province,contacted,contacted_at,claimed_by,campaign_id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(`contacts read failed: ${error.message}`);
-    if (!data || data.length === 0) break;
-    // The client is constructed without generated database types, so supabase-js
-    // infers a placeholder row type here rather than our columns. Casting through
-    // unknown is the honest way to say "we know the select list above".
-    contacts.push(...(data as unknown as ContactRow[]));
-    if (data.length < PAGE_SIZE) break;
-  }
+  const readAll = async <T>(table: string, columns: string, orderBy: string[]): Promise<T[]> => {
+    const rows: T[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      let query = supabase.from(table).select(columns);
+      for (const column of orderBy) query = query.order(column);
+      const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
+      if (error) throw new Error(`${table} read failed: ${error.message}`);
+      rows.push(...((data ?? []) as unknown as T[]));
+      if (!data || data.length < PAGE_SIZE) return rows;
+    }
+  };
+
+  const lists = await readAll<ListRow>(
+    "campaign_contacts",
+    "contact_id,campaign_id,contacted,contacted_at,claimed_by",
+    ["campaign_id", "contact_id"],
+  );
+  const calledByContact = new Map(lists.filter((row) => row.contacted).map((row) => [row.contact_id, row]));
+  const contacts = (
+    await readAll<Omit<ContactRow, "contacted" | "contacted_at" | "claimed_by">>(
+      "contacts",
+      "id,org_id,qomon_id,first_name,last_name,phone_e164,member_status,preferred_language,city,province",
+      ["id"],
+    )
+  )
+    .filter((row) => row.org_id)
+    .map((row): ContactRow => {
+      const called = calledByContact.get(row.id);
+      return {
+        ...row,
+        contacted: called !== undefined,
+        contacted_at: called?.contacted_at ?? null,
+        claimed_by: called?.claimed_by ?? null,
+      };
+    });
 
   heading(`CONTACTS IN ${projectRef}`);
   console.log(`  total rows            ${contacts.length.toLocaleString()}`);
   console.log(`  contacted             ${contacts.filter((c) => c.contacted).length.toLocaleString()}`);
   console.log(`  not yet contacted     ${contacts.filter((c) => !c.contacted).length.toLocaleString()}`);
   const campaigns = new Map<string, number>();
-  for (const c of contacts) campaigns.set(c.campaign_id ?? "(none)", (campaigns.get(c.campaign_id ?? "(none)") ?? 0) + 1);
+  for (const row of lists) campaigns.set(row.campaign_id, (campaigns.get(row.campaign_id) ?? 0) + 1);
   console.log(`  campaigns             ${campaigns.size}`);
   for (const [id, n] of [...campaigns].sort((a, b) => b[1] - a[1])) {
     console.log(`      ${id}  ${n.toLocaleString()}`);
@@ -117,7 +145,8 @@ async function main() {
   for (const c of contacts) {
     const key = phoneKey(c.phone_e164);
     if (!key) continue;
-    byPhone.set(key, [...(byPhone.get(key) ?? []), c]);
+    const orgKey = `${c.org_id} ${key}`;
+    byPhone.set(orgKey, [...(byPhone.get(orgKey) ?? []), c]);
   }
   const dupPhones = [...byPhone.entries()].filter(([, rows]) => rows.length > 1);
   const rowsInDupes = dupPhones.reduce((n, [, rows]) => n + rows.length, 0);
@@ -151,7 +180,7 @@ async function main() {
   heading("SAME NAME, DIFFERENT PHONE  <- possible duplicate people");
   const byName = new Map<string, ContactRow[]>();
   for (const c of contacts) {
-    const key = `${c.first_name} ${c.last_name}`.toLowerCase().replace(/\s+/g, " ").trim();
+    const key = `${c.org_id} ${c.first_name} ${c.last_name}`.toLowerCase().replace(/\s+/g, " ").trim();
     byName.set(key, [...(byName.get(key) ?? []), c]);
   }
   const dupNames = [...byName.entries()].filter(([, rows]) =>
