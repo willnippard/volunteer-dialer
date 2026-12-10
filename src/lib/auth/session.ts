@@ -52,7 +52,7 @@ export type SessionClaims =
 
 // Not signed in, or signed in as something that no longer exists (401).
 export class AuthorizationError extends Error {
-  constructor(message = "You are not authorized to use the call desk.") {
+  constructor(message = "You are not authorized to do that.") {
     super(message);
     this.name = "AuthorizationError";
   }

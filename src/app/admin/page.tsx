@@ -1,15 +1,13 @@
 import Link from "next/link";
+import { AdminHeader } from "@/components/admin-header";
 import { AdminNameForm } from "@/components/admin-name-form";
 import { AdminPasswordForm } from "@/components/admin-password-form";
-import { CreateCampaignForm } from "@/phonebank/components/create-campaign-form";
-import { OrgSwitcher } from "@/components/org-switcher";
+import { NotAuthorized } from "@/components/not-authorized";
 import { PasswordForm } from "@/components/password-form";
 import { PeoplePanel } from "@/components/people-panel";
 import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { VolunteersPanel } from "@/components/volunteers-panel";
 import { loadStaffPage } from "@/lib/auth/staff-page";
-import { listAccessibleCampaigns } from "@/phonebank/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { listPeople } from "@/lib/organizations/people";
 import { SupabasePeopleRepository } from "@/lib/organizations/supabase-people-repository";
@@ -18,7 +16,7 @@ import { SupabaseVolunteerRepository } from "@/lib/volunteers/supabase-repositor
 
 export const dynamic = "force-dynamic";
 
-type TabKey = "account" | "campaigns" | "create" | "people" | "volunteers";
+type TabKey = "account" | "people" | "volunteers";
 
 export default async function AdminPage({
   searchParams,
@@ -43,50 +41,26 @@ export default async function AdminPage({
     );
   }
 
-  if (state.kind === "not-staff") {
+  // Not staff, or removed from this organization (or deleted) while signed
+  // in: the same panel either way rather than a raw error page.
+  if (state.kind !== "ok") {
     return (
-      <main className="centered-page">
-        <section className="notice-panel">
-          <p className="eyebrow">Admin</p>
-          <h1>Not authorized.</h1>
-          <p>This account isn&rsquo;t staff.</p>
-          <p>
-            <Link className="back-link" href="/">Back to the call desk</Link>
-          </p>
-        </section>
-      </main>
-    );
-  }
-
-  // The staff member was removed from this organization (or deleted) while
-  // signed in: the same panel as above rather than a raw error page.
-  if (state.kind === "not-authorized") {
-    return (
-      <main className="centered-page">
-        <section className="notice-panel">
-          <p className="eyebrow">Admin</p>
-          <h1>Not authorized.</h1>
-          <p>{state.message}</p>
-          <p>
-            <Link className="back-link" href="/">Back to the call desk</Link>
-          </p>
-        </section>
-      </main>
+      <NotAuthorized
+        eyebrow="Admin"
+        message={state.kind === "not-staff" ? "This account isn’t staff." : state.message}
+        backHref="/"
+        backLabel="Back to Phone Bank"
+      />
     );
   }
 
   const { actor, organization, organizations } = state;
-  const campaigns = await listAccessibleCampaigns(actor, new SupabaseCampaignRepository());
-  const canCreate = actor.role === "org_admin";
-
   const isOrgAdmin = actor.role === "org_admin";
 
   const tabs: { key: TabKey; label: string }[] = [
-    { key: "account", label: "Account Settings" },
-    { key: "campaigns", label: "Campaigns" },
-    ...(canCreate ? [{ key: "create" as const, label: "Create a campaign" }] : []),
     { key: "volunteers", label: "Volunteers" },
     ...(isOrgAdmin ? [{ key: "people" as const, label: "People" }] : []),
+    { key: "account", label: "Account Settings" },
   ];
 
   // Someone signed in with a temporary password changes it before anything else.
@@ -95,7 +69,7 @@ export default async function AdminPage({
     ? "account"
     : tabs.some((item) => item.key === requestedTab)
       ? (requestedTab as TabKey)
-      : "campaigns";
+      : "volunteers";
 
   // Loaded only for the tab that shows them.
   const [people, volunteers] = await Promise.all([
@@ -105,25 +79,7 @@ export default async function AdminPage({
 
   return (
     <main className="admin-shell">
-      <div className="admin-header">
-        <div>
-          <p className="eyebrow">{organization.name}</p>
-          <h1 className="admin-title">Dashboard</h1>
-        </div>
-        <div className="admin-header__tools">
-          {actor.isSuperAdmin ? (
-            <Link className="back-link" href="/platform">
-              Platform: all organizations
-            </Link>
-          ) : null}
-          {organizations.length > 1 ? (
-            <OrgSwitcher
-              organizations={organizations.map((org) => ({ id: org.id, name: org.name }))}
-              currentOrgId={organization.id}
-            />
-          ) : null}
-        </div>
-      </div>
+      <AdminHeader title="Admin" actor={actor} organization={organization} organizations={organizations} />
 
       {actor.mustChangePassword ? (
         <p className="admin-demo-note">
@@ -155,37 +111,10 @@ export default async function AdminPage({
             </>
           ) : null}
 
-          {activeTab === "campaigns" ? (
-            <>
-              <h2>Campaigns</h2>
-              {campaigns.length > 0 ? (
-                <ul className="admin-campaign-list">
-                  {campaigns.map((campaign) => (
-                    <li key={campaign.id}>
-                      <Link href={`/admin/campaigns/${campaign.id}`}>
-                        {campaign.name}
-                        <span aria-hidden="true">&rarr;</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>{organization.name} doesn&rsquo;t have any campaigns yet.</p>
-              )}
-            </>
-          ) : null}
-
-          {activeTab === "create" && canCreate ? (
-            <>
-              <h2>Create a campaign</h2>
-              <CreateCampaignForm />
-            </>
-          ) : null}
-
           {activeTab === "volunteers" && volunteers ? (
             <>
               <h2>Volunteers</h2>
-              <VolunteersPanel volunteers={volunteers} />
+              <VolunteersPanel key={organization.id} volunteers={volunteers} />
             </>
           ) : null}
 
@@ -196,7 +125,7 @@ export default async function AdminPage({
                 Staff who manage {organization.name}. Org admins can do everything here; organizers run campaigns
                 with the permissions you give them.
               </p>
-              <PeoplePanel people={people} selfId={actor.staffId} />
+              <PeoplePanel key={organization.id} people={people} selfId={actor.staffId} />
             </>
           ) : null}
         </div>

@@ -1,14 +1,14 @@
-# Campaign Call Desk
+# Phone Bank
 
-A focused browser dialer for volunteers across one or more organizations, each with its own campaigns, staff, volunteers, and Qomon and Twilio accounts. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
+A focused browser phone bank for volunteers across one or more organizations, each with its own campaigns, staff, volunteers, and Qomon and Twilio accounts. Volunteers sign in with their name and their campaign's own volunteer password, click **Next Contact** to get a randomly assigned contact synced in from Qomon, review that contact's name and giving context (never their phone number), then click **Call** to place it. Hanging up or leaving a voicemail always lands on a required feedback form — outcome, notes, and support level — before the volunteer can claim another contact. Feedback is written to our own database immediately and synced to Qomon in the background, without blocking the volunteer. The live conversation is never recorded.
 
 ## What is included
 
 - Organizations, each with its own campaigns, staff, volunteers, and Qomon and Twilio credentials, kept apart in every query and SQL function.
 - Staff sign in with their own name and password as an org admin or organizer; organizers get four org-wide permissions (texting access, texting send, phone bank settings, phone bank launch) from their org admins. A super admin works across every organization.
-- Each campaign has its own volunteer password; that password plus a name gates its call desk. Every volunteer name becomes a volunteer record in the organization, and sign-in steers people back to the name they used before (remembered in the browser, with suggestions for near misses), so one person's calls stay together. A campaign can also require a roster, so only volunteers an organizer added can sign in.
+- Each campaign has its own volunteer password; that password plus a name gates its phone bank. Every volunteer name becomes a volunteer record in the organization, and sign-in steers people back to the name they used before (remembered in the browser, with suggestions for near misses), so one person's calls stay together. A campaign can also require a roster, so only volunteers an organizer added can sign in.
 - **Next Contact** randomly claims one not-yet-contacted contact per click, atomically, with no reclaim path once claimed.
-- The call desk shows how many people are left to call in the campaign, and once nobody is left it shows a "Campaign complete" message instead of the **Next Contact** button. Campaigns that repeat contacts, and campaigns with no contacts yet, show no count.
+- The phone bank shows how many people are left to call in the campaign, and once nobody is left it shows a "Campaign complete" message instead of the **Next Contact** button. Campaigns that repeat contacts, and campaigns with no contacts yet, show no count.
 - The contact card shows name, total donations, and member status only — the phone number and Qomon ID never reach the browser.
 - A collapsible call-script reminder shown from the contact-review step through the end of the call.
 - A required feedback form (outcome, notes, support level) after every call before the next contact can be claimed.
@@ -66,7 +66,7 @@ AUTH_SESSION_SECRET=run-openssl-rand-hex-32-and-paste-the-output
 ORG_SECRETS_KEY=run-openssl-rand-hex-32-and-paste-the-output
 ```
 
-`AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs everyone out; rotating a single campaign's volunteer password from its settings page in `/admin` only blocks new sign-ins to that campaign, since existing sessions stay valid until they expire. Closing the campaign from the same page stops its volunteers on their next click.
+`AUTH_SESSION_SECRET` signs the session cookie; it must be a long random value, not something memorable, and it must never be committed. Rotating it immediately signs everyone out; rotating a single campaign's volunteer password from its settings page in `/campaigns` only blocks new sign-ins to that campaign, since existing sessions stay valid until they expire. Closing the campaign from the same page stops its volunteers on their next click.
 
 `ORG_SECRETS_KEY` encrypts each organization's stored Qomon and Twilio secrets (AES-256-GCM). Losing it makes those stored credentials unreadable, so keep it with the other secrets; the default organization's env-var fallbacks keep working without it.
 
@@ -115,7 +115,7 @@ Everything belongs to an organization: campaigns, volunteers, contacts, calls, a
 
 Staff sign in through the normal sign-in form with their own name and password; whatever name is typed is looked up (case-insensitively) against staff first, and a match is checked only against that person's own password — never a campaign's. Staff names are unique across the platform for that reason.
 
-- A **super admin** (`is_super_admin`) can work in any organization and switch between them from `/admin`.
+- A **super admin** (`is_super_admin`) can work in any organization and switch between them from `/admin` or `/campaigns`.
 - An **org admin** does everything inside their organization: creates campaigns, and manages staff and permissions.
 - An **organizer** runs campaigns. They see every campaign in the organization; changing a phone bank's settings needs the *phone bank settings* permission, and opening or closing it needs *phone bank launch*. *Texting access* and *texting send* are stored for the texting features to come.
 
@@ -134,7 +134,7 @@ That writes to the `.env.local` database; add `--prod` for production (see "Whic
 - **Volunteers** in `/admin` (all staff) lists everyone who has signed in, with their calls, campaigns and last sign-in. When one person shows up under two names, merge the stray spelling into the right one: their calls and roster places move over, and the old spelling keeps signing in as them.
 - Each campaign's **Volunteers** card adds and removes volunteers, and sets whether anyone with the password can sign in or only the people on its list.
 
-Campaigns are created from `/admin` by an org admin, in the organization they're working in. From the command line, `npm run new-campaign -- --org <org-slug> ...` sets one up with its contacts and voicemail in one step.
+Campaigns are created from `/campaigns` by an org admin, in the organization they're working in. From the command line, `npm run new-campaign -- --org <org-slug> ...` sets one up with its contacts and voicemail in one step.
 
 ### A demo organization
 
@@ -184,7 +184,7 @@ Rows are upserted by `qomon_id`; phone numbers are validated and normalized the 
 
 ### Upload the voicemail
 
-Each campaign has one or more voicemail recordings, managed from its settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed). Each has a name and an MP3 up to 4 MB. Place a staging call to a real mobile voicemail box after adding or replacing one, and listen through to the end.
+Each campaign has one or more voicemail recordings, managed from its settings page at `/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed). Each has a name and an MP3 up to 4 MB. Place a staging call to a real mobile voicemail box after adding or replacing one, and listen through to the end.
 
 Add the **default** first: it's what everyone hears unless a rule says otherwise. Every other recording has a rule on membership status, preferred language, or tags, with values picked from that campaign's own contacts. Rules are checked top to bottom and the first match plays. Contacts with nothing recorded for a rule's field don't match it. For language, variants count as the same: `en_US` and `en_CA` are both English.
 
@@ -338,7 +338,7 @@ Real carrier calls and 30-call concurrency cannot be proven by the local automat
 
 ### Replace the voicemail
 
-Use **Replace MP3** on the recording in that campaign's settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
+Use **Replace MP3** on the recording in that campaign's settings page at `/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
 
 ### Review recent calls
 

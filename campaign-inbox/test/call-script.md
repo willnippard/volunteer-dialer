@@ -14,7 +14,7 @@ Am I speaking with {first name}?
 
 *[You are. Say hello properly — someone you work with has picked up the phone.]*
 
-I'm just testing the call desk. Nothing I log here is real campaign data.
+I'm just testing the phone bank. Nothing I log here is real campaign data.
 
 *[Have a short conversation, then end the call however you like.]*
 
@@ -24,7 +24,7 @@ I'm just testing the call desk. Nothing I log here is real campaign data.
 
 Log an outcome and submit. Then confirm the whole chain:
 
-1. The outcome saved — you land back on Next Contact with no error. If you get "The call desk could not complete that request", something is wrong server-side; check the Vercel logs for the interactions route.
+1. The outcome saved — you land back on Next Contact with no error. If you get "That request could not be completed", something is wrong server-side; check the Vercel logs for the interactions route.
 2. The interaction reached Qomon — open the "Dialer Test" contact in Qomon and look for a new interaction carrying the tag that matches your outcome (contacted, left voicemail, contacted - no response, wrong number, do not call).
 3. If you picked a support level, it changed on that Qomon contact too. That is a separate sync from the interaction and it can fail on its own.
 

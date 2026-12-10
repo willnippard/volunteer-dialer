@@ -1,7 +1,7 @@
 {
   "common": {
     "signOutButton": "Se déconnecter",
-    "eyebrow": "Bureau d’appels de campagne",
+    "eyebrow": "Centre d’appels",
     "reconnecting": "Connexion interrompue. Reconnexion en cours…",
     "readyToGetCalling": "Prêt à commencer à appeler?",
     "intlLocale": "fr-CA",
@@ -9,15 +9,15 @@
   },
   "setupNeeded": {
     "eyebrow": "Configuration requise",
-    "title": "Connectez le bureau d’appels.",
+    "title": "Connectez le centre d’appels.",
     "body": "Ajoutez les paramètres Supabase et Twilio décrits dans le README, puis rechargez cette page."
   },
   "signIn": {
     "heroTitle": "Une ligne claire vers la prochaine conversation.",
-    "subtitle": "Entrez le mot de passe partagé du bureau d’appels pour continuer.",
+    "subtitle": "Entrez le mot de passe partagé du centre d’appels pour continuer.",
     "volunteerAccessEyebrow": "Accès bénévole",
     "signInHeading": "Se connecter",
-    "privacyNote": "Ce bureau enregistre le numéro composé et la durée de l’appel. Les conversations ne sont jamais enregistrées."
+    "privacyNote": "Ce centre d’appels enregistre le numéro composé et la durée de l’appel. Les conversations ne sont jamais enregistrées."
   },
   "passwordForm": {
     "nameLabel": "Nom",
@@ -37,13 +37,13 @@
     "differentNameButton": "Utiliser un autre nom",
     "errors": {
       "nameRequired": "Entrez votre nom.",
-      "passwordRequired": "Entrez le mot de passe du bureau d’appels.",
+      "passwordRequired": "Entrez le mot de passe du centre d’appels.",
       "incorrectPassword": "Mot de passe incorrect.",
       "signInFailed": "Échec de la connexion. Réessayez."
     }
   },
   "welcome": {
-    "heading": "Bienvenue au bureau d’appels.",
+    "heading": "Bienvenue au centre d’appels.",
     "note": "Effectuez un appel test pour vérifier votre micro et vos haut-parleurs, ou commencez à appeler tout de suite.",
     "testSetupLink": "Testez votre configuration"
   },
@@ -61,7 +61,7 @@
         "items": [
           {
             "term": "Signal",
-            "description": "À gauche — il reste ici tout le temps que vous êtes au bureau d’appels, indiquant si vous êtes prêt, en train de vous connecter ou en plein appel."
+            "description": "À gauche — il reste ici tout le temps que vous êtes au centre d’appels, indiquant si vous êtes prêt, en train de vous connecter ou en plein appel."
           },
           {
             "term": "Prochain contact",
@@ -182,7 +182,7 @@
     "voicemailPlayingTitle": "La boîte vocale est en cours de lecture",
     "voicemailPlayingBody": "Vous pouvez passer à la prochaine personne. Twilio terminera le message.",
     "campaignUnavailable": {
-      "eyebrow": "Bureau d’appels",
+      "eyebrow": "Centre d’appels",
       "title": "Non autorisé.",
       "instructions": "Demandez le mot de passe de la campagne actuelle à l’organisation, puis reconnectez-vous.",
       "backToSignIn": "Retour à la connexion"

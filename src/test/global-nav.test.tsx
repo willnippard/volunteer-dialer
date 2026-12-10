@@ -25,10 +25,11 @@ const volunteerSession: Session = {
 describe("GlobalNav", () => {
   afterEach(() => setSignOutLocked(false));
 
-  it("links to the admin panel for a staff session", () => {
+  it("links to each app and admin for a staff session", () => {
     render(<GlobalNav session={staffSession} locale="en" signOutLabel="Sign out" />);
 
-    expect(screen.getByRole("link", { name: "Admin panel" })).toHaveAttribute("href", "/admin");
+    expect(screen.getByRole("link", { name: "Phone Bank" })).toHaveAttribute("href", "/campaigns");
+    expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
   });
 
   // The sign-out button is the only way off some screens, so it has to be on
@@ -52,7 +53,7 @@ describe("GlobalNav", () => {
   it("does not link a volunteer to the admin panel", () => {
     render(<GlobalNav session={volunteerSession} locale="en" signOutLabel="Sign out" />);
 
-    expect(screen.queryByRole("link", { name: "Admin panel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("hides sign out when there is no session", () => {
@@ -85,6 +86,6 @@ describe("GlobalNav for door staff", () => {
   it("does not link door staff to the admin panel", () => {
     render(<GlobalNav session={eventSession} locale="en" signOutLabel="Sign out" />);
 
-    expect(screen.queryByRole("link", { name: "Admin panel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 });

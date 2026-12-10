@@ -23,7 +23,8 @@ export function GlobalNav({
 
   return (
     <nav className="global-nav" aria-label="Account">
-      {isAdmin ? <Link href="/admin">Admin panel</Link> : null}
+      {isAdmin ? <Link href="/campaigns">Phone Bank</Link> : null}
+      {isAdmin ? <Link href="/admin">Admin</Link> : null}
       {isAdmin || isDoorStaff ? null : <LanguageToggle currentLocale={locale} />}
       {session ? <SignOutButton label={signOutLabel} locale={locale} /> : null}
     </nav>

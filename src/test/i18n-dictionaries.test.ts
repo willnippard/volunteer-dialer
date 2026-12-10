@@ -18,13 +18,13 @@ describe("dictionaries", () => {
 
   it("returns the English dictionary's content", () => {
     const dictionary = getDictionary("en");
-    expect(dictionary.common.eyebrow).toBe("Campaign call desk");
+    expect(dictionary.common.eyebrow).toBe("Phone Bank");
     expect(dictionary.tutorial.steps).toHaveLength(4);
   });
 
   it("returns the French dictionary's content", () => {
     const dictionary = getDictionary("fr");
-    expect(dictionary.common.eyebrow).toBe("Bureau d’appels de campagne");
+    expect(dictionary.common.eyebrow).toBe("Centre d’appels");
     expect(dictionary.tutorial.steps).toHaveLength(4);
   });
 });

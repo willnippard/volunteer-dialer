@@ -7,7 +7,7 @@ describe("SetupNeededNotice", () => {
     render(<SetupNeededNotice />);
 
     expect(screen.getByText("Setup needed")).toBeInTheDocument();
-    expect(screen.getByText("Connect the call desk.")).toBeInTheDocument();
+    expect(screen.getByText("Connect the phone bank.")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Add the Supabase and Twilio settings described in the README, then reload this page.",

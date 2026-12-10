@@ -1,7 +1,7 @@
 {
   "common": {
     "signOutButton": "Sign out",
-    "eyebrow": "Campaign call desk",
+    "eyebrow": "Phone Bank",
     "reconnecting": "Connection interrupted. Reconnecting…",
     "readyToGetCalling": "Ready to get calling?",
     "intlLocale": "en-CA",
@@ -9,15 +9,15 @@
   },
   "setupNeeded": {
     "eyebrow": "Setup needed",
-    "title": "Connect the call desk.",
+    "title": "Connect the phone bank.",
     "body": "Add the Supabase and Twilio settings described in the README, then reload this page."
   },
   "signIn": {
     "heroTitle": "One clear line to the next conversation.",
-    "subtitle": "Enter the shared call desk password to continue.",
+    "subtitle": "Enter the shared phone bank password to continue.",
     "volunteerAccessEyebrow": "Volunteer access",
     "signInHeading": "Sign in",
-    "privacyNote": "This desk logs the number called and call length. Conversations are never recorded."
+    "privacyNote": "This phone bank logs the number called and call length. Conversations are never recorded."
   },
   "passwordForm": {
     "nameLabel": "Name",
@@ -37,13 +37,13 @@
     "differentNameButton": "Use a different name",
     "errors": {
       "nameRequired": "Enter your name.",
-      "passwordRequired": "Enter the call desk password.",
+      "passwordRequired": "Enter the phone bank password.",
       "incorrectPassword": "Incorrect password.",
       "signInFailed": "Sign-in failed. Try again."
     }
   },
   "welcome": {
-    "heading": "Welcome to the call desk.",
+    "heading": "Welcome to the phone bank.",
     "note": "Make a test call to check your mic and speakers, or jump straight into calling.",
     "testSetupLink": "Test your setup"
   },
@@ -61,7 +61,7 @@
         "items": [
           {
             "term": "Signal",
-            "description": "On the left — it stays right here the whole time you're on the desk, showing whether you're ready, connecting, or on an active call."
+            "description": "On the left — it stays right here the whole time you're on the phone bank, showing whether you're ready, connecting, or on an active call."
           },
           {
             "term": "Next Contact",
@@ -182,7 +182,7 @@
     "voicemailPlayingTitle": "Voicemail is playing",
     "voicemailPlayingBody": "You are free to move to the next person. Twilio will finish the message.",
     "campaignUnavailable": {
-      "eyebrow": "Call desk",
+      "eyebrow": "Phone Bank",
       "title": "Not authorized.",
       "instructions": "Ask an organizer for the current campaign password, then sign in again.",
       "backToSignIn": "Back to sign in"

@@ -8,6 +8,7 @@ import { CampaignScriptForm } from "@/phonebank/components/campaign-script-form"
 import { CampaignTitle } from "@/phonebank/components/campaign-title";
 import { CampaignVoicemailList } from "@/phonebank/components/campaign-voicemail-list";
 import { CopyCommand } from "@/components/copy-command";
+import { NotAuthorized } from "@/components/not-authorized";
 import { hasPermission } from "@/lib/auth/actor";
 import { loadStaffPage } from "@/lib/auth/staff-page";
 import { CampaignServiceError, getManagedCampaign } from "@/phonebank/lib/campaigns/service";
@@ -31,16 +32,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 function notAuthorized(message: string) {
   return (
-    <main className="centered-page">
-      <section className="notice-panel">
-        <p className="eyebrow">Admin</p>
-        <h1>Not authorized.</h1>
-        <p>{message}</p>
-        <p>
-          <Link className="back-link" href="/admin">Back to campaigns</Link>
-        </p>
-      </section>
-    </main>
+    <NotAuthorized eyebrow="Phone Bank" message={message} backHref="/campaigns" backLabel="Back to campaigns" />
   );
 }
 
@@ -50,7 +42,7 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
       <main className="centered-page">
         <section className="notice-panel">
           <p className="eyebrow">Setup needed</p>
-          <h1>Connect the call desk.</h1>
+          <h1>Connect the phone bank.</h1>
           <p>Add the Supabase and Twilio settings described in the README, then reload this page.</p>
         </section>
       </main>
@@ -58,7 +50,8 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
   }
 
   const state = await loadStaffPage();
-  if (state.kind === "signed-out" || state.kind === "not-staff") redirect("/admin");
+  if (state.kind === "signed-out") redirect("/");
+  if (state.kind === "not-staff") redirect("/campaigns");
   if (state.kind === "not-authorized") return notAuthorized(state.message);
   const { actor } = state;
   if (actor.mustChangePassword) redirect("/admin");
@@ -116,7 +109,7 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
           <p className="eyebrow">Campaign</p>
           <CampaignTitle campaignId={campaign.id} name={campaign.name} canEdit={canEditSettings} />
         </div>
-        <Link className="back-link" href="/admin">Back to campaigns</Link>
+        <Link className="back-link" href="/campaigns">Back to campaigns</Link>
       </div>
 
       {/* Both flags are fixed when the campaign is created and have no

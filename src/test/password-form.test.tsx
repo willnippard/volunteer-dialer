@@ -83,7 +83,7 @@ describe("PasswordForm", () => {
     await user.type(screen.getByLabelText("Name"), "Jamie Rivera");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(screen.getByText("Enter the call desk password.")).toBeInTheDocument();
+    expect(screen.getByText("Enter the phone bank password.")).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 

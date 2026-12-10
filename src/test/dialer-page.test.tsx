@@ -31,7 +31,7 @@ vi.mock("@/phonebank/lib/campaigns/voicemail-repository", () => ({
   },
 }));
 
-const { default: DialerPage } = await import("@/app/(phonebank)/dialer/page");
+const { default: DialerPage } = await import("@/app/(phonebank)/(volunteer)/dialer/page");
 
 const campaignId = "11111111-1111-4111-8111-111111111111";
 
