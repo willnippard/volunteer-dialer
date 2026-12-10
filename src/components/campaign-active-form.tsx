@@ -8,7 +8,15 @@ const FAILURE = "Could not open or close the campaign.";
 // Opening a phone bank is the moment it goes live, like pressing send on a
 // blast, so it has its own permission (phone bank launch) apart from editing
 // the campaign's settings.
-export function CampaignActiveForm({ campaignId, isActive }: { campaignId: string; isActive: boolean }) {
+export function CampaignActiveForm({
+  campaignId,
+  isActive,
+  canLaunch,
+}: {
+  campaignId: string;
+  isActive: boolean;
+  canLaunch: boolean;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,15 +44,30 @@ export function CampaignActiveForm({ campaignId, isActive }: { campaignId: strin
   }
 
   return (
-    <div className="field-group">
-      <p>
-        {isActive
-          ? "Open: volunteers with the password can sign in and call."
-          : "Closed: nobody can sign in, and anyone signed in is stopped on their next click."}
-      </p>
-      <button className="button" type="button" disabled={pending} onClick={toggle}>
-        {pending ? "Saving" : isActive ? "Close campaign" : "Open campaign"}
-      </button>
+    <div className="campaign-status">
+      <div className="campaign-status__text">
+        <p>
+          <span className={`status-badge${isActive ? " status-badge--active" : ""}`}>
+            {isActive ? "Active" : "Closed"}
+          </span>
+        </p>
+        <p>
+          {isActive
+            ? "Volunteers with the password can sign in and call."
+            : "Nobody can sign in, and anyone signed in is stopped on their next click."}
+          {canLaunch ? null : " Opening or closing it needs the phone bank launch permission."}
+        </p>
+      </div>
+      {canLaunch ? (
+        <button
+          className={`button ${isActive ? "button--danger" : "button--primary"}`}
+          type="button"
+          disabled={pending}
+          onClick={toggle}
+        >
+          {pending ? "Saving" : isActive ? "Close campaign" : "Open campaign"}
+        </button>
+      ) : null}
       {error ? (
         <p className="field-error" role="alert">
           {error}

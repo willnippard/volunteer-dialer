@@ -1044,19 +1044,41 @@ textarea:focus-visible {
   border-top: 1px solid var(--line);
 }
 
-.overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: 18px 40px;
+.campaign-status {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
 }
 
-.overview .admin-stats {
-  padding: 0;
-  border: 0;
+.campaign-status__text {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
 }
 
-.overview .overview__note {
+.campaign-status .field-error {
+  flex-basis: 100%;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--night-radio);
+  font-weight: 700;
+}
+
+.status-badge--active {
+  background: var(--field-green);
+  color: var(--white);
+}
+
+.admin-grid--sections .overview__note {
   margin-top: 8px;
   color: var(--muted);
   font-size: 0.9rem;
@@ -1890,7 +1912,6 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .overview,
   .overview__import {
     grid-template-columns: minmax(0, 1fr);
   }

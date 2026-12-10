@@ -152,32 +152,23 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
       <div className="admin-grid admin-grid--sections">
         <section className="admin-card admin-card--wide">
           <h2>Overview</h2>
-          <div className="overview">
-            {canLaunch ? (
-              <CampaignActiveForm campaignId={campaign.id} isActive={campaign.isActive} />
-            ) : (
-              <p>
-                {campaign.isActive ? "Open." : "Closed."} Opening or closing it needs the phone bank launch
-                permission.
-              </p>
-            )}
-            <div>
-              <dl className="admin-stats">
-                <div>
-                  <dt>Contacts</dt>
-                  <dd>{stats.total}</dd>
-                </div>
-                <div>
-                  <dt>Called</dt>
-                  <dd>{stats.called}</dd>
-                </div>
-                <div>
-                  <dt>Remaining</dt>
-                  <dd>{stats.total - stats.claimed}</dd>
-                </div>
-              </dl>
-              <p className="overview__note">Called includes no answers and voicemails.</p>
-            </div>
+          <CampaignActiveForm campaignId={campaign.id} isActive={campaign.isActive} canLaunch={canLaunch} />
+          <div>
+            <dl className="admin-stats">
+              <div>
+                <dt>Contacts</dt>
+                <dd>{stats.total}</dd>
+              </div>
+              <div>
+                <dt>Called</dt>
+                <dd>{stats.called}</dd>
+              </div>
+              <div>
+                <dt>Remaining</dt>
+                <dd>{stats.total - stats.claimed}</dd>
+              </div>
+            </dl>
+            <p className="overview__note">Called includes no answers and voicemails.</p>
           </div>
           <div className="overview__import">
             <p>Import more contacts:</p>
