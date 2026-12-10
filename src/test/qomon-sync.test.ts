@@ -10,6 +10,7 @@ import type { ContactInteraction } from "@/lib/contacts/domain";
 const baseInteraction: ContactInteraction = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   contactId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  campaignId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   callId: null,
   volunteerName: "Jamie",
   outcome: "reached",

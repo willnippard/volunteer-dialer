@@ -50,7 +50,7 @@ export class SupabaseCallRepository implements CallRepository {
 
   async reserve(input: ReserveCallInput): Promise<CallSession> {
     // The organization-checked signature, which also records the volunteer.
-    const { data, error } = await this.admin.rpc("reserve_call_session", {
+    const { data, error } = await this.admin.rpc("reserve_campaign_call", {
       p_org_id: input.orgId,
       p_user_id: input.userId,
       p_volunteer_id: input.volunteerId,

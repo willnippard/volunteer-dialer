@@ -86,7 +86,7 @@ The first time it runs against a database that already has tables from before th
 Falling back to the Supabase CLI or pasting SQL into the project's SQL editor still works for a one-off or emergency change; `npm run migrate` just won't know about anything applied that way until its tracking table is created against that database. Together, the migrations create:
 
 - `call_audit`, atomic call reservation and callback-update functions, and a daily 90-day audit cleanup job
-- `contacts` and the atomic `claim_next_contact` function backing **Next Contact**
+- `contacts`, one per Qomon ID per organization and shared by its campaigns; `campaign_contacts`, who is on each campaign's list and whether they've been called; and the atomic `claim_next_campaign_contact` function backing **Next Contact**
 - `contact_interactions`, the required-feedback record for every call outcome (never purged)
 - `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync, plus the `qomon_unsynced_interactions` function the scheduled retry uses to find interactions that still need syncing
 - Private `voicemail` storage, and `campaign_voicemails`, each campaign's recordings and the rule for who hears each one
@@ -94,7 +94,7 @@ Falling back to the Supabase CLI or pasting SQL into the project's SQL editor st
 - `admins`, one row per staff member with their own hashed password, plus `is_super_admin` for the platform owner; `org_memberships` gives each staff member a role and permissions in an organization
 - `campaigns`, one row per campaign in an organization, with its own name, slug, hashed volunteer password, call script, and whether it requires a roster
 - `volunteers`, one per normalized name per organization (merged names stay behind as aliases), and `campaign_volunteers`, each campaign's roster
-- `org_id` on campaigns, calls, interactions, and the Qomon and event tables, and organization-checked versions of `claim_next_contact` and `reserve_call_session`
+- `org_id` on campaigns, calls, interactions, and the Qomon and event tables, and organization-checked functions for claiming contacts and reserving calls
 
 The volunteer role has no direct access to any of these tables. Application server routes use the service-role key after independently validating the session cookie and the caller's organization; the SQL functions that touch tenant data check the organization again themselves. `call_audit` and `contact_interactions` record both the volunteer's id and the name they had at the time.
 
@@ -108,6 +108,10 @@ A fresh install applies every migration and starts at "Organizations and staff" 
 4. Run the backfill once more, to pick up anything the previous release wrote between steps 2 and 3.
 
 The session cookie format changes with step 3, so everyone signs in again once. That's expected, not a fault.
+
+### Shared contacts rollout on a deployment that already has data
+
+`20261211000000_share_contacts_across_campaigns.sql` combines each organization's copies of the same Qomon contact. Apply it (`npm run migrate -- --prod`) just before deploying the release that uses it, while nobody is calling: calls made in between are missing from the new campaign lists. It keeps the old columns and functions, so the previous release still runs.
 
 ### Organizations and staff
 
@@ -160,7 +164,7 @@ Contacts are seeded from a CSV export, not synced live from Qomon (a future spec
 npm run import-contacts -- <org-slug> <campaign-slug> path/to/file.csv
 ```
 
-The same person can be in several campaigns; importing only ever adds to or updates the named campaign.
+The same person can be in several campaigns. An organization has one contact per Qomon ID, so importing adds people to the named campaign and updates their details in every campaign they're on. Import full Qomon exports: a column missing from the file is cleared. Organizations never share contacts.
 
 The CSV needs a header row (column order doesn't matter). Either Qomon's own export headers or the equivalent snake_case names work:
 
@@ -180,7 +184,7 @@ The CSV needs a header row (column order doesn't matter). Either Qomon's own exp
 
 `tags` is a comma-separated list in a single (usually quoted) cell, e.g. `"green party member, youth"` — confirmed against a real export. The importer's CSV parser is quote-aware (handles commas and `""`-escaped quotes inside quoted fields per RFC 4180), so a quoted comma in any column is parsed correctly rather than shifting later columns.
 
-Rows are upserted by `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a column count that doesn't match the header after parsing) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
+Rows are upserted by organization and `qomon_id`; phone numbers are validated and normalized the same way call destinations are today. Bad rows (invalid phone, missing required column, a column count that doesn't match the header after parsing) are skipped with a warning and don't block the rest of the import. The script prints a summary of rows added, updated, and skipped.
 
 ### Upload the voicemail
 
@@ -245,7 +249,7 @@ The application does not accept or route incoming calls. Do not configure the nu
 
 ### 4a. Set the global concurrency cap
 
-`MAX_CONCURRENT_CALLS` (optional, defaults to 30) bounds how many calls — browser and recipient legs combined — can be active across all volunteers at once; it's enforced atomically in `reserve_call_session`. Before raising it, confirm with Twilio (Console → Voice → Settings, or a support ticket) that the account's concurrent outbound call limit can absorb roughly double the new value, since each active volunteer call is two simultaneous legs. A single shared caller-ID number placing many concurrent outbound calls can also draw carrier spam-flagging regardless of what Twilio's account limit allows — watch answer rates if you raise this meaningfully.
+`MAX_CONCURRENT_CALLS` (optional, defaults to 30) bounds how many calls — browser and recipient legs combined — can be active across all volunteers at once; it's enforced atomically in `reserve_campaign_call`. Before raising it, confirm with Twilio (Console → Voice → Settings, or a support ticket) that the account's concurrent outbound call limit can absorb roughly double the new value, since each active volunteer call is two simultaneous legs. A single shared caller-ID number placing many concurrent outbound calls can also draw carrier spam-flagging regardless of what Twilio's account limit allows — watch answer rates if you raise this meaningfully.
 
 ### 5. Create the browser TwiML App
 

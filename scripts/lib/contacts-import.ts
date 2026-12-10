@@ -166,12 +166,11 @@ export function readContactsCsv(text: string): ContactRowResult[] {
 }
 
 // Writes the rows readContactsCsv accepted into one campaign, warning per row
-// on anything it has to skip. A person can be in several campaigns, so a
-// contact is matched within this campaign only; other campaigns' copies are
-// never touched.
+// on anything it has to skip. An organization has one contact per Qomon ID, so
+// this updates that person's details in every campaign they're on.
 export async function importContactRows(
   admin: SupabaseClient,
-  campaignId: string,
+  campaign: { id: string; orgId: string },
   results: ContactRowResult[],
 ): Promise<ImportSummary> {
   let added = 0;
@@ -186,28 +185,31 @@ export async function importContactRows(
     }
     const { rowNumber, record } = result;
 
-    const { data: existing, error: lookupError } = await admin
+    const { data: contact, error: contactError } = await admin
       .from("contacts")
+      .upsert({ ...record, org_id: campaign.orgId }, { onConflict: "org_id,qomon_id" })
       .select("id")
-      .eq("campaign_id", campaignId)
-      .eq("qomon_id", record.qomon_id)
-      .maybeSingle();
-    if (lookupError) {
-      console.warn(`Row ${rowNumber}: skipped — ${lookupError.message}`);
+      .single();
+    if (contactError) {
+      console.warn(`Row ${rowNumber}: skipped — ${contactError.message}`);
       skipped += 1;
       continue;
     }
-    const { error: upsertError } = await admin
-      .from("contacts")
-      .upsert({ ...record, campaign_id: campaignId }, { onConflict: "campaign_id,qomon_id" });
-    if (upsertError) {
-      console.warn(`Row ${rowNumber}: skipped — ${upsertError.message}`);
+    const { data: listed, error: listError } = await admin
+      .from("campaign_contacts")
+      .upsert(
+        { org_id: campaign.orgId, campaign_id: campaign.id, contact_id: contact.id },
+        { onConflict: "campaign_id,contact_id", ignoreDuplicates: true },
+      )
+      .select("contact_id");
+    if (listError) {
+      console.warn(`Row ${rowNumber}: skipped — ${listError.message}`);
       skipped += 1;
       continue;
     }
 
-    if (existing) updated += 1;
-    else added += 1;
+    if (listed.length > 0) added += 1;
+    else updated += 1;
   }
 
   return { added, updated, skipped };

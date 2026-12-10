@@ -156,7 +156,7 @@ describe("Dialer", () => {
   });
 
   it("only claims once when Next Contact is clicked twice before the first claim resolves", async () => {
-    // claim_next_contact marks a contact permanently claimed with no reclaim
+    // claim_next_campaign_contact marks a contact permanently claimed with no reclaim
     // path, so a fast double-click that fires before React re-renders and
     // disables the button must not burn two contacts. Resolve the request
     // late and fire both clicks synchronously (fireEvent, not userEvent) so

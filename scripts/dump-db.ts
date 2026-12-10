@@ -7,6 +7,7 @@ import { loadScriptEnv } from "./lib/script-env";
 // business sitting in a local dump file.
 const TABLES = [
   "contacts",
+  "campaign_contacts",
   "call_audit",
   "contact_interactions",
   "qomon_support_levels",

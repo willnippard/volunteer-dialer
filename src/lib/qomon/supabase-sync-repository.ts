@@ -13,6 +13,7 @@ import type { QomonSyncLogWriter, TagCache } from "@/lib/qomon/sync";
 export interface InteractionRow {
   id: string;
   contact_id: string;
+  campaign_id: string;
   call_id: string | null;
   volunteer_name: string;
   outcome: ContactOutcome;
@@ -31,6 +32,7 @@ function toInteraction(row: InteractionRow): ContactInteraction {
   return {
     id: row.id,
     contactId: row.contact_id,
+    campaignId: row.campaign_id,
     callId: row.call_id,
     volunteerName: row.volunteer_name,
     outcome: row.outcome,
@@ -160,29 +162,13 @@ export class SupabaseQomonSyncRepository implements TagCache, QomonSyncLogWriter
   // gone missing, or a column that stops resolving, must not silently turn
   // into "don't bother telling Qomon" for a real campaign. Losing CRM writes
   // quietly is far worse than a failed sync someone can see in the log.
-  //
-  // Two queries rather than one embedded select: an embedded
-  // `campaign:campaigns(sync_to_qomon)` depends on PostgREST resolving the
-  // foreign key by name, and this runs in a background task where a silent
-  // shape change would be invisible.
-  async campaignSyncsToQomon(contactId: string): Promise<boolean> {
-    const { data: contact, error } = await this.admin
-      .from("contacts")
-      .select("campaign_id")
-      .eq("id", contactId)
-      .maybeSingle();
-    if (error) throw error;
-    // A contact deleted mid-sync still counts as syncing, so the caller falls
-    // through to its existing "no qomon contact id" path and logs something,
-    // rather than this silently swallowing a real interaction.
-    if (!contact) return true;
-
-    const { data: campaign, error: campaignError } = await this.admin
+  async campaignSyncsToQomon(campaignId: string): Promise<boolean> {
+    const { data: campaign, error } = await this.admin
       .from("campaigns")
       .select("sync_to_qomon")
-      .eq("id", (contact as { campaign_id: string }).campaign_id)
+      .eq("id", campaignId)
       .maybeSingle();
-    if (campaignError) throw campaignError;
+    if (error) throw error;
     // A missing campaign row, or a null column, reads as "sync" for the same
     // reason as above.
     return (campaign as { sync_to_qomon?: boolean } | null)?.sync_to_qomon !== false;

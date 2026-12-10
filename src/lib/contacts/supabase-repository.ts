@@ -16,15 +16,12 @@ interface ContactRow {
   riding: string | null;
   province: string | null;
   tags: string[];
-  contacted: boolean;
-  contacted_at: string | null;
-  claimed_by: string | null;
-  claimed_at: string | null;
 }
 
 interface InteractionRow {
   id: string;
   contact_id: string;
+  campaign_id: string;
   call_id: string | null;
   volunteer_name: string;
   outcome: ContactOutcome;
@@ -58,10 +55,6 @@ function toContact(row: ContactRow): Contact {
     riding: row.riding,
     province: row.province,
     tags: row.tags,
-    contacted: row.contacted,
-    contactedAt: row.contacted_at,
-    claimedBy: row.claimed_by,
-    claimedAt: row.claimed_at,
   };
 }
 
@@ -69,6 +62,7 @@ function toInteraction(row: InteractionRow): ContactInteraction {
   return {
     id: row.id,
     contactId: row.contact_id,
+    campaignId: row.campaign_id,
     callId: row.call_id,
     volunteerName: row.volunteer_name,
     outcome: row.outcome,
@@ -101,7 +95,7 @@ export class SupabaseContactRepository implements ContactRepository {
   async claimNext(volunteer: VolunteerRef): Promise<Contact | null> {
     // The organization-checked signature: it refuses a campaign or volunteer
     // from another organization, and records which volunteer claimed it.
-    const { data, error } = await this.admin.rpc("claim_next_contact", {
+    const { data, error } = await this.admin.rpc("claim_next_campaign_contact", {
       p_org_id: volunteer.orgId,
       p_campaign_id: volunteer.campaignId,
       p_volunteer_id: volunteer.volunteerId,
@@ -109,7 +103,7 @@ export class SupabaseContactRepository implements ContactRepository {
     });
     if (error) throw error;
     const row = firstRow<ContactRow>(data);
-    // claim_next_contact is declared `returns public.contacts` (a composite type). When the
+    // claim_next_campaign_contact is declared `returns public.contacts` (a composite type). When the
     // contact pool is exhausted, plpgsql returns a NULL composite; PostgREST executes
     // composite-returning RPCs as `SELECT * FROM fn(...)`, which for a NULL composite can
     // materialize as one row of all-NULL columns rather than zero rows. That row is truthy, so
@@ -122,7 +116,7 @@ export class SupabaseContactRepository implements ContactRepository {
   async countByCampaign(
     campaignId: string,
   ): Promise<{ total: number; called: number; claimed: number }> {
-    const { data, error } = await this.admin.rpc("campaign_contact_stats", {
+    const { data, error } = await this.admin.rpc("campaign_list_stats", {
       p_campaign_id: campaignId,
     });
     if (error) throw error;
@@ -136,14 +130,15 @@ export class SupabaseContactRepository implements ContactRepository {
     };
   }
 
-  async getCampaignId(contactId: string): Promise<string | null> {
+  async isInCampaign(contactId: string, campaignId: string): Promise<boolean> {
     const { data, error } = await this.admin
-      .from("contacts")
-      .select("campaign_id")
-      .eq("id", contactId)
+      .from("campaign_contacts")
+      .select("contact_id")
+      .eq("contact_id", contactId)
+      .eq("campaign_id", campaignId)
       .maybeSingle();
     if (error) throw error;
-    return data?.campaign_id ?? null;
+    return data !== null;
   }
 
   async campaignCallbacksEnabled(campaignId: string): Promise<boolean> {
@@ -160,26 +155,26 @@ export class SupabaseContactRepository implements ContactRepository {
     return (data as { callbacks_enabled?: boolean } | null)?.callbacks_enabled === true;
   }
 
-  // Deliberately narrow: the three matchable fields plus the campaign for the
-  // cross-campaign assertion. The phone number must not travel with this.
+  // Deliberately narrow: the three matchable fields. The phone number must not
+  // travel with this.
   async getVoicemailMatchContext(
     contactId: string,
-  ): Promise<(VoicemailMatchContext & { campaignId: string }) | null> {
+    campaignId: string,
+  ): Promise<VoicemailMatchContext | null> {
+    if (!(await this.isInCampaign(contactId, campaignId))) return null;
     const { data, error } = await this.admin
       .from("contacts")
-      .select("campaign_id, member_status, preferred_language, tags")
+      .select("member_status, preferred_language, tags")
       .eq("id", contactId)
       .maybeSingle();
     if (error) throw error;
     if (!data) return null;
     const row = data as {
-      campaign_id: string;
       member_status: string | null;
       preferred_language: string | null;
       tags: string[] | null;
     };
     return {
-      campaignId: row.campaign_id,
       memberStatus: row.member_status,
       preferredLanguage: row.preferred_language,
       tags: row.tags || [],
@@ -188,6 +183,7 @@ export class SupabaseContactRepository implements ContactRepository {
 
   async insertInteraction(input: {
     contactId: string;
+    campaignId: string;
     volunteerId: string;
     volunteerName: string;
     outcome: ContactOutcome;
@@ -205,6 +201,7 @@ export class SupabaseContactRepository implements ContactRepository {
       .from("contact_interactions")
       .insert({
         contact_id: input.contactId,
+        campaign_id: input.campaignId,
         call_id: input.callId,
         volunteer_id: input.volunteerId,
         volunteer_name: input.volunteerName,
@@ -232,7 +229,7 @@ export class SupabaseContactRepository implements ContactRepository {
     //
     // "Still held" is claimed_at, not contacted. A demo campaign's claim
     // deliberately leaves contacted false so the contact stays dialable (see
-    // the is_demo branch of claim_next_contact), and a `contacted = true`
+    // the repeating branch of claim_next_campaign_contact), and a `contacted = true`
     // filter would match nothing there, breaking Skip in the one campaign
     // built to demonstrate it. Nothing is lost for a real campaign: release
     // nulls the claimer alongside claimed_at, so the claimer equality above
@@ -242,7 +239,7 @@ export class SupabaseContactRepository implements ContactRepository {
     // who share a name can't skip each other's contacts; the campaign check
     // keeps a contact id from another campaign out of reach entirely.
     const { data, error } = await this.admin
-      .from("contacts")
+      .from("campaign_contacts")
       .update({
         contacted: false,
         contacted_at: null,
@@ -250,11 +247,11 @@ export class SupabaseContactRepository implements ContactRepository {
         claimed_by_volunteer_id: null,
         claimed_at: null,
       })
-      .eq("id", contactId)
+      .eq("contact_id", contactId)
       .eq("campaign_id", volunteer.campaignId)
       .eq("claimed_by_volunteer_id", volunteer.volunteerId)
       .not("claimed_at", "is", null)
-      .select("id");
+      .select("contact_id");
     if (error) throw error;
     if (!data || data.length === 0) {
       throw new Error("This contact isn't currently claimed by you, so it can't be skipped.");

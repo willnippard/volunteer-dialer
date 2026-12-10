@@ -130,7 +130,7 @@ export class SupabaseCampaignVoicemailRepository implements CampaignVoicemailRep
   }
 
   async listFieldValues(campaignId: string, field: VoicemailMatchField): Promise<string[]> {
-    const { data, error } = await this.admin.rpc("campaign_contact_field_values", {
+    const { data, error } = await this.admin.rpc("campaign_list_field_values", {
       p_campaign_id: campaignId,
       p_field: field,
     });

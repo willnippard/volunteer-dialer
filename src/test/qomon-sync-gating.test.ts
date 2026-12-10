@@ -28,83 +28,71 @@ interface TableStub {
 // both go through SupabaseQomonSyncRepository, which is why the decision lives
 // there rather than in either caller.
 describe("SupabaseQomonSyncRepository.campaignSyncsToQomon", () => {
-  function mockLookup(contact: TableStub, campaign: TableStub) {
-    from.mockImplementation((table: string) => {
-      const stub = table === "contacts" ? contact : campaign;
+  function mockLookup(campaign: TableStub) {
+    from.mockImplementation(() => {
       const maybeSingle = vi.fn().mockResolvedValue({
-        data: Array.isArray(stub.rows) ? (stub.rows[0] ?? null) : null,
-        error: stub.error ?? null,
+        data: Array.isArray(campaign.rows) ? (campaign.rows[0] ?? null) : null,
+        error: campaign.error ?? null,
       });
       return { select: () => ({ eq: () => ({ maybeSingle }) }) };
     });
   }
 
   it("reports a campaign that has opted out", async () => {
-    mockLookup({ rows: [{ campaign_id: "campaign-demo" }] }, { rows: [{ sync_to_qomon: false }] });
+    mockLookup({ rows: [{ sync_to_qomon: false }] });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
-    expect(await repository.campaignSyncsToQomon("contact-1")).toBe(false);
+    expect(await repository.campaignSyncsToQomon("campaign-demo")).toBe(false);
   });
 
   // The stubs above hand back whatever row they are given regardless of the
   // columns asked for, so they can't catch the query selecting a column that
   // no longer exists -- which in production fails every lookup, and with it
   // every background sync, with nothing written to qomon_sync_log.
-  it("asks the campaigns table for the sync_to_qomon column", async () => {
-    const selected: Record<string, string> = {};
+  it("asks the campaign called from for its sync_to_qomon column", async () => {
+    const queries: unknown[] = [];
     from.mockImplementation((table: string) => ({
-      select: (columns: string) => {
-        selected[table] = columns;
-        const row = table === "contacts" ? { campaign_id: "campaign-real" } : { sync_to_qomon: true };
-        return { eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }) }) };
-      },
+      select: (columns: string) => ({
+        eq: (column: string, value: string) => {
+          queries.push([table, columns, column, value]);
+          return { maybeSingle: vi.fn().mockResolvedValue({ data: { sync_to_qomon: true }, error: null }) };
+        },
+      }),
     }));
 
     const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
-    await repository.campaignSyncsToQomon("contact-1");
+    await repository.campaignSyncsToQomon("campaign-real");
 
-    expect(selected.campaigns).toBe("sync_to_qomon");
+    expect(queries).toEqual([["campaigns", "sync_to_qomon", "id", "campaign-real"]]);
   });
 
   it("reports an ordinary campaign as syncing", async () => {
-    mockLookup({ rows: [{ campaign_id: "campaign-real" }] }, { rows: [{ sync_to_qomon: true }] });
+    mockLookup({ rows: [{ sync_to_qomon: true }] });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
-    expect(await repository.campaignSyncsToQomon("contact-1")).toBe(true);
+    expect(await repository.campaignSyncsToQomon("campaign-real")).toBe(true);
   });
 
   // The fail-safe direction matters and it is deliberately asymmetric.
   // Answering "false" on missing data would silently discard a real
-  // interaction with nothing logged anywhere; answering "true" sends it on to
-  // the caller's existing "no qomon contact id" branch, which logs. A visible
-  // failed sync beats an invisible lost one.
-  it("treats a contact that has gone missing as syncing", async () => {
-    mockLookup({ rows: [] }, { rows: [] });
-
-    const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
-
-    expect(await repository.campaignSyncsToQomon("contact-gone")).toBe(true);
-  });
-
+  // interaction with nothing logged anywhere. A visible failed sync beats an
+  // invisible lost one.
   it("treats a missing campaign row as syncing", async () => {
-    mockLookup({ rows: [{ campaign_id: "campaign-gone" }] }, { rows: [] });
+    mockLookup({ rows: [] });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
-    expect(await repository.campaignSyncsToQomon("contact-1")).toBe(true);
+    expect(await repository.campaignSyncsToQomon("campaign-gone")).toBe(true);
   });
 
   it("throws when the campaign lookup fails", async () => {
-    mockLookup(
-      { rows: [{ campaign_id: "campaign-demo" }] },
-      { rows: null, error: new Error("boom") },
-    );
+    mockLookup({ rows: null, error: new Error("boom") });
 
     const repository = new SupabaseQomonSyncRepository(qomonClient, "org-1");
 
-    await expect(repository.campaignSyncsToQomon("contact-1")).rejects.toThrow("boom");
+    await expect(repository.campaignSyncsToQomon("campaign-demo")).rejects.toThrow("boom");
   });
 });
 
@@ -113,6 +101,7 @@ describe("SupabaseQomonSyncRepository.listUnsyncedInteractions", () => {
     return {
       id,
       contact_id: "contact-1",
+      campaign_id: "campaign-1",
       call_id: null,
       volunteer_name: "Jamie",
       outcome: "reached",

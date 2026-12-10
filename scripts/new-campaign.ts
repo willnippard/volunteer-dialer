@@ -214,7 +214,7 @@ async function main() {
   }
   console.log(`Uploaded the voicemail to ${voicemailBucket}/${objectPath}.`);
 
-  const { added, updated, skipped } = await importContactRows(admin, campaign.id, input.rows);
+  const { added, updated, skipped } = await importContactRows(admin, campaign, input.rows);
   console.log(`Import complete: ${added} added, ${updated} updated, ${skipped} skipped.`);
 
   console.log(

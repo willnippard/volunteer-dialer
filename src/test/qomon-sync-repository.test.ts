@@ -9,6 +9,7 @@ function makeRow(id: string, overrides: Partial<InteractionRow> = {}): Interacti
   return {
     id,
     contact_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    campaign_id: "campaign-1",
     call_id: null,
     volunteer_name: "Jamie",
     outcome: "reached",

@@ -59,7 +59,6 @@ describe("POST /api/calls/[id]/voicemail", () => {
     leaveVoicemailOwnedCall.mockResolvedValue({ id: callId });
     createVoicemailSignedUrl.mockResolvedValue("https://signed.example/audio.mp3");
     getVoicemailMatchContext.mockResolvedValue({
-      campaignId,
       memberStatus: "Expired (Non-Voting)",
       preferredLanguage: "en_US",
       tags: [],
@@ -98,7 +97,6 @@ describe("POST /api/calls/[id]/voicemail", () => {
 
   it("signs the matching recording when a rule fires", async () => {
     getVoicemailMatchContext.mockResolvedValue({
-      campaignId,
       memberStatus: "Current (Voting)",
       preferredLanguage: "en_US",
       tags: [],
@@ -110,16 +108,12 @@ describe("POST /api/calls/[id]/voicemail", () => {
     expect(createVoicemailSignedUrl).toHaveBeenCalledWith(`${campaignId}/vm-members.mp3`);
   });
 
-  it("refuses when the contact belongs to another campaign", async () => {
-    getVoicemailMatchContext.mockResolvedValue({
-      campaignId: "99999999-9999-4999-8999-999999999999",
-      memberStatus: "Current (Voting)",
-      preferredLanguage: "en_US",
-      tags: [],
-    });
+  it("refuses when the contact is not on this campaign", async () => {
+    getVoicemailMatchContext.mockResolvedValue(null);
 
     await POST(new Request("http://localhost/api/calls/x/voicemail", { method: "POST" }), params());
     await expect(capturedTwiml()).rejects.toThrow("Voicemail media is unavailable");
+    expect(getVoicemailMatchContext).toHaveBeenCalledWith(contactId, campaignId);
   });
 
   it("refuses when the campaign has no recording at all", async () => {
