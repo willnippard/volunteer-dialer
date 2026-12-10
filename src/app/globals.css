@@ -1126,35 +1126,6 @@ textarea:focus-visible {
   flex-basis: 100%;
 }
 
-/* One setting per line: what it does now, and the button that changes it. */
-.setting-rows {
-  display: grid;
-}
-
-.setting-rows > * {
-  padding: 14px 0;
-}
-
-.setting-rows > * + * {
-  border-top: 1px solid var(--line);
-}
-
-.setting-rows .field-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
-
-.setting-rows .field-group > p:first-child {
-  flex: 1 1 200px;
-}
-
-.setting-rows .field-group > p:not(:first-child) {
-  flex-basis: 100%;
-}
-
 .copy-command {
   display: flex;
   align-items: center;
@@ -2754,12 +2725,17 @@ textarea:focus-visible {
   font-weight: 700;
 }
 
-.field-group .choices label {
+.choices label {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   cursor: pointer;
   font-weight: 600;
+}
+
+.choices input[type="checkbox"] {
+  flex: none;
+  margin: 0;
 }
 
 .field-group .choices input[type="radio"] {

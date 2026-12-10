@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CampaignActiveForm } from "@/components/campaign-active-form";
-import { CampaignCallOrderForm } from "@/components/campaign-call-order-form";
-import { CampaignCallbacksForm } from "@/components/campaign-callbacks-form";
+import { CampaignCallSettingsForm } from "@/components/campaign-call-settings-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
 import { CampaignRosterPanel } from "@/components/campaign-roster-panel";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
@@ -203,14 +202,12 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
                 fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
               />
               <h2 className="admin-card__divider">Call settings</h2>
-              <div className="setting-rows">
-                <CampaignCallOrderForm
-                  campaignId={campaign.id}
-                  prioritizeDonors={campaign.prioritizeDonors}
-                  deprioritizeMembers={campaign.deprioritizeMembers}
-                />
-                <CampaignCallbacksForm campaignId={campaign.id} callbacksEnabled={campaign.callbacksEnabled} />
-              </div>
+              <CampaignCallSettingsForm
+                campaignId={campaign.id}
+                prioritizeDonors={campaign.prioritizeDonors}
+                deprioritizeMembers={campaign.deprioritizeMembers}
+                callbacksEnabled={campaign.callbacksEnabled}
+              />
             </section>
           ) : (
             <section className="admin-card">
