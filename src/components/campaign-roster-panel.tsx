@@ -22,6 +22,19 @@ async function send(url: string, method: string, body?: unknown) {
   }
 }
 
+const SIGN_IN_CHOICES = [
+  {
+    rosterOnly: false,
+    label: "Anyone with the password",
+    hint: "Signing in adds them to the list below.",
+  },
+  {
+    rosterOnly: true,
+    label: "Only people on the list below",
+    hint: "They still need the password, then pick their name.",
+  },
+];
+
 // Who works this campaign. In an open campaign the roster fills itself as
 // volunteers sign in; requiring it means only the names here can sign in,
 // picking their name from this list.
@@ -40,6 +53,8 @@ export function CampaignRosterPanel({
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The choice just made, shown until the page catches up with it.
+  const [chosen, setChosen] = useState<boolean | null>(null);
   const onRoster = new Set(roster.map((entry) => entry.volunteerId));
   const addable = organizationVolunteers.filter((volunteer) => !onRoster.has(volunteer.volunteerId));
 
@@ -50,10 +65,17 @@ export function CampaignRosterPanel({
       await action();
       router.refresh();
     } catch (caught) {
+      setChosen(null);
       setError(caught instanceof Error ? caught.message : FAILURE);
     } finally {
       setPending(false);
     }
+  }
+
+  function chooseSignIn(rosterOnly: boolean) {
+    if (pending) return;
+    setChosen(rosterOnly);
+    void run(() => send(`/api/admin/campaigns/${campaignId}`, "PATCH", { requireRoster: rosterOnly }));
   }
 
   function handleAdd(event: FormEvent<HTMLFormElement>) {
@@ -74,19 +96,24 @@ export function CampaignRosterPanel({
 
   return (
     <div className="field-group">
-      <p>
-        {requireRoster
-          ? "Only volunteers on this roster can sign in. They pick their name from it."
-          : "Open: anyone with the password can sign in, and signing in adds them here."}
-      </p>
-      <button
-        className="button"
-        type="button"
-        disabled={pending}
-        onClick={() => run(() => send(`/api/admin/campaigns/${campaignId}`, "PATCH", { requireRoster: !requireRoster }))}
-      >
-        {requireRoster ? "Let anyone with the password sign in" : "Only let the roster sign in"}
-      </button>
+      <fieldset className="choices">
+        <legend>Who can sign in?</legend>
+        {SIGN_IN_CHOICES.map(({ rosterOnly, label, hint }) => (
+          <label key={label}>
+            <input
+              type="radio"
+              name="require-roster"
+              aria-describedby={`require-roster-${rosterOnly}`}
+              checked={(chosen ?? requireRoster) === rosterOnly}
+              onChange={() => chooseSignIn(rosterOnly)}
+            />
+            <span>
+              {label}
+              <small id={`require-roster-${rosterOnly}`}>{hint}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
 
       {roster.length > 0 ? (
         <ul className="roster-list">
@@ -97,7 +124,7 @@ export function CampaignRosterPanel({
                 className="link-button"
                 type="button"
                 disabled={pending}
-                aria-label={`Remove ${entry.displayName} from the roster`}
+                aria-label={`Remove ${entry.displayName} from the list`}
                 onClick={() => run(() => send(`/api/admin/campaigns/${campaignId}/roster/${entry.volunteerId}`, "DELETE"))}
               >
                 Remove
@@ -106,7 +133,7 @@ export function CampaignRosterPanel({
           ))}
         </ul>
       ) : (
-        <p className="field-hint">Nobody on the roster yet.</p>
+        <p className="field-hint">Nobody on the list yet.</p>
       )}
 
       <form className="roster-add" noValidate onSubmit={handleAdd}>

@@ -132,7 +132,7 @@ That writes to the `.env.local` database; add `--prod` for production (see "Whic
 - `/platform` (super admins only) lists every organization, creates new ones, and holds each one's Qomon and Twilio credentials. Secrets are write-only: the page shows whether each is set and how it ends, never the value. "Work in this organization" switches into it.
 - **People** in `/admin` (org admins) adds staff — someone new with a temporary password they change on first sign-in, or someone who already signs in elsewhere — and sets each person's role and permissions. An organization always keeps at least one org admin.
 - **Volunteers** in `/admin` (all staff) lists everyone who has signed in, with their calls, campaigns and last sign-in. When one person shows up under two names, merge the stray spelling into the right one: their calls and roster places move over, and the old spelling keeps signing in as them.
-- Each campaign's **Roster** card adds and removes volunteers, and switches the campaign between open and roster-only.
+- Each campaign's **Volunteers** card adds and removes volunteers, and sets whether anyone with the password can sign in or only the people on its list.
 
 Campaigns are created from `/admin` by an org admin, in the organization they're working in. From the command line, `npm run new-campaign -- --org <org-slug> ...` sets one up with its contacts and voicemail in one step.
 
