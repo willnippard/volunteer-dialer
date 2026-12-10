@@ -14,7 +14,7 @@ vi.mock("@/lib/auth/session", () => ({
   getSession,
   AuthorizationError: class AuthorizationError extends Error {},
 }));
-vi.mock("@/lib/auth/guards", () => ({ resolveVolunteerContext }));
+vi.mock("@/phonebank/lib/guards", () => ({ resolveVolunteerContext }));
 vi.mock("@/lib/contacts/service", () => ({
   countRemainingContacts: async () => ({ total: 10, remaining: 4 }),
 }));
@@ -22,16 +22,16 @@ vi.mock("@/lib/contacts/supabase-repository", () => ({ SupabaseContactRepository
 vi.mock("@/lib/i18n/locale", () => ({
   getLocale,
 }));
-vi.mock("@/lib/campaigns/voicemail", () => ({
+vi.mock("@/phonebank/lib/campaigns/voicemail", () => ({
   listExistingVoicemailObjects,
 }));
-vi.mock("@/lib/campaigns/voicemail-repository", () => ({
+vi.mock("@/phonebank/lib/campaigns/voicemail-repository", () => ({
   SupabaseCampaignVoicemailRepository: class {
     listByCampaign = listByCampaign;
   },
 }));
 
-const { default: DialerPage } = await import("@/app/(volunteer)/dialer/page");
+const { default: DialerPage } = await import("@/app/(phonebank)/dialer/page");
 
 const campaignId = "11111111-1111-4111-8111-111111111111";
 

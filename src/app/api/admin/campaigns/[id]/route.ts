@@ -9,9 +9,9 @@ import {
   setCampaignCallbacksEnabled,
   setCampaignActive,
   setCampaignRequireRoster,
-} from "@/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+} from "@/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

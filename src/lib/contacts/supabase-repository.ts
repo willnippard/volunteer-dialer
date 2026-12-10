@@ -1,8 +1,7 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
+import type { Contact, ContactInteraction, ContactOutcome, VoicemailMatchContext } from "@/lib/contacts/domain";
 import type { ContactRepository, SupportLevelOption, VolunteerRef } from "@/lib/contacts/service";
 import { resolveTimezone } from "@/lib/contacts/timezone";
-import type { VoicemailMatchContext } from "@/lib/campaigns/voicemail-rules";
 
 interface ContactRow {
   id: string;

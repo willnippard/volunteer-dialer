@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { requireStaffSession } from "@/lib/auth/session";
 import { SupabaseStaffRepository } from "@/lib/auth/staff";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 const MIN_PASSWORD_LENGTH = 8;
 

@@ -3,10 +3,10 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CallScriptContent } from "@/components/call-script";
-import { callScriptExtensions } from "@/components/call-script-editor";
-import { CampaignScriptForm } from "@/components/campaign-script-form";
-import { CALL_SCRIPT } from "@/lib/call-script";
+import { CallScriptContent } from "@/phonebank/components/call-script";
+import { callScriptExtensions } from "@/phonebank/components/call-script-editor";
+import { CampaignScriptForm } from "@/phonebank/components/campaign-script-form";
+import { CALL_SCRIPT } from "@/phonebank/lib/call-script";
 
 const script = "**Hi {first name}!**\n\n- One\n- Two";
 

@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ContactCard } from "@/components/contact-card";
+import { ContactCard } from "@/phonebank/components/contact-card";
 
 const contact = {
   id: "44444444-4444-4444-8444-444444444444",

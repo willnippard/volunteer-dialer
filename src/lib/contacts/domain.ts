@@ -76,3 +76,12 @@ export interface ContactInteraction {
   dataTeamNotes: string | null;
   createdAt: string;
 }
+
+// Deliberately the three matchable fields and nothing else, so selection can
+// never grow a dependency on the full Contact -- and on its phone number,
+// which must not spread past the repository.
+export interface VoicemailMatchContext {
+  memberStatus: string | null;
+  preferredLanguage: string | null;
+  tags: string[];
+}

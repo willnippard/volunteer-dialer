@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 // SupabaseCampaignRepository must be imported after the mock above is
 // registered so its module-level `createAdminSupabaseClient()` call picks up
 // the mocked client.
-const { SupabaseCampaignRepository } = await import("@/lib/campaigns/supabase-repository");
+const { SupabaseCampaignRepository } = await import("@/phonebank/lib/campaigns/supabase-repository");
 
 const campaignRow = {
   id: "campaign-1",

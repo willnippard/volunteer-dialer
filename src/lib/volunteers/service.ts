@@ -1,4 +1,3 @@
-import type { Campaign } from "@/lib/campaigns/domain";
 import type { Volunteer, VolunteerSuggestion } from "@/lib/volunteers/domain";
 import { displayName, nameKey } from "@/lib/volunteers/name";
 
@@ -52,7 +51,7 @@ export type VolunteerSignInResult =
     };
 
 export interface VolunteerSignInInput {
-  campaign: Pick<Campaign, "id" | "orgId" | "requireRoster">;
+  campaign: { id: string; orgId: string; requireRoster: boolean };
   typedName: string;
   // The volunteer picked from the suggestions or roster on a second attempt.
   chosenVolunteerId?: string;

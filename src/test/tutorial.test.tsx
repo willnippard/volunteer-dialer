@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Tutorial } from "@/components/tutorial";
+import { Tutorial } from "@/phonebank/components/tutorial";
 
 describe("Tutorial", () => {
   it("step 1 shows a Return link instead of Back, and links Next to step 2", () => {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/guards";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 import { createOrganization } from "@/lib/organizations/service";
 import { SupabaseOrganizationRepository } from "@/lib/organizations/supabase-repository";
 

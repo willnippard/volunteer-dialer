@@ -2,7 +2,7 @@ import { requireEventSession } from "@/lib/auth/session";
 import { pushCheckInsToQomon } from "@/lib/check-in/service";
 import { SupabaseCheckInRepository } from "@/lib/check-in/supabase-repository";
 import { getEventKey } from "@/lib/config";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 import { createQomonClient } from "@/lib/qomon/client";
 
 // Called by the door screen after each check-in and by its retry timer. Every

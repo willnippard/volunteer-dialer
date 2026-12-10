@@ -15,8 +15,8 @@ const setCampaignPassword = vi.fn();
 const getManagedCampaign = vi.fn();
 
 vi.mock("@/lib/auth/guards", () => ({ requireStaff }));
-vi.mock("@/lib/campaigns/supabase-repository", () => ({ SupabaseCampaignRepository: class {} }));
-vi.mock("@/lib/campaigns/service", () => ({
+vi.mock("@/phonebank/lib/campaigns/supabase-repository", () => ({ SupabaseCampaignRepository: class {} }));
+vi.mock("@/phonebank/lib/campaigns/service", () => ({
   createCampaign,
   renameCampaign,
   setCampaignCallScript,
@@ -40,7 +40,7 @@ vi.mock("@/lib/campaigns/service", () => ({
 const { POST: createCampaignRoute } = await import("@/app/api/admin/campaigns/route");
 const { PATCH: patchCampaignRoute } = await import("@/app/api/admin/campaigns/[id]/route");
 const { POST: setPasswordRoute } = await import("@/app/api/admin/campaigns/[id]/password/route");
-const { CampaignServiceError } = await import("@/lib/campaigns/service");
+const { CampaignServiceError } = await import("@/phonebank/lib/campaigns/service");
 
 const actor: StaffActor = {
   staffId: "admin-1",

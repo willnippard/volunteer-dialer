@@ -1,8 +1,8 @@
 import { after } from "next/server";
-import { requireVolunteerIdentity } from "@/lib/auth/guards";
+import { requireVolunteerIdentity } from "@/phonebank/lib/guards";
 import { submitInteraction } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 import { createQomonClient } from "@/lib/qomon/client";
 import { syncInteractionToQomon } from "@/lib/qomon/sync";
 import { SupabaseQomonSyncRepository } from "@/lib/qomon/supabase-sync-repository";

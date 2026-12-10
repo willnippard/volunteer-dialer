@@ -1,6 +1,6 @@
 import { AdminServiceError } from "@/lib/admin-errors";
 import type { StaffActor } from "@/lib/auth/actor";
-import { slugify } from "@/lib/campaigns/domain";
+import { slugify } from "@/lib/slug";
 import type { Organization } from "@/lib/organizations/domain";
 import { encryptSecret } from "@/lib/organizations/secrets";
 

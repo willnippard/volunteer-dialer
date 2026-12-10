@@ -2,7 +2,7 @@ import { requireEventSession } from "@/lib/auth/session";
 import { addWalkIn } from "@/lib/check-in/service";
 import { SupabaseCheckInRepository } from "@/lib/check-in/supabase-repository";
 import { getEventKey } from "@/lib/config";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";

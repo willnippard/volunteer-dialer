@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/guards";
-import { getCampaignForSettings } from "@/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { getCampaignForSettings } from "@/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
+import { SupabaseCampaignVoicemailRepository } from "@/phonebank/lib/campaigns/voicemail-repository";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function POST(
   request: Request,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StaffActor } from "@/lib/auth/actor";
 import { hashPassword } from "@/lib/auth/password";
-import type { Campaign } from "@/lib/campaigns/domain";
+import type { Campaign } from "@/phonebank/lib/campaigns/domain";
 import {
   createCampaign,
   findCampaignIdForVolunteerPassword,
@@ -17,7 +17,7 @@ import {
   setCampaignPassword,
   setCampaignRequireRoster,
   type CampaignRepository,
-} from "@/lib/campaigns/service";
+} from "@/phonebank/lib/campaigns/service";
 import { ALL_PERMISSIONS, NO_PERMISSIONS, type PermissionSet } from "@/lib/organizations/domain";
 
 function makeActor(overrides: Partial<StaffActor> = {}): StaffActor {

@@ -33,8 +33,8 @@ vi.mock("@/lib/organizations/supabase-repository", () => ({
     }
   },
 }));
-vi.mock("@/lib/campaigns/service", () => ({ findCampaignIdForVolunteerPassword }));
-vi.mock("@/lib/campaigns/supabase-repository", () => ({
+vi.mock("@/phonebank/lib/campaigns/service", () => ({ findCampaignIdForVolunteerPassword }));
+vi.mock("@/phonebank/lib/campaigns/supabase-repository", () => ({
   SupabaseCampaignRepository: class {
     async findById(id: string) {
       return campaignRow?.id === id ? campaignRow : null;

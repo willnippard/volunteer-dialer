@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminSupabaseClient: () => ({ storage: { from } }),
 }));
 
-import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
+import { listExistingVoicemailObjects } from "@/phonebank/lib/campaigns/voicemail";
 
 const CAMPAIGN_ID = "00000000-0000-4000-8000-0000000000c1";
 

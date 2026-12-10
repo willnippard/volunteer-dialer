@@ -1,8 +1,8 @@
-import { requireVolunteerIdentity } from "@/lib/auth/guards";
-import { hangUpOwnedCall } from "@/lib/calls/service";
-import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
-import { callSettingsForSession, voiceProviderForCampaign } from "@/lib/calls/simulated";
+import { requireVolunteerIdentity } from "@/phonebank/lib/guards";
+import { hangUpOwnedCall } from "@/phonebank/lib/calls/service";
+import { publicCall, SupabaseCallRepository } from "@/phonebank/lib/calls/supabase-repository";
+import { safeErrorResponse } from "@/app/api/http-error";
+import { callSettingsForSession, voiceProviderForCampaign } from "@/phonebank/lib/calls/simulated";
 
 export async function POST(
   _request: Request,

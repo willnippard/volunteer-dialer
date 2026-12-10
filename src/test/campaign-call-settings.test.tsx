@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CampaignCallSettingsForm } from "@/components/campaign-call-settings-form";
+import { CampaignCallSettingsForm } from "@/phonebank/components/campaign-call-settings-form";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));

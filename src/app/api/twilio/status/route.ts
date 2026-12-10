@@ -1,4 +1,4 @@
-import type { CallStatus } from "@/lib/calls/domain";
+import type { CallStatus } from "@/phonebank/lib/calls/domain";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { validateOrgWebhook } from "@/lib/twilio/validate-webhook";
 

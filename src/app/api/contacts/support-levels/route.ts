@@ -1,7 +1,7 @@
 import { requireVolunteerSession } from "@/lib/auth/session";
 import { listSupportLevels } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function GET() {
   try {

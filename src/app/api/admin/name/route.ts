@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSessionToken, requireStaffSession, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/auth/session";
 import { normalizeStaffName, SupabaseStaffRepository } from "@/lib/auth/staff";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function POST(request: Request) {
   try {

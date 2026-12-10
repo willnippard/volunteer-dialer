@@ -1,8 +1,8 @@
-import { requireVolunteerIdentity } from "@/lib/auth/guards";
-import { advanceSimulatedCall, callSettingsForSession } from "@/lib/calls/simulated";
-import { getOwnedCall } from "@/lib/calls/service";
-import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { requireVolunteerIdentity } from "@/phonebank/lib/guards";
+import { advanceSimulatedCall, callSettingsForSession } from "@/phonebank/lib/calls/simulated";
+import { getOwnedCall } from "@/phonebank/lib/calls/service";
+import { publicCall, SupabaseCallRepository } from "@/phonebank/lib/calls/supabase-repository";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function GET(
   _request: Request,

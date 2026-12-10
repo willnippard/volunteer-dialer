@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { CampaignVoicemail } from "@/lib/campaigns/voicemail-rules";
+import type { CampaignVoicemail } from "@/phonebank/lib/campaigns/voicemail-rules";
 import {
   createVoicemail,
   deleteVoicemail,
   updateVoicemailCondition,
   VoicemailServiceError,
   type CampaignVoicemailRepository,
-} from "@/lib/campaigns/voicemail-service";
+} from "@/phonebank/lib/campaigns/voicemail-service";
 
 const campaignId = "11111111-1111-4111-8111-111111111111";
 

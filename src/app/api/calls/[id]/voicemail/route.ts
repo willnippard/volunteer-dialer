@@ -1,13 +1,13 @@
-import { requireVolunteerIdentity } from "@/lib/auth/guards";
-import type { CallSession } from "@/lib/calls/domain";
-import { leaveVoicemailOwnedCall } from "@/lib/calls/service";
-import { callSettingsForSession, voiceProviderForCampaign } from "@/lib/calls/simulated";
-import { publicCall, SupabaseCallRepository } from "@/lib/calls/supabase-repository";
-import { createVoicemailSignedUrl } from "@/lib/campaigns/voicemail";
-import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
-import { selectVoicemail } from "@/lib/campaigns/voicemail-rules";
+import { requireVolunteerIdentity } from "@/phonebank/lib/guards";
+import type { CallSession } from "@/phonebank/lib/calls/domain";
+import { leaveVoicemailOwnedCall } from "@/phonebank/lib/calls/service";
+import { callSettingsForSession, voiceProviderForCampaign } from "@/phonebank/lib/calls/simulated";
+import { publicCall, SupabaseCallRepository } from "@/phonebank/lib/calls/supabase-repository";
+import { createVoicemailSignedUrl } from "@/phonebank/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/phonebank/lib/campaigns/voicemail-repository";
+import { selectVoicemail } from "@/phonebank/lib/campaigns/voicemail-rules";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 import { webhookUrl } from "@/lib/twilio/client";
 import { voicemailTwiml } from "@/lib/twilio/twiml";
 

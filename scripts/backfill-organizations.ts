@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { slugify } from "../src/lib/campaigns/domain";
+import { slugify } from "../src/lib/slug";
 import { nameKey } from "../src/lib/volunteers/name";
 import {
   planMemberships,

@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CampaignPasswordForm } from "@/components/campaign-password-form";
-import { CreateCampaignForm } from "@/components/create-campaign-form";
+import { CampaignPasswordForm } from "@/phonebank/components/campaign-password-form";
+import { CreateCampaignForm } from "@/phonebank/components/create-campaign-form";
 
 const refresh = vi.fn();
 

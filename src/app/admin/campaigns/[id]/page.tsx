@@ -1,20 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CampaignActiveForm } from "@/components/campaign-active-form";
-import { CampaignCallSettingsForm } from "@/components/campaign-call-settings-form";
-import { CampaignPasswordForm } from "@/components/campaign-password-form";
-import { CampaignRosterPanel } from "@/components/campaign-roster-panel";
-import { CampaignScriptForm } from "@/components/campaign-script-form";
-import { CampaignTitle } from "@/components/campaign-title";
-import { CampaignVoicemailList } from "@/components/campaign-voicemail-list";
+import { CampaignActiveForm } from "@/phonebank/components/campaign-active-form";
+import { CampaignCallSettingsForm } from "@/phonebank/components/campaign-call-settings-form";
+import { CampaignPasswordForm } from "@/phonebank/components/campaign-password-form";
+import { CampaignRosterPanel } from "@/phonebank/components/campaign-roster-panel";
+import { CampaignScriptForm } from "@/phonebank/components/campaign-script-form";
+import { CampaignTitle } from "@/phonebank/components/campaign-title";
+import { CampaignVoicemailList } from "@/phonebank/components/campaign-voicemail-list";
 import { CopyCommand } from "@/components/copy-command";
 import { hasPermission } from "@/lib/auth/actor";
 import { loadStaffPage } from "@/lib/auth/staff-page";
-import { CampaignServiceError, getManagedCampaign } from "@/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
-import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
-import type { VoicemailMatchField } from "@/lib/campaigns/voicemail-rules";
+import { CampaignServiceError, getManagedCampaign } from "@/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
+import { listExistingVoicemailObjects } from "@/phonebank/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/phonebank/lib/campaigns/voicemail-repository";
+import type { VoicemailMatchField } from "@/phonebank/lib/campaigns/voicemail-rules";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { getContactStats } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
@@ -22,7 +22,7 @@ import { SupabaseVolunteerRepository } from "@/lib/volunteers/supabase-repositor
 
 export const dynamic = "force-dynamic";
 
-// Same shape used by src/lib/contacts/service.ts and src/lib/calls/service.ts.
+// Same shape used by src/lib/contacts/service.ts and src/phonebank/lib/calls/service.ts.
 // The id here comes straight off the URL, so it has to be checked before it
 // reaches a `.eq("id", ...)` query -- Postgres rejects a non-UUID with a raw
 // "invalid input syntax for type uuid" error, which would surface as a 500

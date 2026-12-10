@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/guards";
-import { createCampaign } from "@/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { createCampaign } from "@/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function POST(request: Request) {
   try {
