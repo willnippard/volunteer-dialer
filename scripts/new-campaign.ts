@@ -5,7 +5,8 @@ import type { StaffActor } from "../src/lib/auth/actor";
 import { slugify } from "../src/lib/campaigns/domain";
 import { CampaignServiceError, createCampaign } from "../src/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "../src/lib/campaigns/supabase-repository";
-import { voicemailObjectPath } from "../src/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "../src/lib/campaigns/voicemail-repository";
+import { createVoicemail } from "../src/lib/campaigns/voicemail-service";
 import { ALL_PERMISSIONS } from "../src/lib/organizations/domain";
 import { importContactRows, readContactsCsv, type ContactRowResult } from "./lib/contacts-import";
 import { loadScriptEnv, namedArgs } from "./lib/script-env";
@@ -193,7 +194,13 @@ async function main() {
   await repository.updateCallScript(campaign.id, input.callScript);
 
   const voicemailBucket = process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail";
-  const objectPath = voicemailObjectPath(campaign.id);
+  // The dialer only plays recordings that have a campaign_voicemails row, so
+  // the upload alone isn't enough. Row first: without its MP3 it shows up in
+  // the campaign's settings to be fixed, but an MP3 without a row is invisible.
+  const { objectPath } = await createVoicemail(
+    { campaignId: campaign.id, label: "Default", matchField: null, matchOperator: null, matchValues: null },
+    new SupabaseCampaignVoicemailRepository(),
+  );
   const { error: uploadError } = await admin.storage
     .from(voicemailBucket)
     .upload(objectPath, readFileSync(input.voicemailPath), {
@@ -202,7 +209,7 @@ async function main() {
     });
   if (uploadError) {
     fail(
-      `Campaign "${campaign.slug}" was created, but the voicemail upload failed: ${uploadError.message}\nUpload it from /admin, then load the contacts with npm run import-contacts.`,
+      `Campaign "${campaign.slug}" was created, but the voicemail upload failed: ${uploadError.message}\nUse Replace MP3 on its default recording at /admin, then load the contacts with npm run import-contacts.`,
     );
   }
   console.log(`Uploaded the voicemail to ${voicemailBucket}/${objectPath}.`);

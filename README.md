@@ -15,7 +15,7 @@ A focused browser dialer for volunteers across one or more organizations, each w
 - Canadian-only server validation for the numbers dialed from stored contacts.
 - Each organization calls through its own Twilio subaccount and number (billed to the parent account, reported per subaccount).
 - Separate browser and recipient call legs joined by a private conference.
-- Manual **Leave voicemail** handoff that keeps playing after the volunteer disconnects.
+- Manual **Leave voicemail** handoff that keeps playing after the volunteer disconnects. A campaign can have several recordings and play a different one by membership status, language, or tag.
 - A 90-day audit of volunteer, destination, timing, duration, result, and voicemail state.
 - One active call per volunteer and a configurable global concurrency cap (`MAX_CONCURRENT_CALLS`, 30 by default).
 - Feedback outcomes and support-level changes sync to Qomon's public API in the background, tagged and logged per attempt, so Qomon stays up to date without the volunteer waiting on it.
@@ -89,7 +89,7 @@ Falling back to the Supabase CLI or pasting SQL into the project's SQL editor st
 - `contacts` and the atomic `claim_next_contact` function backing **Next Contact**
 - `contact_interactions`, the required-feedback record for every call outcome (never purged)
 - `qomon_support_levels`, `qomon_sync_log`, and `qomon_interaction_tags`, which back the background Qomon sync, plus the `qomon_unsynced_interactions` function the scheduled retry uses to find interactions that still need syncing
-- Private `voicemail` storage
+- Private `voicemail` storage, and `campaign_voicemails`, each campaign's recordings and the rule for who hears each one
 - `organizations`, each with its own (encrypted) Qomon and Twilio credentials
 - `admins`, one row per staff member with their own hashed password, plus `is_super_admin` for the platform owner; `org_memberships` gives each staff member a role and permissions in an organization
 - `campaigns`, one row per campaign in an organization, with its own name, slug, hashed volunteer password, call script, and whether it requires a roster
@@ -184,7 +184,11 @@ Rows are upserted by `qomon_id`; phone numbers are validated and normalized the 
 
 ### Upload the voicemail
 
-Each campaign has its own voicemail recording, uploaded as an MP3 from its settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed). Keep it under 10 MB. Place a staging call to a real mobile voicemail box after every replacement and listen through to the end.
+Each campaign has one or more voicemail recordings, managed from its settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed). Each has a name and an MP3 under 10 MB. Place a staging call to a real mobile voicemail box after adding or replacing one, and listen through to the end.
+
+Add the **default** first: it's what everyone hears unless a rule says otherwise. Every other recording has a rule on membership status, preferred language, or tags, with values picked from that campaign's own contacts. Rules are checked top to bottom and the first match plays. Contacts with nothing recorded for a rule's field don't match it. For language, variants count as the same: `en_US` and `en_CA` are both English.
+
+The default can't be deleted while other recordings remain.
 
 ## 3. Twilio setup
 
@@ -334,7 +338,7 @@ Real carrier calls and 30-call concurrency cannot be proven by the local automat
 
 ### Replace the voicemail
 
-Upload a new MP3 from that campaign's settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
+Use **Replace MP3** on the recording in that campaign's settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed), then make a staging voicemail call. The application creates a fresh short-lived signed URL for every handoff, so the new recording is used immediately.
 
 ### Review recent calls
 
