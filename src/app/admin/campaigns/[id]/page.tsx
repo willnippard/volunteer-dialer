@@ -146,6 +146,8 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
         </p>
       )}
 
+      {/* How it's going first, then what gets changed most while a campaign
+          runs. Settings made once at the start come last. */}
       <div className="admin-grid admin-grid--sections">
         <section className="admin-card">
           <h2>Status</h2>
@@ -157,95 +159,6 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
               permission.
             </p>
           )}
-        </section>
-
-        {canEditSettings ? (
-          <>
-            <section className="admin-card">
-              <h2>Details</h2>
-              <p className="eyebrow">Name</p>
-              <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
-              <p className="eyebrow">Volunteer password</p>
-              <CampaignPasswordForm campaignId={campaign.id} />
-            </section>
-
-            <section className="admin-card">
-              <h2>Call order</h2>
-              <CampaignCallOrderForm
-                campaignId={campaign.id}
-                prioritizeDonors={campaign.prioritizeDonors}
-                deprioritizeMembers={campaign.deprioritizeMembers}
-              />
-            </section>
-
-            <section className="admin-card">
-              <h2>Feedback form</h2>
-              <CampaignCallbacksForm
-                campaignId={campaign.id}
-                callbacksEnabled={campaign.callbacksEnabled}
-              />
-            </section>
-
-            <section className="admin-card admin-card--wide">
-              <h2>Call script</h2>
-              <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
-            </section>
-
-            <section className="admin-card">
-              <h2>Voicemail</h2>
-              <CampaignVoicemailList
-                campaignId={campaign.id}
-                voicemails={recordings.map((recording) => ({
-                  id: recording.id,
-                  label: recording.label,
-                  position: recording.position,
-                  matchField: recording.matchField,
-                  matchOperator: recording.matchOperator,
-                  matchValues: recording.matchValues,
-                  hasAudio: existingRecordings.has(recording.objectPath),
-                }))}
-                fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
-              />
-            </section>
-          </>
-        ) : (
-          <section className="admin-card">
-            <h2>Settings</h2>
-            <dl className="admin-stats">
-              <div>
-                <dt>Call order</dt>
-                <dd>
-                  {[
-                    campaign.prioritizeDonors ? "Donors first" : null,
-                    campaign.deprioritizeMembers ? "Members last" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(", ") || "Random"}
-                </dd>
-              </div>
-              <div>
-                <dt>Callbacks</dt>
-                <dd>{campaign.callbacksEnabled ? "Asked" : "Not asked"}</dd>
-              </div>
-              <div>
-                <dt>Voicemail</dt>
-                <dd>{voicemailAvailable ? "Uploaded" : "None"}</dd>
-              </div>
-            </dl>
-          </section>
-        )}
-
-        <section className="admin-card">
-          <h2>Roster</h2>
-          <CampaignRosterPanel
-            campaignId={campaign.id}
-            requireRoster={campaign.requireRoster}
-            roster={roster.map((volunteer) => ({ volunteerId: volunteer.id, displayName: volunteer.displayName }))}
-            organizationVolunteers={organizationVolunteers.map((volunteer) => ({
-              volunteerId: volunteer.id,
-              displayName: volunteer.displayName,
-            }))}
-          />
         </section>
 
         <section className="admin-card">
@@ -273,6 +186,96 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
             .
           </p>
         </section>
+
+        {canEditSettings ? (
+          <section className="admin-card admin-card--wide">
+            <h2>Call script</h2>
+            <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
+          </section>
+        ) : null}
+
+        <div className="admin-stack">
+          {canEditSettings ? (
+            <section className="admin-card">
+              <h2>Voicemail</h2>
+              <CampaignVoicemailList
+                campaignId={campaign.id}
+                voicemails={recordings.map((recording) => ({
+                  id: recording.id,
+                  label: recording.label,
+                  position: recording.position,
+                  matchField: recording.matchField,
+                  matchOperator: recording.matchOperator,
+                  matchValues: recording.matchValues,
+                  hasAudio: existingRecordings.has(recording.objectPath),
+                }))}
+                fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
+              />
+            </section>
+          ) : (
+            <section className="admin-card">
+              <h2>Settings</h2>
+              <dl className="admin-stats">
+                <div>
+                  <dt>Call order</dt>
+                  <dd>
+                    {[
+                      campaign.prioritizeDonors ? "Donors first" : null,
+                      campaign.deprioritizeMembers ? "Members last" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "Random"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Callbacks</dt>
+                  <dd>{campaign.callbacksEnabled ? "Asked" : "Not asked"}</dd>
+                </div>
+                <div>
+                  <dt>Voicemail</dt>
+                  <dd>{voicemailAvailable ? "Uploaded" : "None"}</dd>
+                </div>
+              </dl>
+            </section>
+          )}
+        </div>
+
+        <div className="admin-stack">
+          <section className="admin-card">
+            <h2>Volunteers</h2>
+            <CampaignRosterPanel
+              campaignId={campaign.id}
+              requireRoster={campaign.requireRoster}
+              roster={roster.map((volunteer) => ({ volunteerId: volunteer.id, displayName: volunteer.displayName }))}
+              organizationVolunteers={organizationVolunteers.map((volunteer) => ({
+                volunteerId: volunteer.id,
+                displayName: volunteer.displayName,
+              }))}
+            />
+            {canEditSettings ? <CampaignPasswordForm campaignId={campaign.id} /> : null}
+          </section>
+
+          {canEditSettings ? (
+            <>
+              <section className="admin-card">
+                <h2>Call settings</h2>
+                <p className="eyebrow">Call order</p>
+                <CampaignCallOrderForm
+                  campaignId={campaign.id}
+                  prioritizeDonors={campaign.prioritizeDonors}
+                  deprioritizeMembers={campaign.deprioritizeMembers}
+                />
+                <p className="eyebrow">Feedback form</p>
+                <CampaignCallbacksForm campaignId={campaign.id} callbacksEnabled={campaign.callbacksEnabled} />
+              </section>
+
+              <section className="admin-card">
+                <h2>Campaign name</h2>
+                <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
+              </section>
+            </>
+          ) : null}
+        </div>
       </div>
     </main>
   );
