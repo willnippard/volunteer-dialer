@@ -7,12 +7,31 @@ import { getLocale } from "@/lib/i18n/locale";
 import { getServerDictionary } from "@/lib/i18n/server-dictionary";
 import { resolveVolunteerContext } from "@/lib/auth/guards";
 import { AuthorizationError, getSession } from "@/lib/auth/session";
-import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
+import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { countRemainingContacts } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 
 export const dynamic = "force-dynamic";
+
+// Whether the campaign has at least one recording with an MP3 behind it.
+// Which one plays depends on the contact, who isn't known yet here.
+//
+// A failure reads as "no voicemail" rather than taking the page down:
+// volunteers can still make calls without it.
+async function hasVoicemail(campaignId: string): Promise<boolean> {
+  try {
+    const [voicemails, existing] = await Promise.all([
+      new SupabaseCampaignVoicemailRepository().listByCampaign(campaignId),
+      listExistingVoicemailObjects(campaignId),
+    ]);
+    return voicemails.some((voicemail) => existing.has(voicemail.objectPath));
+  } catch (error) {
+    console.error(`[dialer] could not check voicemail for campaign ${campaignId}`, error);
+    return false;
+  }
+}
 
 export default async function DialerPage() {
   const dictionary = await getServerDictionary();
@@ -55,7 +74,7 @@ export default async function DialerPage() {
   }
 
   // A simulated call plays no recording, so voicemail is always on offer.
-  const voicemailAvailable = campaign.simulateCalls || (await hasCampaignVoicemail(session.campaignId));
+  const voicemailAvailable = campaign.simulateCalls || (await hasVoicemail(session.campaignId));
   // A repeating campaign never runs out, and one with no contacts yet hasn't
   // been finished, so neither gets a count or the all-called celebration.
   const { total, remaining } = await countRemainingContacts(

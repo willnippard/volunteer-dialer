@@ -7,12 +7,14 @@ import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
 import { CampaignRosterPanel } from "@/components/campaign-roster-panel";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
-import { CampaignVoicemailForm } from "@/components/campaign-voicemail-form";
+import { CampaignVoicemailList } from "@/components/campaign-voicemail-list";
 import { hasPermission } from "@/lib/auth/actor";
 import { loadStaffPage } from "@/lib/auth/staff-page";
 import { CampaignServiceError, getManagedCampaign } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
+import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
+import type { VoicemailMatchField } from "@/lib/campaigns/voicemail-rules";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { getContactStats } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
@@ -78,15 +80,34 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
   }
 
   const volunteers = new SupabaseVolunteerRepository();
-  const [stats, voicemailAvailable, roster, organizationVolunteers] = await Promise.all([
-    getContactStats(id, new SupabaseContactRepository()),
-    hasCampaignVoicemail(id),
-    volunteers.listRoster(campaign.id),
-    volunteers.listByOrg(campaign.orgId),
-  ]);
   // The API enforces both; the page only decides what to offer.
   const canEditSettings = hasPermission(actor, "phonebank_settings");
   const canLaunch = hasPermission(actor, "phonebank_launch");
+
+  const voicemails = new SupabaseCampaignVoicemailRepository();
+  // Only the voicemail settings need these, so skip them for view-only staff.
+  const fieldValuesFor = (field: VoicemailMatchField) =>
+    canEditSettings ? voicemails.listFieldValues(id, field) : Promise.resolve([]);
+  const [
+    stats,
+    recordings,
+    existingRecordings,
+    memberStatuses,
+    languages,
+    tags,
+    roster,
+    organizationVolunteers,
+  ] = await Promise.all([
+    getContactStats(id, new SupabaseContactRepository()),
+    voicemails.listByCampaign(id),
+    listExistingVoicemailObjects(id),
+    fieldValuesFor("member_status"),
+    fieldValuesFor("preferred_language"),
+    fieldValuesFor("tags"),
+    volunteers.listRoster(campaign.id),
+    volunteers.listByOrg(campaign.orgId),
+  ]);
+  const voicemailAvailable = recordings.some((recording) => existingRecordings.has(recording.objectPath));
 
   return (
     <main className="admin-shell">
@@ -172,7 +193,19 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
 
             <section className="admin-card">
               <h2>Voicemail</h2>
-              <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
+              <CampaignVoicemailList
+                campaignId={campaign.id}
+                voicemails={recordings.map((recording) => ({
+                  id: recording.id,
+                  label: recording.label,
+                  position: recording.position,
+                  matchField: recording.matchField,
+                  matchOperator: recording.matchOperator,
+                  matchValues: recording.matchValues,
+                  hasAudio: existingRecordings.has(recording.objectPath),
+                }))}
+                fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
+              />
             </section>
           </>
         ) : (

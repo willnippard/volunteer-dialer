@@ -1,4 +1,5 @@
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
+import type { VoicemailMatchContext } from "@/lib/campaigns/voicemail-rules";
 import { isCallbackDay, isCallbackTime, isContactOutcome } from "@/lib/contacts/domain";
 
 export interface SupportLevelOption {
@@ -52,6 +53,9 @@ export interface ContactRepository {
   releaseContact(contactId: string, volunteer: VolunteerRef): Promise<void>;
   countByCampaign(campaignId: string): Promise<{ total: number; called: number; claimed: number }>;
   getCampaignId(contactId: string): Promise<string | null>;
+  getVoicemailMatchContext(
+    contactId: string,
+  ): Promise<(VoicemailMatchContext & { campaignId: string }) | null>;
   campaignCallbacksEnabled(campaignId: string): Promise<boolean>;
 }
 

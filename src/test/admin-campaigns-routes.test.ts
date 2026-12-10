@@ -13,8 +13,6 @@ const setCampaignActive = vi.fn();
 const setCampaignRequireRoster = vi.fn();
 const setCampaignPassword = vi.fn();
 const getManagedCampaign = vi.fn();
-const getCampaignForSettings = vi.fn();
-const uploadCampaignVoicemail = vi.fn();
 
 vi.mock("@/lib/auth/guards", () => ({ requireStaff }));
 vi.mock("@/lib/campaigns/supabase-repository", () => ({ SupabaseCampaignRepository: class {} }));
@@ -29,7 +27,6 @@ vi.mock("@/lib/campaigns/service", () => ({
   setCampaignRequireRoster,
   setCampaignPassword,
   getManagedCampaign,
-  getCampaignForSettings,
   CampaignServiceError: class CampaignServiceError extends Error {
     constructor(
       public readonly code: string,
@@ -39,12 +36,10 @@ vi.mock("@/lib/campaigns/service", () => ({
     }
   },
 }));
-vi.mock("@/lib/campaigns/voicemail", () => ({ uploadCampaignVoicemail }));
 
 const { POST: createCampaignRoute } = await import("@/app/api/admin/campaigns/route");
 const { PATCH: patchCampaignRoute } = await import("@/app/api/admin/campaigns/[id]/route");
 const { POST: setPasswordRoute } = await import("@/app/api/admin/campaigns/[id]/password/route");
-const { POST: uploadVoicemailRoute } = await import("@/app/api/admin/campaigns/[id]/voicemail/route");
 const { CampaignServiceError } = await import("@/lib/campaigns/service");
 
 const actor: StaffActor = {
@@ -178,54 +173,5 @@ describe("admin campaign routes", () => {
 
     expect(response.status).toBe(200);
     expect(setCampaignPassword).toHaveBeenCalledWith("campaign-1", "new-password-123", actor, expect.anything());
-  });
-
-  it("POST /api/admin/campaigns/[id]/voicemail rejects a request with no file", async () => {
-    getCampaignForSettings.mockResolvedValue({ id: "campaign-1" });
-
-    const response = await uploadVoicemailRoute(
-      new Request("http://localhost/api/admin/campaigns/campaign-1/voicemail", {
-        method: "POST",
-        body: new FormData(),
-      }),
-      params,
-    );
-
-    expect(response.status).toBe(400);
-    expect(uploadCampaignVoicemail).not.toHaveBeenCalled();
-  });
-
-  it("POST /api/admin/campaigns/[id]/voicemail uploads a valid file", async () => {
-    getCampaignForSettings.mockResolvedValue({ id: "campaign-1" });
-    uploadCampaignVoicemail.mockResolvedValue(undefined);
-
-    const formData = new FormData();
-    formData.set("file", new File(["fake-mp3-bytes"], "voicemail.mp3", { type: "audio/mpeg" }));
-
-    const response = await uploadVoicemailRoute(
-      new Request("http://localhost/api/admin/campaigns/campaign-1/voicemail", { method: "POST", body: formData }),
-      params,
-    );
-
-    expect(response.status).toBe(200);
-    expect(getCampaignForSettings).toHaveBeenCalledWith("campaign-1", actor, expect.anything());
-    expect(uploadCampaignVoicemail).toHaveBeenCalledWith("campaign-1", expect.any(File));
-  });
-
-  it("POST /api/admin/campaigns/[id]/voicemail is refused without the settings permission", async () => {
-    getCampaignForSettings.mockRejectedValue(
-      new CampaignServiceError("NOT_AUTHORIZED", "Changing a phone bank's settings needs the phone bank settings permission."),
-    );
-
-    const formData = new FormData();
-    formData.set("file", new File(["fake-mp3-bytes"], "voicemail.mp3", { type: "audio/mpeg" }));
-
-    const response = await uploadVoicemailRoute(
-      new Request("http://localhost/api/admin/campaigns/campaign-1/voicemail", { method: "POST", body: formData }),
-      params,
-    );
-
-    expect(response.status).toBe(403);
-    expect(uploadCampaignVoicemail).not.toHaveBeenCalled();
   });
 });

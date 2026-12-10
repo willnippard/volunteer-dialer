@@ -262,7 +262,7 @@ describe("call orchestration", () => {
       {
         id: baseSession.id,
         userId: baseSession.userId,
-        twiml: "<Response><Play>signed.mp3</Play></Response>",
+        twiml: async () => "<Response><Play>signed.mp3</Play></Response>",
       },
       repository,
       voice,
@@ -290,7 +290,7 @@ describe("call orchestration", () => {
 
     await expect(
       leaveVoicemailOwnedCall(
-        { id: baseSession.id, userId: baseSession.userId, twiml: "<Response />" },
+        { id: baseSession.id, userId: baseSession.userId, twiml: async () => "<Response />" },
         repository,
         voice,
       ),
@@ -300,5 +300,62 @@ describe("call orchestration", () => {
       status: "active",
       voicemailState: "failed",
     });
+  });
+
+  it("builds the TwiML from the claimed session, not the caller's guess", async () => {
+    const repository = new MemoryRepository();
+    const voice = new MemoryVoiceProvider();
+    repository.sessions.set(baseSession.id, {
+      ...baseSession,
+      status: "active",
+      recipientCallSid: "CAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    });
+    const seen: string[] = [];
+
+    await leaveVoicemailOwnedCall(
+      {
+        id: baseSession.id,
+        userId: baseSession.userId,
+        twiml: async (session) => {
+          seen.push(session.contactId);
+          return "<Response />";
+        },
+      },
+      repository,
+      voice,
+    );
+
+    expect(seen).toEqual([contactId]);
+  });
+
+  it("keeps the volunteer active when the TwiML factory fails", async () => {
+    const repository = new MemoryRepository();
+    const voice = new MemoryVoiceProvider();
+    repository.sessions.set(baseSession.id, {
+      ...baseSession,
+      status: "active",
+      recipientCallSid: "CAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    });
+
+    await expect(
+      leaveVoicemailOwnedCall(
+        {
+          id: baseSession.id,
+          userId: baseSession.userId,
+          twiml: async () => {
+            throw new Error("Voicemail media is unavailable");
+          },
+        },
+        repository,
+        voice,
+      ),
+    ).rejects.toThrow("Voicemail media is unavailable");
+
+    // claimVoicemail already moved the row to voicemail_requested, so without
+    // the rollback the call would be stranded there.
+    const session = repository.sessions.get(baseSession.id);
+    expect(session?.status).toBe("active");
+    expect(session?.voicemailState).toBe("failed");
+    expect(voice.redirects).toEqual([]);
   });
 });

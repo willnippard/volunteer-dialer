@@ -7,11 +7,11 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminSupabaseClient: () => ({ storage: { from } }),
 }));
 
-import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
+import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
 
 const CAMPAIGN_ID = "00000000-0000-4000-8000-0000000000c1";
 
-describe("hasCampaignVoicemail", () => {
+describe("listExistingVoicemailObjects", () => {
   beforeEach(() => {
     // The dialer and admin campaign pages call this on every render, so it
     // must work without call settings (local development, previews).
@@ -24,10 +24,15 @@ describe("hasCampaignVoicemail", () => {
     vi.clearAllMocks();
   });
 
-  it("finds the campaign's voicemail without call settings configured", async () => {
-    list.mockResolvedValue({ data: [{ name: `${CAMPAIGN_ID}.mp3` }], error: null });
+  it("finds recordings old and new without call settings configured", async () => {
+    list.mockImplementation(async (folder: string) => ({
+      data: [{ name: folder === CAMPAIGN_ID ? "recording-1.mp3" : `${CAMPAIGN_ID}.mp3` }],
+      error: null,
+    }));
 
-    await expect(hasCampaignVoicemail(CAMPAIGN_ID)).resolves.toBe(true);
+    await expect(listExistingVoicemailObjects(CAMPAIGN_ID)).resolves.toEqual(
+      new Set([`${CAMPAIGN_ID}/recording-1.mp3`, `${CAMPAIGN_ID}.mp3`]),
+    );
     expect(from).toHaveBeenCalledWith("voicemail");
   });
 
@@ -35,7 +40,7 @@ describe("hasCampaignVoicemail", () => {
     vi.stubEnv("SUPABASE_VOICEMAIL_BUCKET", "campaign-audio");
     list.mockResolvedValue({ data: [], error: null });
 
-    await expect(hasCampaignVoicemail(CAMPAIGN_ID)).resolves.toBe(false);
+    await expect(listExistingVoicemailObjects(CAMPAIGN_ID)).resolves.toEqual(new Set());
     expect(from).toHaveBeenCalledWith("campaign-audio");
   });
 });

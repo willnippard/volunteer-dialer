@@ -2,6 +2,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
 import type { ContactRepository, SupportLevelOption, VolunteerRef } from "@/lib/contacts/service";
 import { resolveTimezone } from "@/lib/contacts/timezone";
+import type { VoicemailMatchContext } from "@/lib/campaigns/voicemail-rules";
 
 interface ContactRow {
   id: string;
@@ -158,6 +159,32 @@ export class SupabaseContactRepository implements ContactRepository {
     // optional field, where keeping it would push a tag to the CRM for a
     // campaign that no longer exists.
     return (data as { callbacks_enabled?: boolean } | null)?.callbacks_enabled === true;
+  }
+
+  // Deliberately narrow: the three matchable fields plus the campaign for the
+  // cross-campaign assertion. The phone number must not travel with this.
+  async getVoicemailMatchContext(
+    contactId: string,
+  ): Promise<(VoicemailMatchContext & { campaignId: string }) | null> {
+    const { data, error } = await this.admin
+      .from("contacts")
+      .select("campaign_id, member_status, preferred_language, tags")
+      .eq("id", contactId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const row = data as {
+      campaign_id: string;
+      member_status: string | null;
+      preferred_language: string | null;
+      tags: string[] | null;
+    };
+    return {
+      campaignId: row.campaign_id,
+      memberStatus: row.member_status,
+      preferredLanguage: row.preferred_language,
+      tags: row.tags || [],
+    };
   }
 
   async insertInteraction(input: {
