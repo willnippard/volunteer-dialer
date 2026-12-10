@@ -199,6 +199,16 @@ describe("PasswordForm", () => {
       expect(lastBody()).toEqual({ password: "letmein", name: "Jamie R", createNew: true });
     });
 
+    it("lists each name once when a roster campaign also has suggestions", async () => {
+      const jamie = { volunteerId: "v-1", displayName: "Jamie Rivera", onRoster: true };
+      vi.mocked(fetch).mockResolvedValueOnce(
+        json({ status: "choose-name", suggestions: [jamie], allowNew: false, roster: [jamie] }),
+      );
+      await signInAs("Jamie");
+
+      expect(await screen.findAllByRole("button", { name: "Jamie Rivera" })).toHaveLength(1);
+    });
+
     it("filters a roster campaign's list by the search box and has no \"I'm new\" option", async () => {
       vi.mocked(fetch).mockResolvedValueOnce(
         json({
