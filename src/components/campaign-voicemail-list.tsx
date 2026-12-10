@@ -223,9 +223,10 @@ export function CampaignVoicemailList({
           {item.hasAudio ? null : <p className="field-error">No MP3 uploaded</p>}
 
           <div className="field-group">
-            <label htmlFor={`replace-${item.id}`}>{`Replace MP3 for ${item.label}`}</label>
+            <label htmlFor={`replace-${item.id}`}>Replace MP3</label>
             <input
               id={`replace-${item.id}`}
+              aria-label={`Replace MP3: ${item.label}`}
               type="file"
               accept="audio/mpeg"
               disabled={pending}
@@ -241,15 +242,28 @@ export function CampaignVoicemailList({
           <div className="campaign-voicemail-actions">
             {item.matchField === null ? null : (
               <>
-                <button type="button" className="button" disabled={pending} onClick={() => move(item, "up")}>
-                  {`Move ${item.label} up`}
-                </button>
-                <button type="button" className="button" disabled={pending} onClick={() => move(item, "down")}>
-                  {`Move ${item.label} down`}
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={`Move up: ${item.label}`}
+                  disabled={pending}
+                  onClick={() => move(item, "up")}
+                >
+                  Move up
                 </button>
                 <button
                   type="button"
                   className="button"
+                  aria-label={`Move down: ${item.label}`}
+                  disabled={pending}
+                  onClick={() => move(item, "down")}
+                >
+                  Move down
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={`Edit rule: ${item.label}`}
                   disabled={pending}
                   onClick={() =>
                     setEditDraft((prev) =>
@@ -264,7 +278,7 @@ export function CampaignVoicemailList({
                     )
                   }
                 >
-                  {`Edit rule for ${item.label}`}
+                  Edit rule
                 </button>
               </>
             )}
@@ -273,11 +287,12 @@ export function CampaignVoicemailList({
               type="button"
               className="button"
               id={`delete-${item.id}`}
+              aria-label={`Delete: ${item.label}`}
               disabled={pending}
               aria-expanded={confirmingDelete === item.id}
               onClick={() => setConfirmingDelete((current) => (current === item.id ? null : item.id))}
             >
-              {`Delete ${item.label}`}
+              Delete
             </button>
           </div>
 

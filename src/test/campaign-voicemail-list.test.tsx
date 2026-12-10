@@ -113,7 +113,7 @@ describe("CampaignVoicemailList", () => {
       <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Move Members down" }));
+    await user.click(screen.getByRole("button", { name: "Move down: Members" }));
 
     expect(fetch).toHaveBeenCalledWith(
       `/api/admin/campaigns/${campaignId}/voicemails/vm-members/move`,
@@ -152,7 +152,7 @@ describe("CampaignVoicemailList", () => {
       <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Delete Members" }));
+    await user.click(screen.getByRole("button", { name: "Delete: Members" }));
     expect(fetch).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Yes, delete Members" }));
 
@@ -179,7 +179,7 @@ describe("CampaignVoicemailList", () => {
 
     // Opening a row's edit form must not overwrite the Add form's state --
     // the two forms have separate state.
-    await user.click(screen.getByRole("button", { name: "Edit rule for Members" }));
+    await user.click(screen.getByRole("button", { name: "Edit rule: Members" }));
     expect(addFieldSelect.value).toBe("tags");
     expect((screen.getByLabelText("green party member") as HTMLInputElement).checked).toBe(true);
 
@@ -218,7 +218,7 @@ describe("CampaignVoicemailList", () => {
       <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Delete Default" }));
+    await user.click(screen.getByRole("button", { name: "Delete: Default" }));
     await user.click(screen.getByRole("button", { name: "Yes, delete Default" }));
 
     const defaultRow = screen
@@ -281,7 +281,7 @@ describe("CampaignVoicemailList", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Edit rule for Members" }));
+    await user.click(screen.getByRole("button", { name: "Edit rule: Members" }));
 
     expect(screen.getByLabelText("Current (Voting)")).toBeChecked();
   });
@@ -292,15 +292,15 @@ describe("CampaignVoicemailList", () => {
       <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Delete Members" }));
+    await user.click(screen.getByRole("button", { name: "Delete: Members" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("button", { name: "Yes, delete Members" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Members" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Delete: Members" })).toHaveFocus();
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it.each(["MP3", "Replace MP3 for Members"])("refuses an MP3 over 4 MB under %s", async (input) => {
+  it.each(["MP3", "Replace MP3: Members"])("refuses an MP3 over 4 MB under %s", async (input) => {
     const user = userEvent.setup();
     render(
       <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
