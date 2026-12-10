@@ -2,6 +2,8 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { VolunteerCombobox } from "@/components/volunteer-combobox";
+import { nameKey } from "@/lib/volunteers/name";
 
 interface RosterEntry {
   volunteerId: string;
@@ -78,20 +80,25 @@ export function CampaignRosterPanel({
     void run(() => send(`/api/admin/campaigns/${campaignId}`, "PATCH", { requireRoster: rosterOnly }));
   }
 
-  function handleAdd(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending || !name.trim()) return;
-    // A name picked from the suggestions adds that volunteer; anything else
+  function add(chosen: string) {
+    if (pending || !chosen.trim()) return;
+    // A name that's already a volunteer's adds that volunteer; anything else
     // adds (or finds) a volunteer by that name.
-    const match = organizationVolunteers.find((volunteer) => volunteer.displayName === name.trim());
+    const key = nameKey(chosen);
+    const match = organizationVolunteers.find((volunteer) => nameKey(volunteer.displayName) === key);
     void run(async () => {
       await send(
         `/api/admin/campaigns/${campaignId}/roster`,
         "POST",
-        match ? { volunteerId: match.volunteerId } : { name },
+        match ? { volunteerId: match.volunteerId } : { name: chosen },
       );
       setName("");
     });
+  }
+
+  function handleAdd(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    add(name);
   }
 
   return (
@@ -138,18 +145,17 @@ export function CampaignRosterPanel({
 
       <form className="roster-add" noValidate onSubmit={handleAdd}>
         <label htmlFor={`roster-add-${campaignId}`}>Add a volunteer</label>
-        <input
+        <VolunteerCombobox
           id={`roster-add-${campaignId}`}
-          type="text"
-          list={`roster-suggestions-${campaignId}`}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          suggestions={addable.map((volunteer) => volunteer.displayName)}
+          taken={organizationVolunteers.map((volunteer) => volunteer.displayName)}
+          onChange={setName}
+          onPick={(picked) => {
+            setName(picked);
+            add(picked);
+          }}
         />
-        <datalist id={`roster-suggestions-${campaignId}`}>
-          {addable.map((volunteer) => (
-            <option key={volunteer.volunteerId} value={volunteer.displayName} />
-          ))}
-        </datalist>
         <button className="button" type="submit" disabled={pending || !name.trim()}>
           Add
         </button>

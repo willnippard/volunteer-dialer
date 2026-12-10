@@ -2783,8 +2783,37 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
-.roster-add input {
+.combobox {
+  position: relative;
   flex: 1 1 200px;
+}
+
+.combobox ul {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  max-height: 240px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.combobox li {
+  padding: 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.combobox li:hover,
+.combobox li[aria-selected="true"] {
+  background: rgb(22 112 90 / 12%);
 }
 
 .table-scroll {

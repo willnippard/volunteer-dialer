@@ -45,3 +45,71 @@ describe("CampaignRosterPanel sign-in choice", () => {
     expect(anyone()).toBeChecked();
   });
 });
+
+describe("CampaignRosterPanel adding a volunteer", () => {
+  const priya = { volunteerId: "v1", displayName: "Priya Sharma" };
+  const elodie = { volunteerId: "v2", displayName: "Élodie Gagnon" };
+  const input = () => screen.getByRole("combobox", { name: "Add a volunteer" });
+  const body = () => JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+    render(
+      <CampaignRosterPanel
+        campaignId="c1"
+        requireRoster={false}
+        roster={[priya]}
+        organizationVolunteers={[priya, elodie]}
+      />,
+    );
+  });
+
+  it("suggests only volunteers not on the list, ignoring accents, and adds the one clicked", async () => {
+    await userEvent.click(input());
+    expect(screen.getAllByRole("option").map((node) => node.textContent)).toEqual(["Élodie Gagnon"]);
+
+    await userEvent.type(input(), "elod");
+    await userEvent.click(screen.getByRole("option", { name: "Élodie Gagnon" }));
+
+    expect(body()).toEqual({ volunteerId: "v2" });
+    expect(input()).toHaveValue("");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("offers to add a name nobody has", async () => {
+    await userEvent.type(input(), "Jane Doe");
+    await userEvent.click(screen.getByRole("option", { name: "Add “Jane Doe” as a new volunteer" }));
+
+    expect(body()).toEqual({ name: "Jane Doe" });
+  });
+
+  it("doesn't offer someone already on the list as new", async () => {
+    await userEvent.type(input(), "priya sharma");
+
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
+  it("works from the keyboard", async () => {
+    await userEvent.type(input(), "elod{ArrowDown}");
+    expect(input()).toHaveAttribute(
+      "aria-activedescendant",
+      screen.getByRole("option", { selected: true }).id,
+    );
+    await userEvent.keyboard("{Enter}");
+
+    expect(body()).toEqual({ volunteerId: "v2" });
+  });
+
+  it("adds exactly what was typed on Enter when nothing is highlighted", async () => {
+    await userEvent.type(input(), "Elod{Enter}");
+
+    expect(body()).toEqual({ name: "Elod" });
+  });
+
+  it("closes on Escape and keeps the text", async () => {
+    await userEvent.type(input(), "elod{Escape}");
+
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(input()).toHaveValue("elod");
+  });
+});
