@@ -118,7 +118,7 @@ export function PasswordForm({ dictionary = getDictionary(DEFAULT_LOCALE) }: { d
         <h2>{strings.chooseNameHeading}</h2>
         <p>{choice.roster ? strings.rosterIntro : strings.chooseNameIntro.replace("{name}", name.trim())}</p>
 
-        {choice.suggestions.length > 0 ? (
+        {!choice.roster && choice.suggestions.length > 0 ? (
           <ul className="choose-name-list">
             {choice.suggestions.map((suggestion) => (
               <li key={suggestion.volunteerId}>
