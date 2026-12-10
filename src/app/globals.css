@@ -1185,6 +1185,24 @@ textarea:focus-visible {
   gap: 8px;
 }
 
+.checkbox-group {
+  gap: 14px;
+  margin: 0;
+  padding: 10px 16px 16px;
+  border: 1px solid #aebbb5;
+  border-radius: 10px;
+}
+
+.checkbox-group legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+.checkbox-group input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
 .checkbox-label {
   display: flex;
   align-items: center;
