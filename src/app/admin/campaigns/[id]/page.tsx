@@ -186,7 +186,7 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
               />
             </section>
 
-            <section className="admin-card">
+            <section className="admin-card admin-card--wide">
               <h2>Call script</h2>
               <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
             </section>

@@ -12,6 +12,15 @@ const components: Components = {
   ),
 };
 
+/** The script as volunteers read it, also used for the live preview in campaign settings. */
+export function CallScriptContent({ script }: { script: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      {script}
+    </ReactMarkdown>
+  );
+}
+
 export function CallScript({
   script,
   dictionary = getDictionary(DEFAULT_LOCALE),
@@ -22,9 +31,7 @@ export function CallScript({
   return (
     <details className="call-script">
       <summary>{dictionary.callScript.summary}</summary>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {script}
-      </ReactMarkdown>
+      <CallScriptContent script={script} />
     </details>
   );
 }
