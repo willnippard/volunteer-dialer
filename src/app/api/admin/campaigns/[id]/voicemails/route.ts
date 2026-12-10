@@ -7,6 +7,7 @@ import {
   isFileLike,
   parseConditionInput,
 } from "@/lib/campaigns/voicemail-condition-input";
+import { voicemailFileError } from "@/lib/campaigns/voicemail-file";
 import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
 import { createVoicemail } from "@/lib/campaigns/voicemail-service";
 import { safeErrorResponse } from "@/lib/http-error";
@@ -23,6 +24,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!isFileLike(uploaded)) {
       return NextResponse.json({ error: "Choose an MP3 file to upload." }, { status: 400 });
     }
+    const problem = voicemailFileError(uploaded);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     const label = String(formData.get("label") || "").trim();
     if (!label) {

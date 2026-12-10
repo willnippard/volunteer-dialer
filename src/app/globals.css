@@ -890,6 +890,32 @@ textarea:focus-visible {
   letter-spacing: -0.02em;
 }
 
+.campaign-voicemails {
+  display: grid;
+  gap: 24px;
+}
+
+.campaign-voicemails :is(h3, p) {
+  margin: 0;
+}
+
+.campaign-voicemail-row {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.campaign-voicemail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.campaign-voicemail-row [role="alert"] .campaign-voicemail-actions {
+  margin-top: 12px;
+}
+
 .admin-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

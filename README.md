@@ -184,7 +184,7 @@ Rows are upserted by `qomon_id`; phone numbers are validated and normalized the 
 
 ### Upload the voicemail
 
-Each campaign has one or more voicemail recordings, managed from its settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed). Each has a name and an MP3 under 10 MB. Place a staging call to a real mobile voicemail box after adding or replacing one, and listen through to the end.
+Each campaign has one or more voicemail recordings, managed from its settings page at `/admin/campaigns/[id]` (anyone with the phone bank settings permission can do this — no Supabase Storage access needed). Each has a name and an MP3 up to 4 MB. Place a staging call to a real mobile voicemail box after adding or replacing one, and listen through to the end.
 
 Add the **default** first: it's what everyone hears unless a rule says otherwise. Every other recording has a rule on membership status, preferred language, or tags, with values picked from that campaign's own contacts. Rules are checked top to bottom and the first match plays. Contacts with nothing recorded for a rule's field don't match it. For language, variants count as the same: `en_US` and `en_CA` are both English.
 

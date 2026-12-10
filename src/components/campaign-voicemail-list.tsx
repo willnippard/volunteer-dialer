@@ -8,6 +8,7 @@ import {
   type MatchField,
   type MatchOperator,
 } from "@/components/campaign-voicemail-condition-fields";
+import { voicemailFileError } from "@/lib/campaigns/voicemail-file";
 
 export interface VoicemailListItem {
   id: string;
@@ -67,6 +68,8 @@ export function CampaignVoicemailList({
   // Bumped to remount the file input, the only way to clear it.
   const [fileInputKey, setFileInputKey] = useState(0);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  // The recording whose "are you sure?" is showing.
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ScopedError | null>(null);
 
@@ -134,6 +137,11 @@ export function CampaignVoicemailList({
       setError({ scope: "add", message: "Choose an MP3 file first." });
       return;
     }
+    const problem = voicemailFileError(file);
+    if (problem) {
+      setError({ scope: "add", message: problem });
+      return;
+    }
     const body = new FormData();
     body.set("label", label);
     body.set("file", file);
@@ -174,7 +182,28 @@ export function CampaignVoicemailList({
     if (ok) setEditDraft(null);
   }
 
+  async function handleDelete(item: VoicemailListItem) {
+    await send(
+      `/api/admin/campaigns/${campaignId}/voicemails/${item.id}`,
+      { method: "DELETE" },
+      "Could not delete the recording.",
+      item.id,
+    );
+    setConfirmingDelete(null);
+  }
+
+  function cancelDelete(item: VoicemailListItem) {
+    setConfirmingDelete(null);
+    // The Cancel button is about to disappear, and keyboard focus with it.
+    document.getElementById(`delete-${item.id}`)?.focus();
+  }
+
   async function handleReplace(item: VoicemailListItem, replacement: File) {
+    const problem = voicemailFileError(replacement);
+    if (problem) {
+      setError({ scope: item.id, message: problem });
+      return;
+    }
     const body = new FormData();
     body.set("file", replacement);
     await send(
@@ -186,7 +215,7 @@ export function CampaignVoicemailList({
   }
 
   return (
-    <div>
+    <div className="campaign-voicemails">
       {ordered.map((item) => (
         <div className="campaign-voicemail-row" key={item.id}>
           <h3>{item.label}</h3>
@@ -209,51 +238,67 @@ export function CampaignVoicemailList({
             />
           </div>
 
-          {item.matchField === null ? null : (
-            <>
-              <button type="button" className="button" disabled={pending} onClick={() => move(item, "up")}>
-                {`Move ${item.label} up`}
-              </button>
-              <button type="button" className="button" disabled={pending} onClick={() => move(item, "down")}>
-                {`Move ${item.label} down`}
-              </button>
-              <button
-                type="button"
-                className="button"
-                disabled={pending}
-                onClick={() =>
-                  setEditDraft((prev) =>
-                    prev && prev.id === item.id
-                      ? null
-                      : {
-                          id: item.id,
-                          field: item.matchField as MatchField,
-                          operator: item.matchOperator || "in",
-                          selected: item.matchValues || [],
-                        },
-                  )
-                }
-              >
-                {`Edit rule for ${item.label}`}
-              </button>
-            </>
-          )}
+          <div className="campaign-voicemail-actions">
+            {item.matchField === null ? null : (
+              <>
+                <button type="button" className="button" disabled={pending} onClick={() => move(item, "up")}>
+                  {`Move ${item.label} up`}
+                </button>
+                <button type="button" className="button" disabled={pending} onClick={() => move(item, "down")}>
+                  {`Move ${item.label} down`}
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={pending}
+                  onClick={() =>
+                    setEditDraft((prev) =>
+                      prev && prev.id === item.id
+                        ? null
+                        : {
+                            id: item.id,
+                            field: item.matchField as MatchField,
+                            operator: item.matchOperator || "in",
+                            selected: item.matchValues || [],
+                          },
+                    )
+                  }
+                >
+                  {`Edit rule for ${item.label}`}
+                </button>
+              </>
+            )}
 
-          <button
-            type="button"
-            className="button"
-            disabled={pending}
-            onClick={() =>
-              send(
-                `/api/admin/campaigns/${campaignId}/voicemails/${item.id}`,
-                { method: "DELETE" },
-                "Could not delete the recording.",
-                item.id,
-              )
-            }
-          >
-            {`Delete ${item.label}`}
-          </button>
+            <button
+              type="button"
+              className="button"
+              id={`delete-${item.id}`}
+              disabled={pending}
+              aria-expanded={confirmingDelete === item.id}
+              onClick={() => setConfirmingDelete((current) => (current === item.id ? null : item.id))}
+            >
+              {`Delete ${item.label}`}
+            </button>
+          </div>
+
+          {confirmingDelete === item.id ? (
+            <div role="alert">
+              <p>{`Delete ${item.label} and its MP3? This can't be undone.`}</p>
+              <div className="campaign-voicemail-actions">
+                <button
+                  type="button"
+                  className="button button--danger"
+                  disabled={pending}
+                  onClick={() => handleDelete(item)}
+                >
+                  {`Yes, delete ${item.label}`}
+                </button>
+                <button type="button" className="button" disabled={pending} onClick={() => cancelDelete(item)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {error && error.scope === item.id ? (
             <p className="field-error" role="alert">
@@ -289,6 +334,7 @@ export function CampaignVoicemailList({
       ))}
 
       <form className="sign-in-form" noValidate onSubmit={handleCreate}>
+        <h3>Add a recording</h3>
         <div className="field-group">
           <label htmlFor="voicemail-label">Name</label>
           <input id="voicemail-label" value={label} onChange={(event) => setLabel(event.target.value)} />

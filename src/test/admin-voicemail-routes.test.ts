@@ -341,4 +341,19 @@ describe("admin voicemail routes", () => {
     expect((await send()).status).toBe(401);
     for (const write of writes) expect(write).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["create", (request: Request) => createRoute(request, { params: Promise.resolve({ id: campaignId }) })],
+    ["replace", (request: Request) => patchRoute(request, target)],
+  ])("%s refuses an MP3 over 4 MB before changing anything", async (_name, send) => {
+    const body = new FormData();
+    body.set("label", "Members");
+    body.set("file", new File([new Uint8Array(4 * 1024 * 1024 + 1)], "big.mp3", { type: "audio/mpeg" }));
+
+    const response = await send(new Request("http://localhost", { method: "POST", body }));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("The limit is 4 MB");
+    for (const write of writes) expect(write).not.toHaveBeenCalled();
+  });
 });

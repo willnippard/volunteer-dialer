@@ -58,7 +58,7 @@ describe("CampaignVoicemailList", () => {
     expect(screen.getByText("Everyone else")).toBeInTheDocument();
 
     const labels = screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent);
-    expect(labels).toEqual(["Members", "Default"]);
+    expect(labels).toEqual(["Members", "Default", "Add a recording"]);
   });
 
   it("flags a recording that has no MP3 behind it", () => {
@@ -145,7 +145,7 @@ describe("CampaignVoicemailList", () => {
     expect((body.get("file") as File).name).toBe("spanish.mp3");
   });
 
-  it("posts a delete when the delete button is clicked", async () => {
+  it("deletes a recording once the admin confirms", async () => {
     vi.mocked(fetch).mockResolvedValue(json({ ok: true }));
     const user = userEvent.setup();
     render(
@@ -153,6 +153,8 @@ describe("CampaignVoicemailList", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Delete Members" }));
+    expect(fetch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Yes, delete Members" }));
 
     expect(fetch).toHaveBeenCalledWith(
       `/api/admin/campaigns/${campaignId}/voicemails/vm-members`,
@@ -217,6 +219,7 @@ describe("CampaignVoicemailList", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Delete Default" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete Default" }));
 
     const defaultRow = screen
       .getByRole("heading", { level: 3, name: "Default" })
@@ -281,5 +284,33 @@ describe("CampaignVoicemailList", () => {
     await user.click(screen.getByRole("button", { name: "Edit rule for Members" }));
 
     expect(screen.getByLabelText("Current (Voting)")).toBeChecked();
+  });
+
+  it("leaves a recording alone when the admin cancels deleting it", async () => {
+    const user = userEvent.setup();
+    render(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete Members" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("button", { name: "Yes, delete Members" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Members" })).toHaveFocus();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["MP3", "Replace MP3 for Members"])("refuses an MP3 over 4 MB under %s", async (input) => {
+    const user = userEvent.setup();
+    render(
+      <CampaignVoicemailList campaignId={campaignId} voicemails={recordings} fieldValues={fieldValues} />,
+    );
+    const big = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "big.mp3", { type: "audio/mpeg" });
+
+    await user.upload(screen.getByLabelText(input), big);
+    if (input === "MP3") await user.click(screen.getByRole("button", { name: "Add recording" }));
+
+    expect(await screen.findByText(/That MP3 is 4\.1 MB\. The limit is 4 MB/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

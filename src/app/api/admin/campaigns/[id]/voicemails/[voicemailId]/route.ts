@@ -8,6 +8,7 @@ import {
   parseConditionInput,
   type ParsedCondition,
 } from "@/lib/campaigns/voicemail-condition-input";
+import { voicemailFileError } from "@/lib/campaigns/voicemail-file";
 import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
 import {
   deleteVoicemail,
@@ -33,6 +34,11 @@ export async function PATCH(
     }
 
     const formData = await request.formData();
+
+    // Before any write, so a rejected MP3 doesn't leave other changes behind.
+    const uploaded = formData.get("file");
+    const problem = isFileLike(uploaded) ? voicemailFileError(uploaded) : null;
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     // Editing the rule matters because re-creating the recording would mean
     // re-uploading the MP3 -- the object is deleted along with its row.
@@ -67,7 +73,6 @@ export async function PATCH(
       await repository.updateLabel(voicemailId, label.trim());
     }
 
-    const uploaded = formData.get("file");
     if (isFileLike(uploaded)) {
       // Writes to the row's existing path, so the rule and its audio stay
       // bound together across a replacement.
