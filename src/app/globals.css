@@ -44,7 +44,16 @@ select {
   min-height: 44px;
 }
 
+/* Browsers pin their own arrow to the edge, whatever the padding, so draw it
+   here. Rules that restyle a select set background-color (not background) and
+   padding-block/-left, to keep the arrow and the room for it. */
 select {
+  padding-right: 44px;
+  appearance: none;
+  background-color: var(--white);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23627078' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
   cursor: pointer;
 }
 
@@ -1473,22 +1482,24 @@ textarea:focus-visible {
   width: min(100%, 480px);
 }
 
-.feedback-form .field-group select,
+.field-group select,
 .feedback-form .field-group textarea {
   width: 100%;
-  padding: 12px 16px;
+  padding-block: 12px;
+  padding-left: 16px;
   border: 1px solid #aebbb5;
   border-radius: 10px;
-  background: var(--white);
+  background-color: var(--white);
   color: var(--night-radio);
 }
 
-.feedback-form .field-group select {
+.field-group select {
   min-height: 56px;
 }
 
 .feedback-form .field-group textarea {
   min-height: 120px;
+  padding-right: 16px;
   resize: vertical;
 }
 
@@ -2239,10 +2250,11 @@ textarea:focus-visible {
 
 .org-switcher select {
   min-width: 220px;
-  padding: 8px 10px;
+  padding-block: 8px;
+  padding-left: 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--white);
+  background-color: var(--white);
   color: var(--night-radio);
   font: 500 0.95rem/1.3 inherit;
 }
@@ -2272,10 +2284,11 @@ textarea:focus-visible {
 }
 
 .field-inline select {
-  padding: 6px 8px;
+  padding-block: 6px;
+  padding-left: 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--white);
+  background-color: var(--white);
   color: var(--night-radio);
   font: inherit;
 }
