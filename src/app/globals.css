@@ -885,6 +885,8 @@ textarea:focus-visible {
 
 .admin-card {
   display: grid;
+  /* Without this, one long line stretches the contents past the edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
   padding: clamp(24px, 4vw, 36px);
@@ -1033,6 +1035,40 @@ textarea:focus-visible {
   margin: 0;
 }
 
+.admin-grid--sections .admin-card {
+  padding: clamp(20px, 3vw, 28px);
+}
+
+.admin-card__divider {
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 18px 40px;
+  align-items: center;
+}
+
+.overview .admin-stats {
+  padding: 0;
+  border: 0;
+}
+
+.overview .overview__note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.overview__import {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
 .admin-grid--sections p {
   margin: 0;
   line-height: 1.5;
@@ -1117,15 +1153,16 @@ textarea:focus-visible {
 
 .copy-command button {
   flex: none;
-  min-height: 36px;
-  padding: 0 14px;
+  display: grid;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  place-items: center;
   border: 0;
   border-radius: 8px;
   background: rgb(255 255 255 / 16%);
   color: inherit;
   cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 700;
 }
 
 .copy-command button:hover {
@@ -1851,6 +1888,11 @@ textarea:focus-visible {
   .admin-grid,
   .admin-grid--sections {
     grid-template-columns: 1fr;
+  }
+
+  .overview,
+  .overview__import {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .script-form__panes {
@@ -2678,7 +2720,7 @@ textarea:focus-visible {
 }
 
 .roster-list {
-  max-height: 320px;
+  max-height: 240px;
   overflow-y: auto;
 }
 

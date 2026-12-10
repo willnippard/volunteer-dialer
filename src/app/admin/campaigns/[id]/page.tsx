@@ -150,42 +150,41 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
       {/* How it's going first, then what gets changed most while a campaign
           runs. Settings made once at the start come last. */}
       <div className="admin-grid admin-grid--sections">
-        <section className="admin-card">
-          <h2>Status</h2>
-          {canLaunch ? (
-            <CampaignActiveForm campaignId={campaign.id} isActive={campaign.isActive} />
-          ) : (
-            <p>
-              {campaign.isActive ? "Open." : "Closed."} Opening or closing it needs the phone bank launch
-              permission.
-            </p>
-          )}
-        </section>
-
-        <section className="admin-card">
-          <h2>Contacts</h2>
-          <dl className="admin-stats">
+        <section className="admin-card admin-card--wide">
+          <h2>Overview</h2>
+          <div className="overview">
+            {canLaunch ? (
+              <CampaignActiveForm campaignId={campaign.id} isActive={campaign.isActive} />
+            ) : (
+              <p>
+                {campaign.isActive ? "Open." : "Closed."} Opening or closing it needs the phone bank launch
+                permission.
+              </p>
+            )}
             <div>
-              <dt>Total contacts</dt>
-              <dd>{stats.total}</dd>
+              <dl className="admin-stats">
+                <div>
+                  <dt>Contacts</dt>
+                  <dd>{stats.total}</dd>
+                </div>
+                <div>
+                  <dt>Called</dt>
+                  <dd>{stats.called}</dd>
+                </div>
+                <div>
+                  <dt>Remaining</dt>
+                  <dd>{stats.total - stats.claimed}</dd>
+                </div>
+              </dl>
+              <p className="overview__note">Called includes no answers and voicemails.</p>
             </div>
-            <div>
-              <dt>Called</dt>
-              <dd>{stats.called}</dd>
-            </div>
-            <div>
-              <dt>Remaining in pool</dt>
-              <dd>{stats.total - stats.claimed}</dd>
-            </div>
-          </dl>
-          <p>
-            &ldquo;Called&rdquo; counts every contact a volunteer logged an outcome for, including no
-            answer and voicemail.
-          </p>
-          <p>To import more, run:</p>
-          <CopyCommand
-            command={`npm run import-contacts -- ${state.organization.slug} ${campaign.slug} file.csv`}
-          />
+          </div>
+          <div className="overview__import">
+            <p>Import more contacts:</p>
+            <CopyCommand
+              command={`npm run import-contacts -- ${state.organization.slug} ${campaign.slug} file.csv`}
+            />
+          </div>
         </section>
 
         {canEditSettings ? (
@@ -197,36 +196,31 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
 
         <div className="admin-stack">
           {canEditSettings ? (
-            <>
-              <section className="admin-card">
-                <h2>Voicemail</h2>
-                <CampaignVoicemailList
+            <section className="admin-card">
+              <h2>Voicemail</h2>
+              <CampaignVoicemailList
+                campaignId={campaign.id}
+                voicemails={recordings.map((recording) => ({
+                  id: recording.id,
+                  label: recording.label,
+                  position: recording.position,
+                  matchField: recording.matchField,
+                  matchOperator: recording.matchOperator,
+                  matchValues: recording.matchValues,
+                  hasAudio: existingRecordings.has(recording.objectPath),
+                }))}
+                fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
+              />
+              <h2 className="admin-card__divider">Call settings</h2>
+              <div className="setting-rows">
+                <CampaignCallOrderForm
                   campaignId={campaign.id}
-                  voicemails={recordings.map((recording) => ({
-                    id: recording.id,
-                    label: recording.label,
-                    position: recording.position,
-                    matchField: recording.matchField,
-                    matchOperator: recording.matchOperator,
-                    matchValues: recording.matchValues,
-                    hasAudio: existingRecordings.has(recording.objectPath),
-                  }))}
-                  fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
+                  prioritizeDonors={campaign.prioritizeDonors}
+                  deprioritizeMembers={campaign.deprioritizeMembers}
                 />
-              </section>
-
-              <section className="admin-card">
-                <h2>Call settings</h2>
-                <div className="setting-rows">
-                  <CampaignCallOrderForm
-                    campaignId={campaign.id}
-                    prioritizeDonors={campaign.prioritizeDonors}
-                    deprioritizeMembers={campaign.deprioritizeMembers}
-                  />
-                  <CampaignCallbacksForm campaignId={campaign.id} callbacksEnabled={campaign.callbacksEnabled} />
-                </div>
-              </section>
-            </>
+                <CampaignCallbacksForm campaignId={campaign.id} callbacksEnabled={campaign.callbacksEnabled} />
+              </div>
+            </section>
           ) : (
             <section className="admin-card">
               <h2>Settings</h2>
