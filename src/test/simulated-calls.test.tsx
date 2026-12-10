@@ -6,10 +6,10 @@ const createTwilioVoiceProvider = vi.fn(async () => {
   throw new Error("Twilio must not be reached for a simulated call");
 });
 const createVoiceToken = vi.fn(async () => "real-twilio-token");
-vi.mock("@/lib/twilio/client", () => ({ createTwilioVoiceProvider, webhookUrl: () => "" }));
+vi.mock("@/phonebank/lib/calls/twilio-provider", () => ({ createTwilioVoiceProvider }));
 vi.mock("@/lib/twilio/token", () => ({ createVoiceToken }));
 
-const { Dialer } = await import("@/components/dialer");
+const { Dialer } = await import("@/phonebank/components/dialer");
 const {
   advanceSimulatedCall,
   SIMULATED_RING_MS,
@@ -17,11 +17,11 @@ const {
   simulatedVoiceProvider,
   voiceProviderForCampaign,
   voiceTokenForCampaign,
-} = await import("@/lib/calls/simulated");
+} = await import("@/phonebank/lib/calls/simulated");
 const { SimulatedVoiceDevice } = await import("@/lib/twilio/simulated-device");
 
-import type { CallSession } from "@/lib/calls/domain";
-import type { CallRepository } from "@/lib/calls/service";
+import type { CallSession } from "@/phonebank/lib/calls/domain";
+import type { CallRepository } from "@/phonebank/lib/calls/service";
 
 afterEach(() => {
   vi.useRealTimers();

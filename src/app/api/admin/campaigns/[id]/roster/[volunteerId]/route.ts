@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { AdminServiceError } from "@/lib/admin-errors";
 import { requireStaff } from "@/lib/auth/guards";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
+import { safeErrorResponse } from "@/app/api/http-error";
 import { isUuid } from "@/lib/uuid";
-import { removeFromCampaignRoster } from "@/lib/volunteers/admin";
+import { removeFromCampaignRoster } from "@/phonebank/lib/roster";
 import { SupabaseVolunteerRepository } from "@/lib/volunteers/supabase-repository";
 
 export async function DELETE(

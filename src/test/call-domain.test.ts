@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTransition, isCallActive, type CallStatus } from "@/lib/calls/domain";
+import { canTransition, isCallActive, type CallStatus } from "@/phonebank/lib/calls/domain";
 
 describe("call state transitions", () => {
   it.each<[CallStatus, CallStatus]>([

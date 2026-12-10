@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { Landing } from "@/components/landing";
+import { Landing } from "@/phonebank/components/landing";
 import type {
   BrowserCallHandlers,
   VoiceDeviceAdapter,

@@ -1,5 +1,4 @@
-import type { Contact, ContactInteraction, ContactOutcome } from "@/lib/contacts/domain";
-import type { VoicemailMatchContext } from "@/lib/campaigns/voicemail-rules";
+import type { Contact, ContactInteraction, ContactOutcome, VoicemailMatchContext } from "@/lib/contacts/domain";
 import { isCallbackDay, isCallbackTime, isContactOutcome } from "@/lib/contacts/domain";
 
 export interface SupportLevelOption {

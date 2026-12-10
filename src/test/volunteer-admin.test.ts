@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AdminServiceError } from "@/lib/admin-errors";
 import type { StaffActor } from "@/lib/auth/actor";
-import type { Campaign } from "@/lib/campaigns/domain";
-import type { CampaignRepository } from "@/lib/campaigns/service";
-import { CampaignServiceError } from "@/lib/campaigns/service";
+import type { Campaign } from "@/phonebank/lib/campaigns/domain";
+import type { CampaignRepository } from "@/phonebank/lib/campaigns/service";
+import { CampaignServiceError } from "@/phonebank/lib/campaigns/service";
 import { NO_PERMISSIONS } from "@/lib/organizations/domain";
-import { addToCampaignRoster, mergeVolunteers, removeFromCampaignRoster } from "@/lib/volunteers/admin";
+import { mergeVolunteers } from "@/lib/volunteers/admin";
+import { addToCampaignRoster, removeFromCampaignRoster } from "@/phonebank/lib/roster";
 import { FakeVolunteerRepository } from "@/test/fake-volunteer-repository";
 
 const ORG = "org-a";

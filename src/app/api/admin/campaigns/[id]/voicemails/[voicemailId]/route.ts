@@ -1,20 +1,20 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/guards";
-import { getCampaignForSettings } from "@/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { deleteVoicemailObject, uploadVoicemailObject } from "@/lib/campaigns/voicemail";
+import { getCampaignForSettings } from "@/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
+import { deleteVoicemailObject, uploadVoicemailObject } from "@/phonebank/lib/campaigns/voicemail";
 import {
   isFileLike,
   parseConditionInput,
   type ParsedCondition,
-} from "@/lib/campaigns/voicemail-condition-input";
-import { voicemailFileError } from "@/lib/campaigns/voicemail-file";
-import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
+} from "@/phonebank/lib/campaigns/voicemail-condition-input";
+import { voicemailFileError } from "@/phonebank/lib/campaigns/voicemail-file";
+import { SupabaseCampaignVoicemailRepository } from "@/phonebank/lib/campaigns/voicemail-repository";
 import {
   deleteVoicemail,
   updateVoicemailCondition,
-} from "@/lib/campaigns/voicemail-service";
-import { safeErrorResponse } from "@/lib/http-error";
+} from "@/phonebank/lib/campaigns/voicemail-service";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function PATCH(
   request: Request,

@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSessionToken, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/auth/session";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 import { getDefaultOrganizationId } from "@/lib/organizations/credentials";
 
 // Comparing fixed-length digests rather than the raw strings keeps the check

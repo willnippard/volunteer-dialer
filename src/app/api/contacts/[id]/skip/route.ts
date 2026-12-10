@@ -1,7 +1,7 @@
-import { requireVolunteerIdentity } from "@/lib/auth/guards";
+import { requireVolunteerIdentity } from "@/phonebank/lib/guards";
 import { countRemainingContacts, skipContact } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

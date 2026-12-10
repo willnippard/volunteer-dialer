@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AdminServiceError } from "@/lib/admin-errors";
 import { requireStaff } from "@/lib/auth/guards";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 import type { PermissionSet } from "@/lib/organizations/domain";
 import { removeMember, updateMember } from "@/lib/organizations/people";
 import { SupabasePeopleRepository } from "@/lib/organizations/supabase-people-repository";

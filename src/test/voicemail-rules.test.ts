@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { VoicemailMatchContext } from "@/lib/contacts/domain";
 import {
   matchesCondition,
   normalizeLanguage,
   selectVoicemail,
   type CampaignVoicemail,
-  type VoicemailMatchContext,
-} from "@/lib/campaigns/voicemail-rules";
+} from "@/phonebank/lib/campaigns/voicemail-rules";
 
 const campaignId = "11111111-1111-4111-8111-111111111111";
 

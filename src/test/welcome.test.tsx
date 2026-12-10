@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Welcome } from "@/components/welcome";
+import { Welcome } from "@/phonebank/components/welcome";
 
 describe("Welcome", () => {
   it("offers a test call (outline) and a way into the tutorial (primary)", () => {

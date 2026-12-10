@@ -14,8 +14,8 @@ const findById = vi.fn();
 const updateLabel = vi.fn();
 
 vi.mock("@/lib/auth/guards", () => ({ requireStaff }));
-vi.mock("@/lib/campaigns/supabase-repository", () => ({ SupabaseCampaignRepository: class {} }));
-vi.mock("@/lib/campaigns/service", () => ({
+vi.mock("@/phonebank/lib/campaigns/supabase-repository", () => ({ SupabaseCampaignRepository: class {} }));
+vi.mock("@/phonebank/lib/campaigns/service", () => ({
   getCampaignForSettings,
   CampaignServiceError: class CampaignServiceError extends Error {
     constructor(
@@ -26,7 +26,7 @@ vi.mock("@/lib/campaigns/service", () => ({
     }
   },
 }));
-vi.mock("@/lib/campaigns/voicemail-service", () => ({
+vi.mock("@/phonebank/lib/campaigns/voicemail-service", () => ({
   createVoicemail,
   deleteVoicemail,
   updateVoicemailCondition,
@@ -39,14 +39,14 @@ vi.mock("@/lib/campaigns/voicemail-service", () => ({
     }
   },
 }));
-vi.mock("@/lib/campaigns/voicemail-repository", () => ({
+vi.mock("@/phonebank/lib/campaigns/voicemail-repository", () => ({
   SupabaseCampaignVoicemailRepository: class {
     move = move;
     findById = findById;
     updateLabel = updateLabel;
   },
 }));
-vi.mock("@/lib/campaigns/voicemail", () => ({ uploadVoicemailObject, deleteVoicemailObject }));
+vi.mock("@/phonebank/lib/campaigns/voicemail", () => ({ uploadVoicemailObject, deleteVoicemailObject }));
 
 const { POST: createRoute } = await import("@/app/api/admin/campaigns/[id]/voicemails/route");
 const { DELETE: deleteRoute, PATCH: patchRoute } = await import(
@@ -193,7 +193,7 @@ describe("admin voicemail routes", () => {
   });
 
   it("surfaces a refused default deletion as a 400", async () => {
-    const { VoicemailServiceError } = await import("@/lib/campaigns/voicemail-service");
+    const { VoicemailServiceError } = await import("@/phonebank/lib/campaigns/voicemail-service");
     deleteVoicemail.mockRejectedValue(
       new VoicemailServiceError("DEFAULT_REQUIRED", "Delete the conditional recordings first."),
     );
@@ -325,7 +325,7 @@ describe("admin voicemail routes", () => {
   ];
 
   it.each(everyRoute)("%s checks the settings permission before changing anything", async (_name, send) => {
-    const { CampaignServiceError } = await import("@/lib/campaigns/service");
+    const { CampaignServiceError } = await import("@/phonebank/lib/campaigns/service");
     getCampaignForSettings.mockRejectedValue(new CampaignServiceError("NOT_AUTHORIZED", "No."));
 
     const response = await send();

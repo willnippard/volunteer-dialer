@@ -1,4 +1,4 @@
-import { SupabaseCallRepository } from "@/lib/calls/supabase-repository";
+import { SupabaseCallRepository } from "@/phonebank/lib/calls/supabase-repository";
 import { TEST_CALL_MIC_SESSION_ID, TEST_CALL_SPEAKER_SESSION_ID } from "@/lib/twilio/test-call";
 import { webhookUrl } from "@/lib/twilio/client";
 import { voiceIdentity } from "@/lib/twilio/token";

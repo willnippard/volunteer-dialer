@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { AdminNameForm } from "@/components/admin-name-form";
 import { AdminPasswordForm } from "@/components/admin-password-form";
-import { CreateCampaignForm } from "@/components/create-campaign-form";
+import { CreateCampaignForm } from "@/phonebank/components/create-campaign-form";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { PasswordForm } from "@/components/password-form";
 import { PeoplePanel } from "@/components/people-panel";
 import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { VolunteersPanel } from "@/components/volunteers-panel";
 import { loadStaffPage } from "@/lib/auth/staff-page";
-import { listAccessibleCampaigns } from "@/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
+import { listAccessibleCampaigns } from "@/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { listPeople } from "@/lib/organizations/people";
 import { SupabasePeopleRepository } from "@/lib/organizations/supabase-people-repository";

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CallStatusRail } from "@/components/call-status";
+import { CallStatusRail } from "@/phonebank/components/call-status";
 
 describe("CallStatusRail", () => {
   it("gives the ringing state a distinct, bolder treatment", () => {

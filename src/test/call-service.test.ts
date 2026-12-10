@@ -9,8 +9,8 @@ import {
   type RecipientCallInput,
   type ReserveCallInput,
   type VoiceProvider,
-} from "@/lib/calls/service";
-import type { CallPatch, CallSession, CallStatus } from "@/lib/calls/domain";
+} from "@/phonebank/lib/calls/service";
+import type { CallPatch, CallSession, CallStatus } from "@/phonebank/lib/calls/domain";
 import type { VolunteerRef } from "@/lib/contacts/service";
 
 const contactId = "44444444-4444-4444-8444-444444444444";

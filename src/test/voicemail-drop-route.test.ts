@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CallSession } from "@/lib/calls/domain";
+import type { CallSession } from "@/phonebank/lib/calls/domain";
 
 const requireVolunteerIdentity = vi.fn();
 const callSettingsForSession = vi.fn();
@@ -8,27 +8,27 @@ const createVoicemailSignedUrl = vi.fn();
 const getVoicemailMatchContext = vi.fn();
 const listByCampaign = vi.fn();
 
-vi.mock("@/lib/auth/guards", () => ({ requireVolunteerIdentity }));
-vi.mock("@/lib/calls/service", () => ({
+vi.mock("@/phonebank/lib/guards", () => ({ requireVolunteerIdentity }));
+vi.mock("@/phonebank/lib/calls/service", () => ({
   leaveVoicemailOwnedCall,
   CallServiceError: class CallServiceError extends Error {},
 }));
-vi.mock("@/lib/calls/simulated", () => ({
+vi.mock("@/phonebank/lib/calls/simulated", () => ({
   callSettingsForSession,
   voiceProviderForCampaign: async () => ({}),
 }));
-vi.mock("@/lib/calls/supabase-repository", () => ({
+vi.mock("@/phonebank/lib/calls/supabase-repository", () => ({
   SupabaseCallRepository: class {},
   publicCall: (call: unknown) => call,
 }));
 vi.mock("@/lib/twilio/client", () => ({ webhookUrl: (path: string) => `http://localhost:3000${path}` }));
-vi.mock("@/lib/campaigns/voicemail", () => ({ createVoicemailSignedUrl }));
+vi.mock("@/phonebank/lib/campaigns/voicemail", () => ({ createVoicemailSignedUrl }));
 vi.mock("@/lib/contacts/supabase-repository", () => ({
   SupabaseContactRepository: class {
     getVoicemailMatchContext = getVoicemailMatchContext;
   },
 }));
-vi.mock("@/lib/campaigns/voicemail-repository", () => ({
+vi.mock("@/phonebank/lib/campaigns/voicemail-repository", () => ({
   SupabaseCampaignVoicemailRepository: class {
     listByCampaign = listByCampaign;
   },

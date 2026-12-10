@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CampaignVoicemailList } from "@/components/campaign-voicemail-list";
+import { CampaignVoicemailList } from "@/phonebank/components/campaign-voicemail-list";
 
 const refresh = vi.fn();
 

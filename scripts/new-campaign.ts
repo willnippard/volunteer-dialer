@@ -1,12 +1,12 @@
 import { readFileSync, statSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
-import { CALL_SCRIPT } from "../src/lib/call-script";
+import { CALL_SCRIPT } from "../src/phonebank/lib/call-script";
 import type { StaffActor } from "../src/lib/auth/actor";
-import { slugify } from "../src/lib/campaigns/domain";
-import { CampaignServiceError, createCampaign } from "../src/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "../src/lib/campaigns/supabase-repository";
-import { SupabaseCampaignVoicemailRepository } from "../src/lib/campaigns/voicemail-repository";
-import { createVoicemail } from "../src/lib/campaigns/voicemail-service";
+import { slugify } from "../src/lib/slug";
+import { CampaignServiceError, createCampaign } from "../src/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "../src/phonebank/lib/campaigns/supabase-repository";
+import { SupabaseCampaignVoicemailRepository } from "../src/phonebank/lib/campaigns/voicemail-repository";
+import { createVoicemail } from "../src/phonebank/lib/campaigns/voicemail-service";
 import { ALL_PERMISSIONS } from "../src/lib/organizations/domain";
 import { importContactRows, readContactsCsv, type ContactRowResult } from "./lib/contacts-import";
 import { loadScriptEnv, namedArgs } from "./lib/script-env";

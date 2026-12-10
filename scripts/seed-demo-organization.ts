@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { hashPassword } from "../src/lib/auth/password";
-import { findCampaignIdForVolunteerPassword } from "../src/lib/campaigns/service";
-import { SupabaseCampaignRepository } from "../src/lib/campaigns/supabase-repository";
+import { findCampaignIdForVolunteerPassword } from "../src/phonebank/lib/campaigns/service";
+import { SupabaseCampaignRepository } from "../src/phonebank/lib/campaigns/supabase-repository";
 import {
   DEMO_CAMPAIGNS,
   DEMO_ORG,

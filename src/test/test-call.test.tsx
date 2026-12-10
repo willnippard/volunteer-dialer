@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TestCall } from "@/components/test-call";
+import { TestCall } from "@/phonebank/components/test-call";
 import type {
   BrowserCallHandlers,
   VoiceDeviceAdapter,

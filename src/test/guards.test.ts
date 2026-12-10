@@ -5,13 +5,12 @@ import {
   assertSuperAdmin,
   hasPermission,
   resolveStaffActor,
-  resolveVolunteerContext,
-  volunteerRef,
 } from "@/lib/auth/guards";
+import { resolveVolunteerContext, volunteerRef } from "@/phonebank/lib/guards";
 import { AuthorizationError, ForbiddenError, type StaffSession, type VolunteerSession } from "@/lib/auth/session";
 import type { StaffMember, StaffRepository } from "@/lib/auth/staff";
-import type { Campaign } from "@/lib/campaigns/domain";
-import type { CampaignRepository } from "@/lib/campaigns/service";
+import type { Campaign } from "@/phonebank/lib/campaigns/domain";
+import type { CampaignRepository } from "@/phonebank/lib/campaigns/service";
 import { NO_PERMISSIONS, type Membership, type Organization } from "@/lib/organizations/domain";
 import type { OrganizationRepository } from "@/lib/organizations/supabase-repository";
 import { FakeVolunteerRepository } from "@/test/fake-volunteer-repository";

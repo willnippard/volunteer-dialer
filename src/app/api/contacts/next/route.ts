@@ -1,7 +1,7 @@
-import { requireVolunteer, volunteerRef } from "@/lib/auth/guards";
+import { requireVolunteer, volunteerRef } from "@/phonebank/lib/guards";
 import { claimNextContact, countRemainingContacts } from "@/lib/contacts/service";
 import { publicContact, SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
-import { safeErrorResponse } from "@/lib/http-error";
+import { safeErrorResponse } from "@/app/api/http-error";
 
 export async function POST() {
   try {
