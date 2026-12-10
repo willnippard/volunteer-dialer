@@ -78,7 +78,7 @@ export function CampaignVoicemailConditionFields({
             </select>
           </div>
 
-          <fieldset className="field-group">
+          <fieldset className="field-group checkbox-group">
             <legend>Values</legend>
             {/* Only values actually present in this campaign's contacts are
                 offered. A rule on a value that isn't in the data could never
@@ -87,7 +87,7 @@ export function CampaignVoicemailConditionFields({
                 campaign. Those still show, so they can be seen and unticked. */}
             {values.length === 0 ? <p>None of this campaign&rsquo;s contacts have one yet.</p> : null}
             {values.map((value) => (
-              <label key={value} htmlFor={`${idPrefix}-value-${value}`}>
+              <label key={value} className="checkbox-label" htmlFor={`${idPrefix}-value-${value}`}>
                 <input
                   id={`${idPrefix}-value-${value}`}
                   type="checkbox"
