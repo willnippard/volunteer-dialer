@@ -3,11 +3,12 @@ import { redirect } from "next/navigation";
 import { CampaignActiveForm } from "@/components/campaign-active-form";
 import { CampaignCallOrderForm } from "@/components/campaign-call-order-form";
 import { CampaignCallbacksForm } from "@/components/campaign-callbacks-form";
-import { CampaignNameForm } from "@/components/campaign-name-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
 import { CampaignRosterPanel } from "@/components/campaign-roster-panel";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
+import { CampaignTitle } from "@/components/campaign-title";
 import { CampaignVoicemailList } from "@/components/campaign-voicemail-list";
+import { CopyCommand } from "@/components/copy-command";
 import { hasPermission } from "@/lib/auth/actor";
 import { loadStaffPage } from "@/lib/auth/staff-page";
 import { CampaignServiceError, getManagedCampaign } from "@/lib/campaigns/service";
@@ -114,7 +115,7 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
       <div className="admin-header">
         <div>
           <p className="eyebrow">Campaign</p>
-          <h1 className="admin-title">{campaign.name}</h1>
+          <CampaignTitle campaignId={campaign.id} name={campaign.name} canEdit={canEditSettings} />
         </div>
         <Link className="back-link" href="/admin">Back to campaigns</Link>
       </div>
@@ -179,12 +180,12 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
           </dl>
           <p>
             &ldquo;Called&rdquo; counts every contact a volunteer logged an outcome for, including no
-            answer and voicemail. Import more with{" "}
-            <code>
-              npm run import-contacts -- {state.organization.slug} {campaign.slug} file.csv
-            </code>
-            .
+            answer and voicemail.
           </p>
+          <p>To import more, run:</p>
+          <CopyCommand
+            command={`npm run import-contacts -- ${state.organization.slug} ${campaign.slug} file.csv`}
+          />
         </section>
 
         {canEditSettings ? (
@@ -196,22 +197,36 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
 
         <div className="admin-stack">
           {canEditSettings ? (
-            <section className="admin-card">
-              <h2>Voicemail</h2>
-              <CampaignVoicemailList
-                campaignId={campaign.id}
-                voicemails={recordings.map((recording) => ({
-                  id: recording.id,
-                  label: recording.label,
-                  position: recording.position,
-                  matchField: recording.matchField,
-                  matchOperator: recording.matchOperator,
-                  matchValues: recording.matchValues,
-                  hasAudio: existingRecordings.has(recording.objectPath),
-                }))}
-                fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
-              />
-            </section>
+            <>
+              <section className="admin-card">
+                <h2>Voicemail</h2>
+                <CampaignVoicemailList
+                  campaignId={campaign.id}
+                  voicemails={recordings.map((recording) => ({
+                    id: recording.id,
+                    label: recording.label,
+                    position: recording.position,
+                    matchField: recording.matchField,
+                    matchOperator: recording.matchOperator,
+                    matchValues: recording.matchValues,
+                    hasAudio: existingRecordings.has(recording.objectPath),
+                  }))}
+                  fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
+                />
+              </section>
+
+              <section className="admin-card">
+                <h2>Call settings</h2>
+                <div className="setting-rows">
+                  <CampaignCallOrderForm
+                    campaignId={campaign.id}
+                    prioritizeDonors={campaign.prioritizeDonors}
+                    deprioritizeMembers={campaign.deprioritizeMembers}
+                  />
+                  <CampaignCallbacksForm campaignId={campaign.id} callbacksEnabled={campaign.callbacksEnabled} />
+                </div>
+              </section>
+            </>
           ) : (
             <section className="admin-card">
               <h2>Settings</h2>
@@ -254,27 +269,6 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
             />
             {canEditSettings ? <CampaignPasswordForm campaignId={campaign.id} /> : null}
           </section>
-
-          {canEditSettings ? (
-            <>
-              <section className="admin-card">
-                <h2>Call settings</h2>
-                <p className="eyebrow">Call order</p>
-                <CampaignCallOrderForm
-                  campaignId={campaign.id}
-                  prioritizeDonors={campaign.prioritizeDonors}
-                  deprioritizeMembers={campaign.deprioritizeMembers}
-                />
-                <p className="eyebrow">Feedback form</p>
-                <CampaignCallbacksForm campaignId={campaign.id} callbacksEnabled={campaign.callbacksEnabled} />
-              </section>
-
-              <section className="admin-card">
-                <h2>Campaign name</h2>
-                <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
-              </section>
-            </>
-          ) : null}
         </div>
       </div>
     </main>

@@ -854,7 +854,7 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--white);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   line-height: 1.5;
 }
 
@@ -1031,6 +1031,118 @@ textarea:focus-visible {
 
 .script-editor .tiptap li p {
   margin: 0;
+}
+
+.admin-grid--sections p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.admin-grid--sections .sign-in-form {
+  width: 100%;
+}
+
+.campaign-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.campaign-title .admin-title {
+  margin: 0;
+}
+
+.campaign-title input {
+  width: min(100%, 420px);
+  padding: 0 14px;
+  border: 1px solid #aebbb5;
+  border-radius: 10px;
+  background: var(--white);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.campaign-title .field-error {
+  flex-basis: 100%;
+}
+
+/* One setting per line: what it does now, and the button that changes it. */
+.setting-rows {
+  display: grid;
+}
+
+.setting-rows > * {
+  padding: 14px 0;
+}
+
+.setting-rows > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.setting-rows .field-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.setting-rows .field-group > p:first-child {
+  flex: 1 1 200px;
+}
+
+.setting-rows .field-group > p:not(:first-child) {
+  flex-basis: 100%;
+}
+
+.copy-command {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 10px;
+  background: var(--night-radio);
+  color: var(--white);
+}
+
+.copy-command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  font: 500 0.85rem/1.6 "IBM Plex Mono", monospace;
+  white-space: nowrap;
+}
+
+.copy-command button {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 16%);
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.copy-command button:hover {
+  background: rgb(255 255 255 / 26%);
+}
+
+.campaign-voicemail-add summary {
+  color: var(--field-green);
+  cursor: pointer;
+}
+
+.campaign-voicemail-add summary h3 {
+  display: inline;
+}
+
+.campaign-voicemail-add form {
+  margin-top: 18px;
 }
 
 .campaign-voicemails {
@@ -2581,7 +2693,7 @@ textarea:focus-visible {
 
 .roster-add {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }

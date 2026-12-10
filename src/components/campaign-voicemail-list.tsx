@@ -348,46 +348,51 @@ export function CampaignVoicemailList({
         </div>
       ))}
 
-      <form className="sign-in-form" noValidate onSubmit={handleCreate}>
-        <h3>Add a recording</h3>
-        <div className="field-group">
-          <label htmlFor="voicemail-label">Name</label>
-          <input id="voicemail-label" value={label} onChange={(event) => setLabel(event.target.value)} />
-        </div>
+      {/* Out of the way once there's a recording to show instead. */}
+      <details className="campaign-voicemail-add" open={voicemails.length === 0}>
+        <summary>
+          <h3>Add a recording</h3>
+        </summary>
+        <form className="sign-in-form" noValidate onSubmit={handleCreate}>
+          <div className="field-group">
+            <label htmlFor="voicemail-label">Name</label>
+            <input id="voicemail-label" value={label} onChange={(event) => setLabel(event.target.value)} />
+          </div>
 
-        <CampaignVoicemailConditionFields
-          idPrefix="voicemail"
-          field={field}
-          operator={operator}
-          selected={selected}
-          fieldValues={fieldValues}
-          allowDefault={!hasDefault}
-          onFieldChange={setField}
-          onOperatorChange={setOperator}
-          onSelectedChange={setSelected}
-        />
-
-        <div className="field-group">
-          <label htmlFor="voicemail-file">MP3</label>
-          <input
-            key={fileInputKey}
-            id="voicemail-file"
-            type="file"
-            accept="audio/mpeg"
-            onChange={(event) => setFile(event.target.files?.[0] || null)}
+          <CampaignVoicemailConditionFields
+            idPrefix="voicemail"
+            field={field}
+            operator={operator}
+            selected={selected}
+            fieldValues={fieldValues}
+            allowDefault={!hasDefault}
+            onFieldChange={setField}
+            onOperatorChange={setOperator}
+            onSelectedChange={setSelected}
           />
-        </div>
 
-        {error && error.scope === "add" ? (
-          <p className="field-error" role="alert">
-            {error.message}
-          </p>
-        ) : null}
+          <div className="field-group">
+            <label htmlFor="voicemail-file">MP3</label>
+            <input
+              key={fileInputKey}
+              id="voicemail-file"
+              type="file"
+              accept="audio/mpeg"
+              onChange={(event) => setFile(event.target.files?.[0] || null)}
+            />
+          </div>
 
-        <button className="button button--primary" type="submit" disabled={pending}>
-          {pending ? "Saving" : "Add recording"}
-        </button>
-      </form>
+          {error && error.scope === "add" ? (
+            <p className="field-error" role="alert">
+              {error.message}
+            </p>
+          ) : null}
+
+          <button className="button button--primary" type="submit" disabled={pending}>
+            {pending ? "Saving" : "Add recording"}
+          </button>
+        </form>
+      </details>
     </div>
   );
 }
