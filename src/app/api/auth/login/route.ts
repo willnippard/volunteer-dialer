@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyPassword } from "@/lib/auth/password";
-import { createSessionToken, SESSION_COOKIE_NAME, sessionCookieOptions, type SessionClaims } from "@/lib/auth/session";
+import { createSessionToken, sessionCookieName, sessionCookieOptions, type SessionClaims } from "@/lib/auth/session";
 import { SupabaseStaffRepository } from "@/lib/auth/staff";
 import { findCampaignIdForVolunteerPassword } from "@/phonebank/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
@@ -14,7 +14,7 @@ const INCORRECT_PASSWORD = "Incorrect password.";
 function signedIn(claims: SessionClaims, body: Record<string, unknown>) {
   const { token, maxAgeSeconds } = createSessionToken(claims);
   const response = NextResponse.json(body);
-  response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(maxAgeSeconds));
+  response.cookies.set(sessionCookieName(), token, sessionCookieOptions(maxAgeSeconds));
   return response;
 }
 

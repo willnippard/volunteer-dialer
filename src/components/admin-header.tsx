@@ -2,6 +2,7 @@ import Link from "next/link";
 import { OrgSwitcher } from "@/components/org-switcher";
 import type { StaffActor } from "@/lib/auth/actor";
 import type { Organization } from "@/lib/organizations/domain";
+import { suiteUrl } from "@/lib/origins";
 
 export function AdminHeader({
   title,
@@ -22,7 +23,7 @@ export function AdminHeader({
       </div>
       <div className="admin-header__tools">
         {actor.isSuperAdmin ? (
-          <Link className="back-link" href="/platform">
+          <Link className="back-link" href={suiteUrl("/platform")}>
             Platform: all organizations
           </Link>
         ) : null}

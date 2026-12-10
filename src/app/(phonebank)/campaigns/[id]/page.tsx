@@ -17,6 +17,7 @@ import { listExistingVoicemailObjects } from "@/phonebank/lib/campaigns/voicemai
 import { SupabaseCampaignVoicemailRepository } from "@/phonebank/lib/campaigns/voicemail-repository";
 import type { VoicemailMatchField } from "@/phonebank/lib/campaigns/voicemail-rules";
 import { hasPublicSupabaseConfig } from "@/lib/config";
+import { suiteUrl } from "@/lib/origins";
 import { getContactStats } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
 import { SupabaseVolunteerRepository } from "@/lib/volunteers/supabase-repository";
@@ -54,7 +55,7 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
   if (state.kind === "not-staff") redirect("/campaigns");
   if (state.kind === "not-authorized") return notAuthorized(state.message);
   const { actor } = state;
-  if (actor.mustChangePassword) redirect("/admin");
+  if (actor.mustChangePassword) redirect(suiteUrl("/admin"));
 
   const { id } = await params;
 

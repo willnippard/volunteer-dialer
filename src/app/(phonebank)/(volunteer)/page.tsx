@@ -4,6 +4,7 @@ import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { getServerDictionary } from "@/lib/i18n/server-dictionary";
 import { getSession } from "@/lib/auth/session";
 import { hasPublicSupabaseConfig } from "@/lib/config";
+import { phonebankUrl } from "@/lib/origins";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export default async function HomePage() {
   }
 
   const session = await getSession();
-  if (session) redirect(session.role === "staff" ? "/campaigns" : "/welcome");
+  if (session) redirect(phonebankUrl(session.role === "staff" ? "/campaigns" : "/welcome"));
 
   return (
     <main className="split-page">

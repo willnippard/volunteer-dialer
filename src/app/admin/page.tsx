@@ -9,6 +9,7 @@ import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { VolunteersPanel } from "@/components/volunteers-panel";
 import { loadStaffPage } from "@/lib/auth/staff-page";
 import { hasPublicSupabaseConfig } from "@/lib/config";
+import { phonebankUrl } from "@/lib/origins";
 import { listPeople } from "@/lib/organizations/people";
 import { SupabasePeopleRepository } from "@/lib/organizations/supabase-people-repository";
 import { listVolunteerSummaries } from "@/lib/volunteers/admin";
@@ -48,7 +49,7 @@ export default async function AdminPage({
       <NotAuthorized
         eyebrow="Admin"
         message={state.kind === "not-staff" ? "This account isn’t staff." : state.message}
-        backHref="/"
+        backHref={phonebankUrl("/")}
         backLabel="Back to Phone Bank"
       />
     );

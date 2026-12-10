@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { createSessionToken, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/auth/session";
+import { createSessionToken, sessionCookieName, sessionCookieOptions } from "@/lib/auth/session";
 import { safeErrorResponse } from "@/app/api/http-error";
 import { getDefaultOrganizationId } from "@/lib/organizations/credentials";
 
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     const orgId = await getDefaultOrganizationId();
     const { token, maxAgeSeconds } = createSessionToken({ role: "event", orgId, name });
     const response = NextResponse.json({ ok: true });
-    response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(maxAgeSeconds));
+    response.cookies.set(sessionCookieName(), token, sessionCookieOptions(maxAgeSeconds));
     return response;
   } catch (error) {
     return safeErrorResponse(error);

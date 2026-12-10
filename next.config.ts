@@ -1,17 +1,10 @@
 import type { NextConfig } from "next";
+import { buildRedirects } from "./src/lib/redirects";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async redirects() {
-    return [
-      { source: "/admin/campaigns/:id", destination: "/campaigns/:id", permanent: false },
-      {
-        source: "/admin",
-        has: [{ type: "query", key: "tab", value: "(?:campaigns|create)" }],
-        destination: "/campaigns",
-        permanent: false,
-      },
-    ];
+    return buildRedirects();
   },
   async headers() {
     return [

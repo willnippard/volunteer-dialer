@@ -1,8 +1,8 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { getAuthConfig } from "@/lib/config";
+import { getCookieDomain } from "@/lib/origins";
 
-export const SESSION_COOKIE_NAME = "dialer_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 // Bumped whenever the token's shape changes. A token in any other format
@@ -150,6 +150,10 @@ export function createSessionToken(claims: SessionClaims): { token: string; maxA
   };
 }
 
+export function sessionCookieName(): string {
+  return getCookieDomain() ? "suite_session" : "dialer_session";
+}
+
 export function sessionCookieOptions(maxAgeSeconds: number) {
   return {
     httpOnly: true,
@@ -157,13 +161,14 @@ export function sessionCookieOptions(maxAgeSeconds: number) {
     sameSite: "lax" as const,
     path: "/",
     maxAge: maxAgeSeconds,
+    domain: getCookieDomain(),
   };
 }
 
 export async function getSession(): Promise<Session | null> {
   const { authSessionSecret } = getAuthConfig();
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const token = cookieStore.get(sessionCookieName())?.value;
   if (!token) return null;
   return verifySessionToken(authSessionSecret, token);
 }
