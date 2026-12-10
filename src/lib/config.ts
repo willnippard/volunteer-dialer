@@ -13,7 +13,6 @@ export interface AuthConfig {
 export interface ServerConfig extends PublicConfig {
   appBaseUrl: string;
   supabaseServiceRoleKey: string;
-  voicemailBucket: string;
   maxConcurrentCalls: number;
 }
 
@@ -69,6 +68,13 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig {
   };
 }
 
+// Also independent of getServerConfig(): the dialer and admin campaign pages
+// only check whether a voicemail exists, and shouldn't fail to render just
+// because APP_BASE_URL isn't set (local development, previews).
+export function getVoicemailBucket(): string {
+  return process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail";
+}
+
 export function getAuthConfig(): AuthConfig {
   return {
     authSessionSecret: requireEnv("AUTH_SESSION_SECRET"),
@@ -81,7 +87,6 @@ export function getServerConfig(): ServerConfig {
     ...publicConfig,
     appBaseUrl: requireEnv("APP_BASE_URL").replace(/\/$/, ""),
     supabaseServiceRoleKey: requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
-    voicemailBucket: process.env.SUPABASE_VOICEMAIL_BUCKET?.trim() || "voicemail",
     maxConcurrentCalls: getMaxConcurrentCalls(),
   };
 }
