@@ -49,7 +49,7 @@ export default async function PlatformPage({ searchParams }: { searchParams: Pro
             selected={organization ? organization.id : "new"}
           />
           <Link className="back-link" href="/admin">
-            Back to dashboard
+            Back to admin
           </Link>
         </div>
       </div>

@@ -42,7 +42,7 @@ export default async function DialerPage() {
 
   const session = await getSession();
   if (!session) redirect("/");
-  if (session.role !== "volunteer") redirect("/admin");
+  if (session.role !== "volunteer") redirect("/campaigns");
 
   // The session outlives what it points at: a campaign can be closed or
   // deleted, or the volunteer taken off its roster, mid-session. Show them a

@@ -31,7 +31,6 @@ export function OrgSwitcher({
         const result = await response.json().catch(() => ({}));
         throw new Error(result.error || "Could not switch organizations.");
       }
-      router.push("/admin?tab=campaigns");
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not switch organizations.");

@@ -59,8 +59,8 @@ export function CreateOrganizationForm() {
   );
 }
 
-// Switches into the organization and opens its dashboard, where its people,
-// campaigns and volunteers are managed.
+// Switches into the organization and opens its admin page, where its people
+// and volunteers are managed.
 export function WorkInOrganizationButton({ orgId, current }: { orgId: string; current: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
