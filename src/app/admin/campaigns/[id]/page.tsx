@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CampaignActiveForm } from "@/components/campaign-active-form";
-import { CampaignCallOrderForm } from "@/components/campaign-call-order-form";
-import { CampaignCallbacksForm } from "@/components/campaign-callbacks-form";
-import { CampaignNameForm } from "@/components/campaign-name-form";
+import { CampaignCallSettingsForm } from "@/components/campaign-call-settings-form";
 import { CampaignPasswordForm } from "@/components/campaign-password-form";
 import { CampaignRosterPanel } from "@/components/campaign-roster-panel";
 import { CampaignScriptForm } from "@/components/campaign-script-form";
-import { CampaignVoicemailForm } from "@/components/campaign-voicemail-form";
+import { CampaignTitle } from "@/components/campaign-title";
+import { CampaignVoicemailList } from "@/components/campaign-voicemail-list";
+import { CopyCommand } from "@/components/copy-command";
 import { hasPermission } from "@/lib/auth/actor";
 import { loadStaffPage } from "@/lib/auth/staff-page";
 import { CampaignServiceError, getManagedCampaign } from "@/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/lib/campaigns/supabase-repository";
-import { hasCampaignVoicemail } from "@/lib/campaigns/voicemail";
+import { listExistingVoicemailObjects } from "@/lib/campaigns/voicemail";
+import { SupabaseCampaignVoicemailRepository } from "@/lib/campaigns/voicemail-repository";
+import type { VoicemailMatchField } from "@/lib/campaigns/voicemail-rules";
 import { hasPublicSupabaseConfig } from "@/lib/config";
 import { getContactStats } from "@/lib/contacts/service";
 import { SupabaseContactRepository } from "@/lib/contacts/supabase-repository";
@@ -78,22 +80,41 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
   }
 
   const volunteers = new SupabaseVolunteerRepository();
-  const [stats, voicemailAvailable, roster, organizationVolunteers] = await Promise.all([
-    getContactStats(id, new SupabaseContactRepository()),
-    hasCampaignVoicemail(id),
-    volunteers.listRoster(campaign.id),
-    volunteers.listByOrg(campaign.orgId),
-  ]);
   // The API enforces both; the page only decides what to offer.
   const canEditSettings = hasPermission(actor, "phonebank_settings");
   const canLaunch = hasPermission(actor, "phonebank_launch");
+
+  const voicemails = new SupabaseCampaignVoicemailRepository();
+  // Only the voicemail settings need these, so skip them for view-only staff.
+  const fieldValuesFor = (field: VoicemailMatchField) =>
+    canEditSettings ? voicemails.listFieldValues(id, field) : Promise.resolve([]);
+  const [
+    stats,
+    recordings,
+    existingRecordings,
+    memberStatuses,
+    languages,
+    tags,
+    roster,
+    organizationVolunteers,
+  ] = await Promise.all([
+    getContactStats(id, new SupabaseContactRepository()),
+    voicemails.listByCampaign(id),
+    listExistingVoicemailObjects(id),
+    fieldValuesFor("member_status"),
+    fieldValuesFor("preferred_language"),
+    fieldValuesFor("tags"),
+    volunteers.listRoster(campaign.id),
+    volunteers.listByOrg(campaign.orgId),
+  ]);
+  const voicemailAvailable = recordings.some((recording) => existingRecordings.has(recording.objectPath));
 
   return (
     <main className="admin-shell">
       <div className="admin-header">
         <div>
           <p className="eyebrow">Campaign</p>
-          <h1 className="admin-title">{campaign.name}</h1>
+          <CampaignTitle campaignId={campaign.id} name={campaign.name} canEdit={canEditSettings} />
         </div>
         <Link className="back-link" href="/admin">Back to campaigns</Link>
       </div>
@@ -125,121 +146,112 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
         </p>
       )}
 
+      {/* How it's going first, then what gets changed most while a campaign
+          runs. Settings made once at the start come last. */}
       <div className="admin-grid admin-grid--sections">
-        <section className="admin-card">
-          <h2>Status</h2>
-          {canLaunch ? (
-            <CampaignActiveForm campaignId={campaign.id} isActive={campaign.isActive} />
-          ) : (
-            <p>
-              {campaign.isActive ? "Open." : "Closed."} Opening or closing it needs the phone bank launch
-              permission.
-            </p>
-          )}
+        <section className="admin-card admin-card--wide">
+          <h2>Overview</h2>
+          <CampaignActiveForm campaignId={campaign.id} isActive={campaign.isActive} canLaunch={canLaunch} />
+          <div>
+            <dl className="admin-stats">
+              <div>
+                <dt>Contacts</dt>
+                <dd>{stats.total}</dd>
+              </div>
+              <div>
+                <dt>Called</dt>
+                <dd>{stats.called}</dd>
+              </div>
+              <div>
+                <dt>Remaining</dt>
+                <dd>{stats.total - stats.claimed}</dd>
+              </div>
+            </dl>
+            <p className="overview__note">Called includes no answers and voicemails.</p>
+          </div>
+          <div className="overview__import">
+            <p>Import more contacts:</p>
+            <CopyCommand
+              command={`npm run import-contacts -- ${state.organization.slug} ${campaign.slug} file.csv`}
+            />
+          </div>
         </section>
 
         {canEditSettings ? (
-          <>
-            <section className="admin-card">
-              <h2>Details</h2>
-              <p className="eyebrow">Name</p>
-              <CampaignNameForm campaignId={campaign.id} name={campaign.name} />
-              <p className="eyebrow">Volunteer password</p>
-              <CampaignPasswordForm campaignId={campaign.id} />
-            </section>
+          <section className="admin-card admin-card--wide">
+            <h2>Call script</h2>
+            <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
+          </section>
+        ) : null}
 
+        <div className="admin-stack">
+          {canEditSettings ? (
             <section className="admin-card">
-              <h2>Call order</h2>
-              <CampaignCallOrderForm
+              <h2>Voicemail</h2>
+              <CampaignVoicemailList
+                campaignId={campaign.id}
+                voicemails={recordings.map((recording) => ({
+                  id: recording.id,
+                  label: recording.label,
+                  position: recording.position,
+                  matchField: recording.matchField,
+                  matchOperator: recording.matchOperator,
+                  matchValues: recording.matchValues,
+                  hasAudio: existingRecordings.has(recording.objectPath),
+                }))}
+                fieldValues={{ member_status: memberStatuses, preferred_language: languages, tags }}
+              />
+              <h2 className="admin-card__divider">Call settings</h2>
+              <CampaignCallSettingsForm
                 campaignId={campaign.id}
                 prioritizeDonors={campaign.prioritizeDonors}
                 deprioritizeMembers={campaign.deprioritizeMembers}
-              />
-            </section>
-
-            <section className="admin-card">
-              <h2>Feedback form</h2>
-              <CampaignCallbacksForm
-                campaignId={campaign.id}
                 callbacksEnabled={campaign.callbacksEnabled}
               />
             </section>
-
+          ) : (
             <section className="admin-card">
-              <h2>Call script</h2>
-              <CampaignScriptForm campaignId={campaign.id} callScript={campaign.callScript} />
+              <h2>Settings</h2>
+              <dl className="admin-stats">
+                <div>
+                  <dt>Call order</dt>
+                  <dd>
+                    {[
+                      campaign.prioritizeDonors ? "Donors first" : null,
+                      campaign.deprioritizeMembers ? "Members last" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "Random"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Callbacks</dt>
+                  <dd>{campaign.callbacksEnabled ? "Asked" : "Not asked"}</dd>
+                </div>
+                <div>
+                  <dt>Voicemail</dt>
+                  <dd>{voicemailAvailable ? "Uploaded" : "None"}</dd>
+                </div>
+              </dl>
             </section>
+          )}
+        </div>
 
-            <section className="admin-card">
-              <h2>Voicemail</h2>
-              <CampaignVoicemailForm campaignId={campaign.id} hasVoicemail={voicemailAvailable} />
-            </section>
-          </>
-        ) : (
+        <div className="admin-stack">
           <section className="admin-card">
-            <h2>Settings</h2>
-            <dl className="admin-stats">
-              <div>
-                <dt>Call order</dt>
-                <dd>
-                  {[
-                    campaign.prioritizeDonors ? "Donors first" : null,
-                    campaign.deprioritizeMembers ? "Members last" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(", ") || "Random"}
-                </dd>
-              </div>
-              <div>
-                <dt>Callbacks</dt>
-                <dd>{campaign.callbacksEnabled ? "Asked" : "Not asked"}</dd>
-              </div>
-              <div>
-                <dt>Voicemail</dt>
-                <dd>{voicemailAvailable ? "Uploaded" : "None"}</dd>
-              </div>
-            </dl>
+            <h2>Volunteers</h2>
+            <CampaignRosterPanel
+              campaignId={campaign.id}
+              requireRoster={campaign.requireRoster}
+              roster={roster.map((volunteer) => ({ volunteerId: volunteer.id, displayName: volunteer.displayName }))}
+              organizationVolunteers={organizationVolunteers.map((volunteer) => ({
+                volunteerId: volunteer.id,
+                displayName: volunteer.displayName,
+              }))}
+            />
+            {canEditSettings ? <CampaignPasswordForm campaignId={campaign.id} /> : null}
           </section>
-        )}
-
-        <section className="admin-card">
-          <h2>Roster</h2>
-          <CampaignRosterPanel
-            campaignId={campaign.id}
-            requireRoster={campaign.requireRoster}
-            roster={roster.map((volunteer) => ({ volunteerId: volunteer.id, displayName: volunteer.displayName }))}
-            organizationVolunteers={organizationVolunteers.map((volunteer) => ({
-              volunteerId: volunteer.id,
-              displayName: volunteer.displayName,
-            }))}
-          />
-        </section>
-
-        <section className="admin-card">
-          <h2>Contacts</h2>
-          <dl className="admin-stats">
-            <div>
-              <dt>Total contacts</dt>
-              <dd>{stats.total}</dd>
-            </div>
-            <div>
-              <dt>Called</dt>
-              <dd>{stats.called}</dd>
-            </div>
-            <div>
-              <dt>Remaining in pool</dt>
-              <dd>{stats.total - stats.claimed}</dd>
-            </div>
-          </dl>
-          <p>
-            &ldquo;Called&rdquo; counts every contact a volunteer logged an outcome for, including no
-            answer and voicemail. Import more with{" "}
-            <code>
-              npm run import-contacts -- {state.organization.slug} {campaign.slug} file.csv
-            </code>
-            .
-          </p>
-        </section>
+        </div>
       </div>
     </main>
   );

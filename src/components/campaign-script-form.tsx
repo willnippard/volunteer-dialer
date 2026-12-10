@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { CallScriptContent } from "@/components/call-script";
+import { CallScriptEditor } from "@/components/call-script-editor";
 
 export function CampaignScriptForm({
   campaignId,
@@ -40,27 +42,34 @@ export function CampaignScriptForm({
   }
 
   return (
-    <form className="sign-in-form" noValidate onSubmit={handleSubmit}>
-      <div className="field-group">
-        <label htmlFor="campaign-script-input">Markdown</label>
-        <textarea
-          id="campaign-script-input"
-          name="campaign-script-input"
-          rows={12}
-          value={value}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setError(null);
-            setSuccess(false);
-          }}
-        />
-        {error ? (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {success ? <p className="form-message">Call script saved.</p> : null}
+    <form className="script-form" noValidate onSubmit={handleSubmit}>
+      <div className="script-form__panes">
+        <div className="script-form__pane">
+          <h3 id="campaign-script-label">Script</h3>
+          <CallScriptEditor
+            script={callScript}
+            labelledBy="campaign-script-label"
+            onChange={(markdown) => {
+              setValue(markdown);
+              setError(null);
+              setSuccess(false);
+            }}
+          />
+        </div>
+        <section className="script-form__pane" aria-labelledby="campaign-script-preview-label">
+          <h3 id="campaign-script-preview-label">What volunteers see</h3>
+          {/* Focusable so the keyboard can scroll it. */}
+          <div className="call-script script-form__preview" tabIndex={0}>
+            <CallScriptContent script={value} />
+          </div>
+        </section>
       </div>
+      {error ? (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {success ? <p className="form-message">Call script saved.</p> : null}
       <button className="button button--primary" type="submit" disabled={pending}>
         {pending ? "Saving" : "Save call script"}
       </button>

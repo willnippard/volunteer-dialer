@@ -44,7 +44,16 @@ select {
   min-height: 44px;
 }
 
+/* Browsers pin their own arrow to the edge, whatever the padding, so draw it
+   here. Rules that restyle a select set background-color (not background) and
+   padding-block/-left, to keep the arrow and the room for it. */
 select {
+  padding-right: 44px;
+  appearance: none;
+  background-color: var(--white);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23627078' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
   cursor: pointer;
 }
 
@@ -845,7 +854,7 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--white);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   line-height: 1.5;
 }
 
@@ -859,11 +868,25 @@ textarea:focus-visible {
 }
 
 .admin-grid--sections {
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+/* Cards stacked in one column, whatever the height of those beside them. */
+.admin-stack {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+}
+
+.admin-grid--sections :is(.field-group, .sign-in-form) > .button {
+  justify-self: start;
 }
 
 .admin-card {
   display: grid;
+  /* Without this, one long line stretches the contents past the edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
   padding: clamp(24px, 4vw, 36px);
@@ -879,6 +902,303 @@ textarea:focus-visible {
   font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+}
+
+.admin-card--wide {
+  grid-column: 1 / -1;
+}
+
+.script-form {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+
+.script-form__panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  width: 100%;
+  height: 360px;
+}
+
+.script-form__pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.script-form__pane h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.script-form__preview {
+  flex: 1;
+  margin: 0;
+  overflow-y: auto;
+  border-radius: 10px;
+}
+
+.script-form__preview > :first-child {
+  margin-top: 0;
+}
+
+.script-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid #aebbb5;
+  border-radius: 10px;
+  background: var(--white);
+}
+
+.script-editor:focus-within {
+  border-color: var(--field-green);
+}
+
+.script-editor__toolbar,
+.script-editor__link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.script-editor__toolbar button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--night-radio);
+  cursor: pointer;
+}
+
+.script-editor__toolbar button:hover,
+.script-editor__toolbar button[aria-pressed="true"] {
+  background: rgb(22 112 90 / 12%);
+}
+
+.script-editor__link input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #aebbb5;
+  border-radius: 8px;
+}
+
+.script-editor__link button {
+  min-height: 36px;
+}
+
+.script-editor__content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.script-editor .tiptap {
+  min-height: 100%;
+  padding: 12px 16px;
+  line-height: 1.6;
+}
+
+/* The box around it shows focus instead. */
+.script-editor .tiptap:focus-visible {
+  outline: none;
+}
+
+.script-editor:has(.tiptap:focus-visible) {
+  outline: 3px solid color-mix(in srgb, var(--connection-blue) 72%, white);
+  outline-offset: 3px;
+}
+
+.script-editor .tiptap > * {
+  margin: 14px 0 0;
+}
+
+.script-editor .tiptap > :first-child {
+  margin-top: 0;
+}
+
+.script-editor .tiptap :is(ul, ol) {
+  padding-left: 22px;
+}
+
+.script-editor .tiptap li p {
+  margin: 0;
+}
+
+.admin-grid--sections .admin-card {
+  padding: clamp(20px, 3vw, 28px);
+}
+
+.admin-card__divider {
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.campaign-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.campaign-status__text {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.campaign-status .field-error {
+  flex-basis: 100%;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--night-radio);
+  font-weight: 700;
+}
+
+.status-badge--active {
+  background: var(--field-green);
+  color: var(--white);
+}
+
+.admin-grid--sections .overview__note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.overview__import {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.admin-grid--sections p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.admin-grid--sections .sign-in-form {
+  width: 100%;
+}
+
+.campaign-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.campaign-title .admin-title {
+  margin: 0;
+}
+
+.campaign-title input {
+  width: min(100%, 420px);
+  padding: 0 14px;
+  border: 1px solid #aebbb5;
+  border-radius: 10px;
+  background: var(--white);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.campaign-title .field-error {
+  flex-basis: 100%;
+}
+
+.copy-command {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 10px;
+  background: var(--night-radio);
+  color: var(--white);
+}
+
+.copy-command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  font: 500 0.85rem/1.6 "IBM Plex Mono", monospace;
+  white-space: nowrap;
+}
+
+.copy-command button {
+  flex: none;
+  display: grid;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 16%);
+  color: inherit;
+  cursor: pointer;
+}
+
+.copy-command button:hover {
+  background: rgb(255 255 255 / 26%);
+}
+
+.campaign-voicemail-add summary {
+  color: var(--field-green);
+  cursor: pointer;
+}
+
+.campaign-voicemail-add summary h3 {
+  display: inline;
+}
+
+.campaign-voicemail-add form {
+  margin-top: 18px;
+}
+
+.campaign-voicemails {
+  display: grid;
+  gap: 24px;
+}
+
+.campaign-voicemails :is(h3, p) {
+  margin: 0;
+}
+
+.campaign-voicemail-row {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.campaign-voicemail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.campaign-voicemail-row [role="alert"] .campaign-voicemail-actions {
+  margin-top: 12px;
 }
 
 .admin-stats {
@@ -1019,6 +1339,24 @@ textarea:focus-visible {
   gap: 8px;
 }
 
+.checkbox-group {
+  gap: 14px;
+  margin: 0;
+  padding: 10px 16px 16px;
+  border: 1px solid #aebbb5;
+  border-radius: 10px;
+}
+
+.checkbox-group legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+.checkbox-group input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
 .checkbox-label {
   display: flex;
   align-items: center;
@@ -1040,6 +1378,34 @@ textarea:focus-visible {
   border: 1px solid #aebbb5;
   border-radius: 10px;
   background: var(--white);
+}
+
+.field-group input[type="file"] {
+  padding: 9px 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.field-group input[type="file"]::file-selector-button {
+  height: 36px;
+  margin: 0 12px 0 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(22 112 90 / 10%);
+  color: var(--field-green);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.field-group input[type="file"]:hover:not(:disabled)::file-selector-button {
+  background: rgb(22 112 90 / 18%);
+}
+
+.field-group input[type="file"]:disabled,
+.field-group input[type="file"]:disabled::file-selector-button {
+  cursor: not-allowed;
 }
 
 .field-error,
@@ -1439,13 +1805,13 @@ textarea:focus-visible {
 }
 
 .call-script p,
-.call-script ul {
+.call-script :is(ul, ol) {
   margin: 14px 0 0;
   color: var(--night-radio);
   line-height: 1.6;
 }
 
-.call-script ul {
+.call-script :is(ul, ol) {
   padding-left: 22px;
 }
 
@@ -1473,22 +1839,24 @@ textarea:focus-visible {
   width: min(100%, 480px);
 }
 
-.feedback-form .field-group select,
+.field-group select,
 .feedback-form .field-group textarea {
   width: 100%;
-  padding: 12px 16px;
+  padding-block: 12px;
+  padding-left: 16px;
   border: 1px solid #aebbb5;
   border-radius: 10px;
-  background: var(--white);
+  background-color: var(--white);
   color: var(--night-radio);
 }
 
-.feedback-form .field-group select {
+.field-group select {
   min-height: 56px;
 }
 
 .feedback-form .field-group textarea {
   min-height: 120px;
+  padding-right: 16px;
   resize: vertical;
 }
 
@@ -1513,6 +1881,16 @@ textarea:focus-visible {
   .admin-grid,
   .admin-grid--sections {
     grid-template-columns: 1fr;
+  }
+
+  .overview__import {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .script-form__panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 360px;
+    height: auto;
   }
 
   .admin-console {
@@ -2239,10 +2617,11 @@ textarea:focus-visible {
 
 .org-switcher select {
   min-width: 220px;
-  padding: 8px 10px;
+  padding-block: 8px;
+  padding-left: 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--white);
+  background-color: var(--white);
   color: var(--night-radio);
   font: 500 0.95rem/1.3 inherit;
 }
@@ -2272,10 +2651,11 @@ textarea:focus-visible {
 }
 
 .field-inline select {
-  padding: 6px 8px;
+  padding-block: 6px;
+  padding-left: 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--white);
+  background-color: var(--white);
   color: var(--night-radio);
   font: inherit;
 }
@@ -2331,6 +2711,57 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
+.choices {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.choices input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+.field-group .choices input[type="radio"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--field-green);
+  cursor: pointer;
+}
+
+.choices small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.roster-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
 .roster-list li {
   display: flex;
   align-items: center;
@@ -2342,7 +2773,7 @@ textarea:focus-visible {
 
 .roster-add {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -2352,8 +2783,37 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
-.roster-add input {
+.combobox {
+  position: relative;
   flex: 1 1 200px;
+}
+
+.combobox ul {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  max-height: 240px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.combobox li {
+  padding: 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.combobox li:hover,
+.combobox li[aria-selected="true"] {
+  background: rgb(22 112 90 / 12%);
 }
 
 .table-scroll {

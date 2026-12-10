@@ -2,6 +2,7 @@ import { AdminServiceError } from "@/lib/admin-errors";
 import { AuthorizationError, ForbiddenError } from "@/lib/auth/session";
 import { CallServiceError } from "@/lib/calls/service";
 import { CampaignServiceError } from "@/lib/campaigns/service";
+import { VoicemailServiceError } from "@/lib/campaigns/voicemail-service";
 import { CheckInServiceError } from "@/lib/check-in/service";
 import { ContactServiceError } from "@/lib/contacts/service";
 
@@ -29,6 +30,9 @@ export function safeErrorResponse(error: unknown): Response {
     const status =
       error.code === "NOT_AUTHORIZED" ? 403 : error.code === "CAMPAIGN_NOT_FOUND" ? 404 : 400;
     return Response.json({ error: error.message }, { status });
+  }
+  if (error instanceof VoicemailServiceError) {
+    return Response.json({ error: error.message }, { status: error.code === "VOICEMAIL_NOT_FOUND" ? 404 : 400 });
   }
   if (error && typeof error === "object" && "message" in error) {
     const message = String(error.message);

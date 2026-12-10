@@ -62,6 +62,10 @@ class FakeContactRepository implements ContactRepository {
     return this.claimResult;
   }
 
+  async getVoicemailMatchContext(): Promise<null> {
+    return null;
+  }
+
   async getCampaignId(): Promise<string | null> {
     return this.contactCampaignId;
   }
