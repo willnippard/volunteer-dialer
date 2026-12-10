@@ -316,6 +316,22 @@ Deploy, then confirm this public endpoint is configured in the TwiML App:
 
 Recipient status and voicemail completion callback URLs are attached automatically when a call begins.
 
+### Separate addresses (optional)
+
+By default every page is served from one address. To put Phone Bank on its own, attach both addresses to the Vercel project, set these in **Production only**, and redeploy:
+
+```env
+SUITE_ORIGIN=https://www.example.ca
+PHONEBANK_ORIGIN=https://phonebank.example.ca
+COOKIE_DOMAIN=example.ca
+```
+
+- `SUITE_ORIGIN` — sign-in, admin, platform and event check-in.
+- `PHONEBANK_ORIGIN` — volunteer pages and campaigns.
+- `COOKIE_DOMAIN` — the domain both share, so one sign-in covers both. Every site under it receives the sign-in cookie, so only host trusted projects there.
+
+Set all three together. Everyone signs in again after the switch. To undo it, remove all three and redeploy. `/api/*` never redirects, so `APP_BASE_URL` and the Twilio URLs stay as they are.
+
 ## 6. Pilot checklist
 
 Before inviting all volunteers:

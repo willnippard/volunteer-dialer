@@ -5,6 +5,7 @@ import { NotAuthorized } from "@/components/not-authorized";
 import { SetupNeededNotice } from "@/components/setup-needed-notice";
 import { loadStaffPage } from "@/lib/auth/staff-page";
 import { hasPublicSupabaseConfig } from "@/lib/config";
+import { suiteUrl } from "@/lib/origins";
 import { CreateCampaignForm } from "@/phonebank/components/create-campaign-form";
 import { listAccessibleCampaigns } from "@/phonebank/lib/campaigns/service";
 import { SupabaseCampaignRepository } from "@/phonebank/lib/campaigns/supabase-repository";
@@ -36,7 +37,7 @@ export default async function CampaignsPage({
   }
 
   const { actor, organization, organizations } = state;
-  if (actor.mustChangePassword) redirect("/admin");
+  if (actor.mustChangePassword) redirect(suiteUrl("/admin"));
 
   const canCreate = actor.role === "org_admin";
   const tabs: { key: TabKey; label: string }[] = [

@@ -3,6 +3,7 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { Session } from "@/lib/auth/session";
 import type { Locale } from "@/lib/i18n/dictionaries";
+import { phonebankUrl, suiteUrl } from "@/lib/origins";
 
 export function GlobalNav({
   session,
@@ -23,8 +24,8 @@ export function GlobalNav({
 
   return (
     <nav className="global-nav" aria-label="Account">
-      {isAdmin ? <Link href="/campaigns">Phone Bank</Link> : null}
-      {isAdmin ? <Link href="/admin">Admin</Link> : null}
+      {isAdmin ? <Link href={phonebankUrl("/campaigns")}>Phone Bank</Link> : null}
+      {isAdmin ? <Link href={suiteUrl("/admin")}>Admin</Link> : null}
       {isAdmin || isDoorStaff ? null : <LanguageToggle currentLocale={locale} />}
       {session ? <SignOutButton label={signOutLabel} locale={locale} /> : null}
     </nav>

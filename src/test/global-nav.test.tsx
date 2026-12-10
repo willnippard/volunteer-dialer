@@ -23,13 +23,28 @@ const volunteerSession: Session = {
 };
 
 describe("GlobalNav", () => {
-  afterEach(() => setSignOutLocked(false));
+  afterEach(() => {
+    setSignOutLocked(false);
+    vi.unstubAllEnvs();
+  });
 
   it("links to each app and admin for a staff session", () => {
     render(<GlobalNav session={staffSession} locale="en" signOutLabel="Sign out" />);
 
     expect(screen.getByRole("link", { name: "Phone Bank" })).toHaveAttribute("href", "/campaigns");
     expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
+  });
+
+  it("links across addresses when each app has its own", () => {
+    vi.stubEnv("SUITE_ORIGIN", "https://www.example.ca");
+    vi.stubEnv("PHONEBANK_ORIGIN", "https://phonebank.example.ca");
+    render(<GlobalNav session={staffSession} locale="en" signOutLabel="Sign out" />);
+
+    expect(screen.getByRole("link", { name: "Phone Bank" })).toHaveAttribute(
+      "href",
+      "https://phonebank.example.ca/campaigns",
+    );
+    expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "https://www.example.ca/admin");
   });
 
   // The sign-out button is the only way off some screens, so it has to be on

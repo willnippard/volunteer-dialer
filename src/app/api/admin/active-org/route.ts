@@ -5,7 +5,7 @@ import {
   createSessionToken,
   ForbiddenError,
   requireStaffSession,
-  SESSION_COOKIE_NAME,
+  sessionCookieName,
   sessionCookieOptions,
 } from "@/lib/auth/session";
 import { safeErrorResponse } from "@/app/api/http-error";
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
 
     const { token, maxAgeSeconds } = createSessionToken(switched);
     const response = NextResponse.json({ ok: true });
-    response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(maxAgeSeconds));
+    response.cookies.set(sessionCookieName(), token, sessionCookieOptions(maxAgeSeconds));
     return response;
   } catch (error) {
     return safeErrorResponse(error);
