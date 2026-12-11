@@ -389,7 +389,7 @@ select * from public.qomon_sync_log where success = false order by attempted_at 
 
 ### Emergency shutdown
 
-Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate the affected campaign's volunteer password from its settings page in `/admin` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
+Rotate `AUTH_SESSION_SECRET` (and redeploy), revoke the Twilio API key, or disable outbound Voice geographic permissions. Rotating the session secret invalidates every existing session immediately; also rotate the affected campaign's volunteer password from its settings page in `/campaigns` at the same time so no one can simply sign back in. Revoking the API key stops the server from creating or modifying Twilio calls.
 
 ## 8. Verification commands
 
